@@ -4,9 +4,9 @@
 
 **CONDITIONALLY APPROVED FOR DEVELOPMENT – FINAL VERIFICATION PENDING**
 
-Component 2 is not fully verified or formally closed. Component 3 must not begin
-until the remaining authorized Testing-database session integration tests have
-run successfully and the outstanding owner decisions below are recorded.
+Component 2 is not formally closed. Component 3 must not begin until the
+remaining staging-dependent email and deployed-origin checks are completed and
+the migration history is included in the normal Git change.
 
 The WebSocket review found that an established connection could remain in a
 user notification room after its session was revoked. Session-specific rooms,
@@ -25,47 +25,51 @@ reopens the affected verification under the previously defined exception.
   Authorization header but is absent from local and session storage.
 - The email-verification Testing integration suite passed 6/6 in a run
   reported by the project owner. It does not cover authentication sessions.
-- Six database-backed authentication session integration tests have been
-  prepared in
-  [`auth-session.integration-spec.ts`](../apps/api/src/identity/auth-session.integration-spec.ts).
-  They have **not** been run; explicit `Authorize Testing integration`
-  authorization is required.
-- Neon Development contains all 16 local migrations, including the
-  Authentication session migration. The prior read-only review found all
-  migration records successful and matching their local checksums.
+- The database-backed authentication session integration suite passed 8/8
+  against the dedicated Neon Testing profile. It covers refresh rotation and
+  same-key retry, reuse detection, logout/revocation, expiry, multi-device
+  listing/revocation, account-status enforcement, and established WebSocket
+  disconnection after persisted session revocation or expiry.
+- The full API Testing integration regression passed 14/14 across two suites:
+  email verification and authentication sessions.
+- A read-only post-run metadata check found all 16 Testing migration records
+  finished, with no rolled-back records and checksums matching all local SQL.
+  The two previously pending migrations were already applied when this
+  verification resumed; no migration command was run in this session.
+- The three Authentication tables and their columns, indexes, foreign keys,
+  and Authentication `CHECK` constraints exist in Testing.
 - The Prisma schema and Authentication session migration define
   `AuthSession`, `AuthRefreshToken`, and `AuthAuditEvent`, including their
   indexes, relations, and five Authentication `CHECK` constraints.
+- The session integration expiry fixture was corrected to set expiry dates
+  consistently with the database's expiry-ordering constraint. Production
+  behavior and migration SQL were not changed.
+- The owner confirmed 180-day audit-event retention and decided account
+  suspension is not required.
 
-No database was accessed in this verification. These results do not prove
-database-backed session behavior, production behavior, operational integration,
-or unresolved policy decisions.
+No Development or Production database was accessed. These results do not
+verify real email delivery or deployed-origin behavior.
 
 ## Outstanding production-readiness conditions
 
-- Run the prepared database-backed session integration tests against the
-  dedicated Neon Testing profile only, after explicit authorization. They
-  cover refresh rotation and same-key retry, reuse detection, logout and
-  revocation, session expiry, multi-device listing/revocation, and
-  account-status enforcement.
-- WebSocket validation, revocation, event-time checks, and private notification
-  filtering have mocked-database unit coverage. Their behavior against real
-  persisted Testing sessions remains unverified pending the authorized
-  integration run.
+- WebSocket handshake/session validation, packet-time checks, and disconnection
+  after revocation or expiry have both mocked-database unit coverage and
+  Testing-database integration coverage. Private notification filtering has
+  mocked-database unit coverage; delivery against persisted Testing sessions
+  was not separately exercised.
 - Local Development and Testing profiles have no email webhook or `WEB_APP_URL`
   configured. Provider delivery was tested only with mocked fetch; no real
-  email was sent. Production/staging provider credentials and deployed-origin
-  behavior require a safe deployed environment and remain unverified.
-- Confirm the audit-event retention period. The current 180-day period is
-  provisional and subject to legal review.
-- Decide whether temporary account suspension is a product requirement. If so,
-  the owner must decide whether it belongs in `AccountStatus` or a separate
-  restriction model; no suspension state is assumed here.
+  email was sent. Staging provider configuration and deployment availability
+  are unknown; verify with a safe test provider and deployed staging origin
+  before claiming operational readiness.
+- The migration schema and SQL remain part of the uncommitted worktree. Include
+  the modified Prisma schema and all five untracked migration directories in
+  the normal Git change to preserve a reproducible migration history.
 
 Do not represent these behaviors or operational conditions as verified until
 their evidence is recorded. Do not start Component 3 or describe Component 2
-as fully closed or production-ready while the database-backed session tests
-and owner decisions remain outstanding.
+as fully closed or production-ready while staging-dependent checks and Git
+inclusion remain outstanding.
 
 ## Testing integration authorization gate
 
@@ -75,13 +79,12 @@ a pooled Neon `TEST_DATABASE_URL`, then starts Jest with only
 Development or Production database variables, and the test suite runs no
 migrations.
 
-After explicit `Authorize Testing integration`, run:
+The authorized session-specific and full regression commands have both passed:
 
 ```powershell
 npm run test:integration --workspace @folktuk/api -- --runTestsByPath src/identity/auth-session.integration-spec.ts
 npm run test:integration --workspace @folktuk/api
 ```
 
-The first command runs the new session suite; the second runs all integration
-suites, including email verification. Both require the dedicated Testing
-profile. Neither command has been run for this verification.
+The first command runs the session suite; the second runs all integration
+suites, including email verification. Both used the dedicated Testing profile.

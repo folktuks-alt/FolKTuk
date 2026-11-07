@@ -245,12 +245,13 @@ direct Prisma URLs, and environment separation.
 
 1. **API contract:** Approve OpenAPI/REST and a versioning convention, or specify an alternative contract and documentation approach.
 2. **Neon environment provisioning:** Provision and verify a separate testing branch in the non-production Neon project. Production remains a future separate Neon project with independent credentials. Never use production credentials in development or ordinary CI.
-3. **Authentication:** The implementation is conditionally approved for
-   development, but final verification and formal closure are pending.
-   Component 3 must not begin yet. Confirm the provisional audit retention
-   period and whether account suspension is required. See
+3. **Authentication:** The owner confirmed 180-day audit-event retention and
+   decided account suspension is not required. Component 2 remains
+   conditionally approved for development, not formally closed; Component 3
+   must not begin until the remaining staging-dependent checks and reproducible
+   migration Git change are complete. See
    [Component 2 Authentication Completion](COMPONENT_2_AUTHENTICATION_COMPLETION.md)
-   for test evidence and the Testing authorization gate.
+   for test evidence and remaining gates.
 4. **Database operations:** Confirm database backup/reset expectations and migration execution policy for development and deployment.
 5. **Local testing:** Agree on test tiers and tools; a reasonable starting recommendation is per-app unit tests plus isolated PostgreSQL-backed integration tests.
 6. **Object storage and background processing:** Select an S3-compatible storage provider and determine the approach to background processing.

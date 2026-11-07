@@ -40,4 +40,4 @@ The database environment decision is documented in [Database Configuration](DATA
 
 | Component | Status | Notes |
 |---|---|---|
-| Component 2 – Authentication | **CONDITIONALLY APPROVED FOR DEVELOPMENT – FINAL VERIFICATION PENDING** | Component 3 must not begin yet. Web journeys and local unit checks pass; database-backed session integration remains unrun pending explicit Testing authorization. Details and owner decisions are tracked in [Component 2 Authentication Completion](COMPONENT_2_AUTHENTICATION_COMPLETION.md). |
+| Component 2 – Authentication | **CONDITIONALLY APPROVED FOR DEVELOPMENT – FINAL VERIFICATION PENDING** | Web journeys, local unit checks, and Testing database integration (14/14) pass. Component 3 remains blocked pending staging-dependent email/deployed-origin checks and inclusion of the schema plus all local migrations in the normal Git change. Owner decisions: 180-day audit retention confirmed; account suspension not required. See [Component 2 Authentication Completion](COMPONENT_2_AUTHENTICATION_COMPLETION.md). |

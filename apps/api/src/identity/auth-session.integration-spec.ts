@@ -7,7 +7,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthCryptoService } from './auth-crypto.service';
 import { AuthSessionService } from './auth-session.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { REQUIRED_POLICIES } from './identity.service';
 import { jwtModuleOptions } from './jwt-config';
+import { PostsGateway } from '../posts/posts.gateway';
 
 const TEST_JWT_SECRET = 'integration-session-test-secret-not-for-deployment';
 const DATABASE_TEST_TIMEOUT_MS = 30_000;
@@ -16,6 +18,11 @@ let prisma: PrismaService | undefined;
 let authSessionService: AuthSessionService;
 let jwtService: JwtService;
 const fixtureUserIds: string[] = [];
+
+type SocketPacketMiddleware = (
+  packet: unknown[],
+  next: (error?: Error) => void,
+) => void;
 
 async function createActiveUser() {
   if (!prisma) throw new Error('Integration database is not initialized.');
@@ -157,9 +164,14 @@ describe('authentication session database integration', () => {
     const user = await createActiveUser();
     const created = await createSession(user);
     const sessionId = (await jwtService.verifyAsync<{ sid: string }>(created.accessToken)).sid;
+    const now = Date.now();
     await prisma!.authSession.update({
       where: { id: sessionId },
-      data: { idleExpiresAt: new Date(Date.now() - 1_000) },
+      data: {
+        createdAt: new Date(now - 60_000),
+        idleExpiresAt: new Date(now - 1_000),
+        absoluteExpiresAt: new Date(now - 500),
+      },
     });
 
     await expect(authSessionService.refresh(
@@ -235,4 +247,66 @@ describe('authentication session database integration', () => {
       revokedReason: 'account_or_session_ineligible',
     });
   }, DATABASE_TEST_TIMEOUT_MS);
+
+  it.each(['revoked', 'expired'])(
+    'disconnects an established WebSocket when its persisted session becomes %s',
+    async (sessionState) => {
+      const user = await createActiveUser();
+      await prisma!.policyAcceptance.createMany({
+        data: REQUIRED_POLICIES.map(({ policyId, version }) => ({
+          userId: user.id,
+          policyId,
+          version,
+        })),
+      });
+      const created = await createSession(user);
+      const sessionId = (await jwtService.verifyAsync<{ sid: string }>(
+        created.accessToken,
+      )).sid;
+      const gateway = new PostsGateway(jwtService, prisma!);
+      let packetMiddleware: SocketPacketMiddleware | undefined;
+      let joinedRoom: string | undefined;
+      const disconnectCalls: unknown[][] = [];
+      const socket = {
+        id: randomUUID(),
+        handshake: { auth: { token: created.accessToken } },
+        use: (middleware: SocketPacketMiddleware) => {
+          packetMiddleware = middleware;
+        },
+        join: async (room: string) => {
+          joinedRoom = room;
+        },
+        once: () => undefined,
+        disconnect: (...args: unknown[]) => {
+          disconnectCalls.push(args);
+        },
+      };
+
+      await gateway.handleConnection(socket as never);
+      expect(joinedRoom).toBe(`session:${sessionId}`);
+      expect(packetMiddleware).toEqual(expect.any(Function));
+
+      if (sessionState === 'revoked') {
+        await authSessionService.revokeSession(sessionId, user.id);
+      } else {
+        const now = Date.now();
+        await prisma!.authSession.update({
+          where: { id: sessionId },
+          data: {
+            createdAt: new Date(now - 60_000),
+            idleExpiresAt: new Date(now - 1_000),
+            absoluteExpiresAt: new Date(now - 500),
+          },
+        });
+      }
+
+      const error = await new Promise<Error | undefined>((resolve) => {
+        packetMiddleware!(['private:action'], resolve);
+      });
+
+      expect(error).toBeInstanceOf(Error);
+      expect(disconnectCalls).toEqual([[true]]);
+    },
+    DATABASE_TEST_TIMEOUT_MS,
+  );
 });
