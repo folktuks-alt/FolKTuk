@@ -8,6 +8,7 @@ datasource db {
 
 enum AccountStatus {
   ACTIVE
+  PENDING_VERIFICATION
   DEACTIVATED
   PENDING_DELETION
   DELETED
@@ -22,6 +23,11 @@ enum ProfileVisibility {
 enum CommunityMemberRole {
   ADMIN
   MEMBER
+}
+
+enum CommunityVisibility {
+  PUBLIC
+  PRIVATE
 }
 
 enum NotificationType {
@@ -44,6 +50,13 @@ model User {
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
   deletedAt         DateTime?
+  dateOfBirth       DateTime?
+  termsAcceptedAt   DateTime?
+  termsVersion      String?
+  privacyAcceptedAt DateTime?
+  privacyVersion    String?
+  marketingConsent  Boolean        @default(false)
+  marketingConsentAt DateTime?
 
   profile           Profile?
   posts             Post[]
@@ -57,6 +70,126 @@ model User {
   sentNotifications     Notification[] @relation("NotificationActor")
   followers             Follow[] @relation("UserFollowers")
   following             Follow[] @relation("UserFollowing")
+  policyAcceptances     PolicyAcceptance[]
+  marketingConsents     MarketingConsentRecord[]
+  verificationTokens    EmailVerificationToken[]
+  authSessions          AuthSession[]
+  authAuditEvents       AuthAuditEvent[]
+}
+
+model PolicyAcceptance {
+  id         String   @id @default(cuid())
+  userId     String
+  policyId   String
+  version    String
+  acceptedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, policyId, version])
+}
+
+model MarketingConsentRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  granted     Boolean
+  version     String?
+  grantedAt   DateTime?
+  withdrawnAt DateTime?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model EmailVerificationToken {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model VerificationRateLimit {
+  id              String   @id @default(cuid())
+  operation       String
+  keyHash         String
+  attempts        Int      @default(0)
+  windowStartedAt DateTime
+  updatedAt       DateTime @updatedAt
+
+  @@unique([operation, keyHash])
+  @@index([operation, windowStartedAt])
+}
+
+/// Sessions and refresh tokens are removed with their owning user; audit events
+/// detach from deleted users and remain only for their configured retention.
+/// Device labels are user-provided; do not persist a fingerprint or raw client metadata.
+model AuthSession {
+  id               String   @id @default(cuid())
+  userId           String
+  createdAt        DateTime @default(now())
+  lastRefreshedAt  DateTime @default(now())
+  idleExpiresAt    DateTime
+  absoluteExpiresAt DateTime
+  revokedAt        DateTime?
+  revokedReason    String?  @db.VarChar(64)
+  deviceLabel      String?  @db.VarChar(80)
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens    AuthRefreshToken[]
+  auditEvents      AuthAuditEvent[]
+
+  @@index([userId, revokedAt, lastRefreshedAt])
+  @@index([idleExpiresAt])
+  @@index([absoluteExpiresAt])
+}
+
+model AuthRefreshToken {
+  id                     String      @id @default(cuid())
+  sessionId              String
+  tokenHash              String      @unique @db.VarChar(64)
+  expiresAt              DateTime
+  createdAt              DateTime    @default(now())
+  consumedAt             DateTime?
+  revokedAt              DateTime?
+  idempotencyKeyHash     String?     @db.VarChar(64)
+  retryUntil             DateTime?
+  /// Encrypted successor token retained only through the short retry window.
+  successorCiphertext    String?     @db.VarChar(256)
+  successorNonce         String?     @db.VarChar(32)
+  successorAuthTag       String?     @db.VarChar(32)
+  successorKeyVersion    String?     @db.VarChar(32)
+  session                AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, idempotencyKeyHash])
+  @@index([sessionId, expiresAt])
+  @@index([sessionId, consumedAt, revokedAt])
+  @@index([retryUntil])
+}
+
+/// Audit records contain sanitized metadata only and are retained independently
+/// of user/session deletion for the configured retention period.
+model AuthAuditEvent {
+  id             String       @id @default(cuid())
+  createdAt      DateTime     @default(now())
+  userId         String?
+  sessionId      String?
+  eventType      String       @db.VarChar(48)
+  outcome        String       @db.VarChar(24)
+  reason         String?      @db.VarChar(64)
+  /// Store purpose-separated keyed HMAC-SHA-256 hex digests, never raw values.
+  ipHash         String?      @db.VarChar(64)
+  identifierHash String?      @db.VarChar(64)
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session        AuthSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([sessionId, createdAt])
+  @@index([eventType, createdAt])
 }
 
 model Profile {
@@ -64,6 +197,7 @@ model Profile {
   userId            String            @unique
   username          String            @unique
   displayName       String
+  legalName         String?
   bio               String?
   avatarUrl         String?
   bannerUrl         String?
@@ -194,6 +328,7 @@ model Community {
   bannerUrl   String?
   avatarUrl   String?
   creatorId   String
+  visibility  CommunityVisibility @default(PUBLIC)
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
