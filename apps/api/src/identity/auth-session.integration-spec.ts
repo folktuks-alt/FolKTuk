@@ -6,6 +6,7 @@ import { getRuntimeDatabaseUrl } from '../prisma/database-config';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthCryptoService } from './auth-crypto.service';
 import { AuthSessionService } from './auth-session.service';
+import { AuditRetentionService } from './audit-retention.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { REQUIRED_POLICIES } from './identity.service';
 import { jwtModuleOptions } from './jwt-config';
@@ -16,8 +17,10 @@ const DATABASE_TEST_TIMEOUT_MS = 30_000;
 
 let prisma: PrismaService | undefined;
 let authSessionService: AuthSessionService;
+let auditRetentionService: AuditRetentionService;
 let jwtService: JwtService;
 const fixtureUserIds: string[] = [];
+const fixtureAuditEventIds: string[] = [];
 
 type SocketPacketMiddleware = (
   packet: unknown[],
@@ -77,10 +80,16 @@ describe('authentication session database integration', () => {
       jwtService,
       new AuthCryptoService(config),
     );
+    auditRetentionService = new AuditRetentionService(prisma);
   });
 
   afterAll(async () => {
     if (!prisma) return;
+    if (fixtureAuditEventIds.length > 0) {
+      await prisma.authAuditEvent.deleteMany({
+        where: { id: { in: fixtureAuditEventIds } },
+      });
+    }
     if (fixtureUserIds.length > 0) {
       await prisma.user.deleteMany({ where: { id: { in: fixtureUserIds } } });
     }
@@ -309,4 +318,36 @@ describe('authentication session database integration', () => {
     },
     DATABASE_TEST_TIMEOUT_MS,
   );
+
+  it('deletes only audit events older than 180 days', async () => {
+    const now = Date.now();
+    const withinRetentionId = randomUUID();
+    const expiredId = randomUUID();
+    fixtureAuditEventIds.push(withinRetentionId, expiredId);
+
+    await prisma!.authAuditEvent.createMany({
+      data: [
+        {
+          id: withinRetentionId,
+          eventType: 'retention_test',
+          outcome: 'success',
+          createdAt: new Date(now - 179 * 24 * 60 * 60 * 1000),
+        },
+        {
+          id: expiredId,
+          eventType: 'retention_test',
+          outcome: 'success',
+          createdAt: new Date(now - 181 * 24 * 60 * 60 * 1000),
+        },
+      ],
+    });
+
+    await auditRetentionService.handleAuditCleanup();
+
+    const remaining = await prisma!.authAuditEvent.findMany({
+      where: { id: { in: [withinRetentionId, expiredId] } },
+      select: { id: true },
+    });
+    expect(remaining).toEqual([{ id: withinRetentionId }]);
+  }, DATABASE_TEST_TIMEOUT_MS);
 });

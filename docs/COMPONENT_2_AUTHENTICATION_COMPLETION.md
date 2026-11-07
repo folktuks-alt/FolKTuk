@@ -25,12 +25,13 @@ reopens the affected verification under the previously defined exception.
   Authorization header but is absent from local and session storage.
 - The email-verification Testing integration suite passed 6/6 in a run
   reported by the project owner. It does not cover authentication sessions.
-- The database-backed authentication session integration suite passed 8/8
+- The database-backed authentication session integration suite passed 9/9
   against the dedicated Neon Testing profile. It covers refresh rotation and
   same-key retry, reuse detection, logout/revocation, expiry, multi-device
   listing/revocation, account-status enforcement, and established WebSocket
-  disconnection after persisted session revocation or expiry.
-- The full API Testing integration regression passed 14/14 across two suites:
+  disconnection after persisted session revocation or expiry, as well as
+  180-day audit-event retention.
+- The full API Testing integration regression passed 15/15 across two suites:
   email verification and authentication sessions.
 - A read-only post-run metadata check found all 16 Testing migration records
   finished, with no rolled-back records and checksums matching all local SQL.
@@ -46,6 +47,19 @@ reopens the affected verification under the previously defined exception.
   behavior and migration SQL were not changed.
 - The owner confirmed 180-day audit-event retention and decided account
   suspension is not required.
+- Automated audit-event retention is implemented in
+  [`audit-retention.service.ts`](../apps/api/src/identity/audit-retention.service.ts).
+  Nest schedules cleanup daily at midnight; each run deletes only records with
+  `createdAt` strictly earlier than the execution-time cutoff (180 days before
+  the run). Failures are logged without event details and rethrown, so a failed
+  database operation is not reported as successful.
+- Audit-retention unit tests passed 2/2, including strict cutoff selection and
+  failure logging. The Testing-database retention integration case verified
+  verified an event within 180 days remains while an older event is deleted.
+- The authentication integration file passed 9/9, including retention, and the
+  full API Testing integration regression passed 15/15 across two suites.
+- API typecheck, API build, API test-source TypeScript check, and
+  `git diff --check` passed after the retention implementation.
 
 No Development or Production database was accessed. These results do not
 verify real email delivery or deployed-origin behavior.
@@ -62,6 +76,10 @@ verify real email delivery or deployed-origin behavior.
   email was sent. Staging provider configuration and deployment availability
   are unknown; verify with a safe test provider and deployed staging origin
   before claiming operational readiness.
+- The scheduled cleanup is daily and does not guarantee deletion exactly at
+  the 180-day boundary; expired records are removed on a subsequent successful
+  scheduled run. Operational monitoring of scheduled-job execution remains a
+  deployment concern.
 - The migration schema and SQL remain part of the uncommitted worktree. Include
   the modified Prisma schema and all five untracked migration directories in
   the normal Git change to preserve a reproducible migration history.

@@ -9,6 +9,7 @@ import { jwtModuleOptions } from './jwt-config';
 import { VerificationEmailService } from './verification-email.service';
 import { AuthCryptoService } from './auth-crypto.service';
 import { AuthSessionService } from './auth-session.service';
+import { AuditRetentionService } from './audit-retention.service';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { AuthSessionService } from './auth-session.service';
     IdentityService,
     AuthCryptoService,
     AuthSessionService,
+    AuditRetentionService,
     JwtAuthGuard,
     OptionalJwtAuthGuard,
     VerificationEmailService,

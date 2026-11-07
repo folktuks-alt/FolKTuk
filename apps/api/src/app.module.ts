@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { resolve } from 'node:path';
 import { PrismaModule } from './prisma/prisma.module';
 import { IdentityModule } from './identity/identity.module';
@@ -27,6 +28,7 @@ function getEnvironmentFiles() {
       envFilePath: getEnvironmentFiles(),
       validate: validateEnvironment,
     }),
+    ScheduleModule.forRoot(),
     PrismaModule,
     IdentityModule,
     PostsModule,
