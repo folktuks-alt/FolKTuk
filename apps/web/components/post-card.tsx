@@ -147,7 +147,7 @@ export function PostCard({ item }: { item: Post }) {
     }
   }
 
-  const authorName = item.author?.profile?.displayName || item.author?.profile?.username || item.author?.email || 'FolkTuk member';
+  const authorName = item.author?.profile?.displayName || item.author?.profile?.username || 'FolkTuk member';
   const authorProfile = item.author?.profile;
   const initials = authorName.slice(0, 2).toUpperCase();
   return <article className="card">

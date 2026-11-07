@@ -8,7 +8,15 @@ import { describe, expect, it, jest } from '@jest/globals';
 describe('ReactionsService', () => {
   it('toggles a post like and emits the authoritative count', async () => {
     const prisma = {
-      post: { findUnique: jest.fn().mockResolvedValue({ id: 'p1', authorId: 'owner' }) },
+      post: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'p1',
+          authorId: 'owner',
+          published: true,
+          community: null,
+          author: { id: 'owner', profile: { visibility: 'PUBLIC' } },
+        }),
+      },
       postLike: {
         findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockResolvedValue({ id: 'l1' }),

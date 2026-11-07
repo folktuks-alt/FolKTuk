@@ -37,7 +37,7 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
   if (error) return <p className="text-coral">{error}</p>;
   if (!profile) return <p className="text-ink/60">Loading profile...</p>;
 
-  const displayName = profile.profile?.displayName || profile.profile?.username || profile.email;
+  const displayName = profile.profile?.displayName || profile.profile?.username || 'FolkTuk member';
   const initials = displayName.slice(0, 2).toUpperCase();
 
   async function toggleFollow() {
@@ -88,7 +88,7 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
       </section>
       <h2 className="mb-4 mt-10 text-2xl font-bold">Posts by {displayName}</h2>
       <PostFeed authorId={profile.id} />
-      {editOpen && <EditProfileModal onClose={() => setEditOpen(false)} onSaved={(updated) => setProfile((current) => current ? { ...current, ...updated } : null)} />}
+      {editOpen && <EditProfileModal profile={profile.profile} onClose={() => setEditOpen(false)} onSaved={(updated) => setProfile((current) => current ? { ...current, ...updated } : null)} />}
     </div>
   );
 }

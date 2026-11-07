@@ -1,0 +1,16 @@
+{
+  "preset": "ts-jest/presets/default-esm",
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
+  "testRegex": ".*\\.integration-spec\\.ts$",
+  "extensionsToTreatAsEsm": [".ts"],
+  "setupFiles": ["<rootDir>/test/database-test-setup.cjs"],
+  "globals": {
+    "ts-jest": {
+      "useESM": true,
+      "tsconfig": "test/tsconfig.json",
+      "diagnostics": false
+    }
+  },
+  "testEnvironment": "node"
+}

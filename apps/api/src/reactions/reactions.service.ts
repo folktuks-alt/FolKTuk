@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PostsGateway } from '../posts/posts.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -12,11 +12,7 @@ export class ReactionsService {
   ) {}
 
   async likePost(userId: string, postId: string) {
-    const post = await this.prisma.post.findUnique({ where: { id: postId } });
-
-    if (!post) {
-      throw new NotFoundException('Post not found');
-    }
+    const post = await this.ensurePostAccessible(userId, postId);
 
     await this.prisma.postReaction.deleteMany({
       where: { userId, postId, type: 'DISLIKE' },
@@ -37,18 +33,19 @@ export class ReactionsService {
         'LIKE',
         postId,
       );
-      this.postsGateway.emitNotification(post.authorId, notification);
+      await this.postsGateway.emitNotification(post.authorId, notification);
     }
     return like;
   }
 
   async unlikePost(userId: string, postId: string) {
+    await this.ensurePostAccessible(userId, postId);
     await this.prisma.postLike.deleteMany({ where: { userId, postId } });
     await this.emitPostLikeCount(postId);
   }
 
   async dislikePost(userId: string, postId: string) {
-    await this.ensurePost(postId);
+    await this.ensurePostAccessible(userId, postId);
     await this.prisma.postReaction.deleteMany({
       where: { userId, postId, type: 'LIKE' },
     });
@@ -60,14 +57,47 @@ export class ReactionsService {
   }
 
   async undislikePost(userId: string, postId: string) {
+    await this.ensurePostAccessible(userId, postId);
     await this.prisma.postReaction.deleteMany({
       where: { userId, postId, type: 'DISLIKE' },
     });
   }
 
-  private async ensurePost(postId: string) {
-    const post = await this.prisma.post.findUnique({ where: { id: postId } });
-    if (!post) throw new NotFoundException('Post not found');
+  private async ensurePostAccessible(userId: string, postId: string) {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+      include: {
+        community: true,
+        author: { select: { id: true, profile: { select: { visibility: true } } } },
+      },
+    });
+    if (!post || !post.published) throw new NotFoundException('Post not found');
+    const membership = post.community
+      ? await this.prisma.communityMember.findUnique({
+          where: { userId_communityId: { userId, communityId: post.community.id } },
+          select: { id: true },
+        })
+      : null;
+    const mutualConnection = post.author.profile?.visibility === 'CONNECTIONS'
+      ? await this.prisma.follow.findFirst({
+          where: {
+            followerId: userId,
+            followingId: post.author.id,
+            following: { following: { some: { followingId: userId } } },
+          },
+          select: { id: true },
+        })
+      : null;
+    const authorVisible = post.author.id === userId
+      || post.author.profile?.visibility === 'PUBLIC'
+      || Boolean(mutualConnection);
+    const communityVisible = !post.community
+      || post.community.visibility === 'PUBLIC'
+      || Boolean(membership);
+    if (!authorVisible || !communityVisible) {
+      throw new ForbiddenException('Post is not available to this viewer');
+    }
+    return post;
   }
 
   private async emitPostLikeCount(postId: string) {
@@ -78,11 +108,13 @@ export class ReactionsService {
   async likeComment(userId: string, commentId: string) {
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
+      include: { post: true },
     });
 
     if (!comment) {
       throw new NotFoundException('Comment not found');
     }
+    await this.ensurePostAccessible(userId, comment.postId);
 
     return this.prisma.commentLike.upsert({
       where: { userId_commentId: { userId, commentId } },
@@ -92,6 +124,12 @@ export class ReactionsService {
   }
 
   async unlikeComment(userId: string, commentId: string) {
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+      include: { post: true },
+    });
+    if (!comment) throw new NotFoundException('Comment not found');
+    await this.ensurePostAccessible(userId, comment.postId);
     await this.prisma.commentLike.deleteMany({ where: { userId, commentId } });
   }
 }

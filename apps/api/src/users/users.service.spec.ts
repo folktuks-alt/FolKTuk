@@ -36,13 +36,16 @@ describe('UsersService', () => {
       profile: { username: 'alex', displayName: 'Alex', bio: 'Hello', avatarUrl: null, bannerUrl: null },
     });
 
-    await expect(service.updateProfile('u1', { displayName: 'Alex' })).resolves.toMatchObject({
+    await expect(service.updateProfile('u1', {
+      displayName: 'Alex',
+      legalName: 'Alex Example',
+    })).resolves.toMatchObject({
       id: 'u1',
       profile: { displayName: 'Alex' },
     });
     expect(prisma.profile.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { userId: 'u1' },
-      data: { displayName: 'Alex' },
+      data: { displayName: 'Alex', legalName: 'Alex Example' },
     }));
   });
 

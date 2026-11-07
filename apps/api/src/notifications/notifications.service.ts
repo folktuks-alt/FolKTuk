@@ -13,14 +13,40 @@ export class NotificationsService {
   ) {
     return this.prisma.notification.create({
       data: { recipientId, actorId, type, targetId },
-      include: { actor: { select: { id: true, profile: true } } },
+      include: {
+        actor: {
+          select: {
+            id: true,
+            profile: {
+              select: {
+                username: true,
+                displayName: true,
+                avatarUrl: true,
+              },
+            },
+          },
+        },
+      },
     });
   }
 
   findForUser(recipientId: string) {
     return this.prisma.notification.findMany({
       where: { recipientId },
-      include: { actor: { select: { id: true, profile: true } } },
+      include: {
+        actor: {
+          select: {
+            id: true,
+            profile: {
+              select: {
+                username: true,
+                displayName: true,
+                avatarUrl: true,
+              },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
       take: 30,
     }).then(async (items) => ({

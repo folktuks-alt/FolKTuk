@@ -7,10 +7,13 @@
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
     "lint": "tsc --noEmit -p tsconfig.build.json"
     ,"test": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config test/jest.config.json --runInBand"
     ,"test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand"
+    ,"test:integration": "node test/run-integration.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.0",

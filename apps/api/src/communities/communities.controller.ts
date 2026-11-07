@@ -12,6 +12,7 @@ import {
   AuthenticatedRequest,
   JwtAuthGuard,
 } from '../identity/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../identity/guards/optional-jwt-auth.guard';
 import { CommunitiesService } from './communities.service';
 import { CreateCommunityDto } from './dto/create-community.dto';
 import { CommunityPostQueryDto } from './dto/community-post-query.dto';
@@ -41,11 +42,13 @@ export class CommunitiesController {
   }
 
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   findById(
     @Param('id') id: string,
     @Query() query: CommunityPostQueryDto,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.communitiesService.findByIdentifier(id, query);
+    return this.communitiesService.findByIdentifier(id, query, request.user?.userId);
   }
 
   @Post(':id/join')

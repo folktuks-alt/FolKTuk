@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 export function SiteHeader() {
-  const { user, logout } = useAuth();
+  const { user, logout, policiesRequireAcceptance } = useAuth();
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<SearchResult | null>(null);
@@ -47,7 +47,7 @@ export function SiteHeader() {
           </div>}
         </form>
         <nav className="ml-auto flex shrink-0 items-center gap-4 text-sm font-semibold">
-          {user ? <><NotificationBell /><Link className="hidden sm:block" href="/profile">{user.profile?.displayName || user.email}</Link><button onClick={logout}>Log out</button></> : <><Link href="/login">Log in</Link><Link href="/register" className="button-primary">Join FolkTuk</Link></>}
+          {user ? <><NotificationBell />{policiesRequireAcceptance && <Link className="font-bold text-coral" href="/policies/accept">Review policies</Link>}<Link className="hidden sm:block" href="/profile">{user.profile?.displayName || user.email}</Link><button onClick={logout}>Log out</button></> : <><Link href="/login">Log in</Link><Link href="/register" className="button-primary">Join FolkTuk</Link></>}
         </nav>
       </div>
     </header>

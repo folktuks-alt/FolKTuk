@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -31,6 +32,7 @@ export class CommunitiesService {
           slug: dto.slug,
           description: dto.description,
           topics: dto.topics ?? [],
+          visibility: dto.visibility ?? 'PUBLIC',
           creatorId,
         },
       });
@@ -50,7 +52,21 @@ export class CommunitiesService {
   findAll() {
     return this.prisma.community.findMany({
       orderBy: { createdAt: 'desc' },
-    });
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        topics: true,
+        bannerUrl: true,
+        avatarUrl: true,
+        visibility: true,
+        createdAt: true,
+      },
+    }).then((communities) => communities.map(({ visibility, ...community }) => ({
+      ...community,
+      topics: visibility === 'PUBLIC' ? community.topics : [],
+    })));
   }
 
   findJoined(userId: string) {
@@ -61,14 +77,50 @@ export class CommunitiesService {
     });
   }
 
-  async findByIdentifier(identifier: string, query: CommunityPostQueryDto) {
+  async findByIdentifier(identifier: string, query: CommunityPostQueryDto, viewerId?: string) {
     const community = await this.prisma.community.findFirst({
       where: { OR: [{ id: identifier }, { slug: identifier }] },
-      include: { _count: { select: { members: true } } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        topics: true,
+        rules: true,
+        bannerUrl: true,
+        avatarUrl: true,
+        visibility: true,
+        createdAt: true,
+        updatedAt: true,
+        _count: { select: { members: true } },
+      },
     });
 
     if (!community) {
       throw new NotFoundException('Community not found');
+    }
+
+    const isMember = viewerId
+      ? Boolean(await this.prisma.communityMember.findUnique({
+          where: { userId_communityId: { userId: viewerId, communityId: community.id } },
+          select: { id: true },
+        }))
+      : false;
+    if (community.visibility === 'PRIVATE' && !isMember) {
+      return {
+        id: community.id,
+        name: community.name,
+        slug: community.slug,
+        description: community.description,
+        topics: [],
+        rules: [],
+        bannerUrl: community.bannerUrl,
+        avatarUrl: community.avatarUrl,
+        createdAt: community.createdAt,
+        updatedAt: community.updatedAt,
+        memberCount: community._count.members,
+        posts: { data: [], total: 0, page: query.page, limit: query.limit },
+      };
     }
 
     const where = {

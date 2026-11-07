@@ -1,15 +1,59 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 
+let accessToken: string | null = null;
+let refreshInProgress: Promise<string | null> | null = null;
+
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
+
+export async function refreshSession() {
+  if (!refreshInProgress) {
+    refreshInProgress = fetch(`${API_URL}/identity/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          setAccessToken(null);
+          return null;
+        }
+        const result = (await response.json()) as { accessToken: string };
+        setAccessToken(result.accessToken);
+        return result.accessToken;
+      })
+      .finally(() => {
+        refreshInProgress = null;
+      });
+  }
+  return refreshInProgress;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('folktuk_token') : null;
-  const response = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init.headers,
-    },
-  });
+  const send = () => {
+    const headers = new Headers(init.headers);
+    if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    return fetch(`${API_URL}${path}`, {
+      ...init,
+      credentials: 'include',
+      headers,
+    });
+  };
+
+  let response = await send();
+  if (
+    response.status === 401 &&
+    accessToken &&
+    !path.startsWith('/identity/login') &&
+    !path.startsWith('/identity/refresh')
+  ) {
+    if (await refreshSession()) response = await send();
+  }
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);

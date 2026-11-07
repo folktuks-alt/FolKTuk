@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
@@ -25,12 +26,18 @@ export class PostsService {
         published: dto.published ?? true,
       },
     });
-    this.postsGateway.emitPostCreated(newPost);
+    const authorProfile = await this.prisma.profile.findUnique({
+      where: { userId: authorId },
+      select: { visibility: true },
+    });
+    if (authorProfile?.visibility === 'PUBLIC') {
+      this.postsGateway.emitPostCreated(newPost);
+    }
     return newPost;
   }
 
-  async findPublished(query: PostQueryDto) {
-    const where = {
+  async findPublished(query: PostQueryDto, viewerId?: string) {
+    const where: Prisma.PostWhereInput = {
       published: true,
       ...(query.authorId ? { authorId: query.authorId } : {}),
       ...(query.communityId ? { communityId: query.communityId } : {}),
@@ -42,6 +49,38 @@ export class PostsService {
             ],
           }
         : {}),
+      AND: [
+        {
+          OR: [
+            { communityId: null },
+            { community: { visibility: 'PUBLIC' } },
+            ...(viewerId
+              ? [{ community: { members: { some: { userId: viewerId } } } }]
+              : []),
+          ],
+        },
+        {
+          OR: [
+            { author: { profile: { visibility: 'PUBLIC' } } },
+            ...(viewerId
+              ? [
+                  { authorId: viewerId },
+                  {
+                    author: {
+                      profile: {
+                        visibility: 'CONNECTIONS' as const,
+                        user: {
+                          followers: { some: { followerId: viewerId } },
+                          following: { some: { followingId: viewerId } },
+                        },
+                      },
+                    },
+                  },
+                ]
+              : []),
+          ],
+        },
+      ],
     };
     const orderBy =
       query.sort === 'popular'
@@ -53,7 +92,20 @@ export class PostsService {
       orderBy,
       take: query.limit + 1,
       include: {
-        author: { select: { id: true, email: true, profile: true } },
+        author: {
+          select: {
+            id: true,
+            profile: {
+              select: {
+                username: true,
+                displayName: true,
+                bio: true,
+                avatarUrl: true,
+                bannerUrl: true,
+              },
+            },
+          },
+        },
         community: { select: { name: true, slug: true } },
         likes: { select: { id: true, userId: true } },
         reactions: { select: { id: true, userId: true, type: true } },
@@ -70,7 +122,18 @@ export class PostsService {
 
   async trending() {
     const posts = await this.prisma.post.findMany({
-      where: { published: true },
+      where: {
+        published: true,
+        AND: [
+          {
+            OR: [
+              { communityId: null },
+              { community: { visibility: 'PUBLIC' } },
+            ],
+          },
+          { author: { profile: { visibility: 'PUBLIC' } } },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
       take: 100,
       select: { title: true, content: true },
@@ -88,14 +151,51 @@ export class PostsService {
       .map(([topic, count]) => ({ topic, count }));
   }
 
-  async findOne(id: string) {
-    const post = await this.prisma.post.findUnique({ where: { id } });
+  async findOne(id: string, viewerId?: string) {
+    const post = await this.prisma.post.findUnique({
+      where: { id },
+      include: {
+        community: true,
+        author: { select: { id: true, profile: { select: { visibility: true } } } },
+      },
+    });
 
     if (!post) {
       throw new NotFoundException('Post not found');
     }
+    const authorVisible = post.author.profile?.visibility === 'PUBLIC'
+      || post.authorId === viewerId;
+    const communityMember = viewerId && post.community
+      ? await this.prisma.communityMember.findUnique({
+          where: {
+            userId_communityId: {
+              userId: viewerId,
+              communityId: post.community.id,
+            },
+          },
+          select: { id: true },
+        })
+      : null;
+    const mutualConnection = viewerId && post.author.profile?.visibility === 'CONNECTIONS'
+      ? await this.prisma.follow.findFirst({
+          where: {
+            followerId: viewerId,
+            followingId: post.authorId,
+            following: { following: { some: { followingId: viewerId } } },
+          },
+          select: { id: true },
+        })
+      : null;
+    const authorAccessible = authorVisible || Boolean(mutualConnection);
+    const communityVisible = !post.community
+      || post.community.visibility === 'PUBLIC'
+      || Boolean(communityMember);
+    if (!post.published || !authorAccessible || !communityVisible) {
+      throw new NotFoundException('Post not found');
+    }
 
-    return post;
+    const { author: _author, community: _community, ...publicPost } = post;
+    return publicPost;
   }
 
   async update(id: string, authorId: string, dto: UpdatePostDto) {

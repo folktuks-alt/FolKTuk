@@ -4,6 +4,11 @@ import { JwtModule } from '@nestjs/jwt';
 import { IdentityService } from './identity.service';
 import { IdentityController } from './identity.controller';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from './guards/optional-jwt-auth.guard';
+import { jwtModuleOptions } from './jwt-config';
+import { VerificationEmailService } from './verification-email.service';
+import { AuthCryptoService } from './auth-crypto.service';
+import { AuthSessionService } from './auth-session.service';
 
 @Module({
   imports: [
@@ -11,15 +16,19 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        secret:
-          configService.get<string>('JWT_SECRET') ||
-          'folktuk-dev-secret-key-2026',
-      }),
+      useFactory: (configService: ConfigService) =>
+        jwtModuleOptions(configService.getOrThrow<string>('JWT_SECRET')),
     }),
   ],
   controllers: [IdentityController],
-  providers: [IdentityService, JwtAuthGuard],
-  exports: [IdentityService, JwtAuthGuard, ConfigModule, JwtModule],
+  providers: [
+    IdentityService,
+    AuthCryptoService,
+    AuthSessionService,
+    JwtAuthGuard,
+    OptionalJwtAuthGuard,
+    VerificationEmailService,
+  ],
+  exports: [IdentityService, JwtAuthGuard, OptionalJwtAuthGuard, ConfigModule, JwtModule],
 })
 export class IdentityModule {}

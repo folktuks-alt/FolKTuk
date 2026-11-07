@@ -1,0 +1,167 @@
+import { ForbiddenException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { describe, expect, it, jest } from '@jest/globals';
+import { PostsGateway } from '../posts/posts.gateway';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { jwtModuleOptions, validateEnvironment } from './jwt-config';
+
+const validSecret = 'a'.repeat(32);
+
+describe('JWT security configuration', () => {
+  it.each([
+    ['missing', {}],
+    ['empty', { JWT_SECRET: '' }],
+    ['short', { JWT_SECRET: 'too-short' }],
+    ['example placeholder', { JWT_SECRET: 'replace-with-a-minimum-32-character-secret' }],
+    ['development placeholder', { JWT_SECRET: 'folktuk-dev-secret-key-2026' }],
+  ])('rejects a %s secret', (_label, config) => {
+    expect(() => validateEnvironment(config)).toThrow();
+  });
+
+  it('accepts a configured secret', () => {
+    expect(validateEnvironment({ JWT_SECRET: validSecret }).JWT_SECRET).toBe(validSecret);
+  });
+
+  it('requires a valid HTTPS web origin in production', () => {
+    expect(() => validateEnvironment({
+      JWT_SECRET: validSecret,
+      APP_ENV: 'production',
+    })).toThrow('WEB_APP_URL must be configured for production.');
+    expect(() => validateEnvironment({
+      JWT_SECRET: validSecret,
+      APP_ENV: 'production',
+      WEB_APP_URL: 'http://app.example.com',
+    })).toThrow('HTTPS origin');
+    expect(validateEnvironment({
+      JWT_SECRET: validSecret,
+      APP_ENV: 'production',
+      WEB_APP_URL: 'https://app.example.com',
+    }).WEB_APP_URL).toBe('https://app.example.com');
+  });
+
+  it('requires a complete secure verification webhook configuration', () => {
+    expect(() => validateEnvironment({
+      JWT_SECRET: validSecret,
+      EMAIL_VERIFICATION_WEBHOOK_URL: 'https://mailer.example.test/hook',
+    })).toThrow('must be configured together');
+    expect(() => validateEnvironment({
+      JWT_SECRET: validSecret,
+      EMAIL_VERIFICATION_WEBHOOK_URL: 'http://mailer.example.test/hook',
+      EMAIL_VERIFICATION_WEBHOOK_SECRET: 'webhook-secret',
+      WEB_APP_URL: 'http://localhost:3001',
+    })).toThrow('must be HTTPS');
+    expect(validateEnvironment({
+      JWT_SECRET: validSecret,
+      EMAIL_VERIFICATION_WEBHOOK_URL: 'https://mailer.example.test/hook',
+      EMAIL_VERIFICATION_WEBHOOK_SECRET: 'webhook-secret',
+      WEB_APP_URL: 'http://localhost:3001',
+    }).EMAIL_VERIFICATION_WEBHOOK_URL).toBe('https://mailer.example.test/hook');
+  });
+
+  it('configures HS256 for signing and verification', () => {
+    expect(jwtModuleOptions(validSecret)).toEqual({
+      secret: validSecret,
+      signOptions: { algorithm: 'HS256' },
+      verifyOptions: { algorithms: ['HS256'] },
+    });
+  });
+
+  it('verifies a signed token consistently through HTTP and WebSocket authentication', async () => {
+    const jwtService = new JwtService(jwtModuleOptions(validSecret));
+    const token = await jwtService.signAsync({
+      userId: 'user-1',
+      email: 'user@example.com',
+      sid: 'session-1',
+    });
+    const request = {
+      headers: { authorization: ['Bearer ', token].join('') },
+      url: '/posts',
+      user: undefined,
+    };
+    const socket = {
+      id: 'socket-1',
+      handshake: { auth: { token } },
+      join: jest.fn(),
+      disconnect: jest.fn(),
+      use: jest.fn(),
+      once: jest.fn(),
+    };
+    const prisma = {
+      authSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }) },
+      policyAcceptance: {
+        findMany: jest.fn().mockResolvedValue([
+          { policyId: 'terms-of-use', version: '1.0' },
+          { policyId: 'privacy-policy', version: '1.0' },
+        ]),
+      },
+    };
+    const gateway = new PostsGateway(jwtService, prisma as never);
+    gateway.server = { emit: jest.fn(), to: jest.fn() } as never;
+
+    await expect(new JwtAuthGuard(jwtService, prisma as never).canActivate({
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as never)).resolves.toBe(true);
+    await gateway.handleConnection(socket as never);
+
+    expect(request.user).toMatchObject({ userId: 'user-1', email: 'user@example.com' });
+    expect(socket.join).toHaveBeenCalledWith('session:session-1');
+    expect(socket.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('disconnects WebSocket sessions without current policy acceptance', async () => {
+    const jwtService = new JwtService(jwtModuleOptions(validSecret));
+    const token = await jwtService.signAsync({
+      userId: 'user-1',
+      email: 'user@example.com',
+      sid: 'session-1',
+    });
+    const socket = {
+      id: 'socket-1',
+      handshake: { auth: { token } },
+      join: jest.fn(),
+      disconnect: jest.fn(),
+      use: jest.fn(),
+      once: jest.fn(),
+    };
+    const gateway = new PostsGateway(jwtService, {
+      authSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }) },
+      policyAcceptance: {
+        findMany: jest.fn().mockResolvedValue([
+          { policyId: 'terms-of-use', version: '0.9' },
+        ]),
+      },
+    } as never);
+    gateway.server = { emit: jest.fn(), to: jest.fn() } as never;
+
+    await gateway.handleConnection(socket as never);
+
+    expect(socket.disconnect).toHaveBeenCalled();
+    expect(socket.join).not.toHaveBeenCalled();
+  });
+
+  it('blocks restricted routes until current policies are accepted', async () => {
+    const jwtService = new JwtService(jwtModuleOptions(validSecret));
+    const token = await jwtService.signAsync({
+      userId: 'user-1',
+      email: 'user@example.com',
+      sid: 'session-1',
+    });
+    const prisma = {
+      authSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }) },
+      policyAcceptance: {
+        findMany: jest.fn().mockResolvedValue([
+          { policyId: 'terms-of-use', version: '0.9' },
+        ]),
+      },
+    };
+    const request = {
+      url: '/posts',
+      headers: { authorization: ['Bearer ', token].join('') },
+      user: undefined,
+    };
+
+    await expect(new JwtAuthGuard(jwtService, prisma as never).canActivate({
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as never)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

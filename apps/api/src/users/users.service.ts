@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UserActivityQueryDto } from './dto/user-activity-query.dto';
 import { UpdateProfileDto } from '../identity/dto/update-profile.dto';
@@ -13,28 +13,55 @@ export class UsersService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
-  async getPublicProfile(userId: string, query: UserActivityQueryDto) {
+  async getPublicProfile(userId: string, query: UserActivityQueryDto, viewerId?: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
-        email: true,
         createdAt: true,
         _count: { select: { followers: true, following: true } },
         profile: {
           select: {
             username: true,
             displayName: true,
+            legalName: true,
             bio: true,
             avatarUrl: true,
             bannerUrl: true,
+            visibility: true,
           },
         },
         comments: {
           orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            content: true,
+            postId: true,
+            authorId: true,
+            createdAt: true,
+            post: {
+              select: {
+                published: true,
+                community: { select: { visibility: true } },
+                author: { select: { profile: { select: { visibility: true } } } },
+              },
+            },
+          },
         },
         communityMemberships: {
-          include: { community: true },
+          include: {
+            community: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                description: true,
+                bannerUrl: true,
+                avatarUrl: true,
+                visibility: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -43,11 +70,48 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
+    await this.ensureProfileAccess(userId, user.profile?.visibility, viewerId);
 
     const postPage = await this.getPosts(userId, query, true);
 
     return {
-      ...user,
+      id: user.id,
+      createdAt: user.createdAt,
+      profile: user.profile
+        ? {
+            username: user.profile.username,
+            displayName: user.profile.displayName,
+            ...(viewerId === userId ? { legalName: user.profile.legalName } : {}),
+            bio: user.profile.bio,
+            avatarUrl: user.profile.avatarUrl,
+            bannerUrl: user.profile.bannerUrl,
+          }
+        : null,
+      comments: user.comments
+        .filter(({ post }) =>
+          post.published &&
+          (!post.community || post.community.visibility === 'PUBLIC') &&
+          post.author.profile?.visibility === 'PUBLIC')
+        .map(({ id, content, postId, authorId, createdAt }) => ({
+        id,
+        content,
+        postId,
+        authorId,
+        createdAt,
+      })),
+      communityMemberships: user.communityMemberships
+        .filter(({ community }) => viewerId === userId || community.visibility === 'PUBLIC')
+        .map(({ createdAt, community }) => ({
+        createdAt,
+        community: {
+          id: community.id,
+          name: community.name,
+          slug: community.slug,
+          description: community.description,
+          bannerUrl: community.bannerUrl,
+          avatarUrl: community.avatarUrl,
+        },
+      })),
       followerCount: user._count.followers,
       followingCount: user._count.following,
       posts: postPage,
@@ -70,7 +134,7 @@ export class UsersService {
     });
     if (!existing) {
       const notification = await this.notificationsService.create(followingId, followerId, 'FOLLOW', followerId);
-      this.postsGateway.emitNotification(followingId, notification);
+      await this.postsGateway.emitNotification(followingId, notification);
     }
     return this.followStatus(followerId, followingId);
   }
@@ -93,22 +157,96 @@ export class UsersService {
     return { following: Boolean(following), followerCount };
   }
 
-  async getFollowers(userId: string) {
+  async getFollowers(userId: string, viewerId?: string) {
     await this.ensureUser(userId);
+    await this.ensureProfileAccess(userId, undefined, viewerId);
     return this.prisma.follow.findMany({
       where: { followingId: userId },
       orderBy: { createdAt: 'desc' },
-      select: { createdAt: true, follower: { select: { id: true, profile: true } } },
-    });
+      select: {
+        createdAt: true,
+        follower: {
+          select: {
+            id: true,
+            profile: {
+              select: {
+                username: true,
+                displayName: true,
+                bio: true,
+                avatarUrl: true,
+                bannerUrl: true,
+                visibility: true,
+              },
+            },
+          },
+        },
+      },
+    }).then((items) => items
+      .filter(({ follower }) =>
+        viewerId === userId ||
+        follower.id === viewerId ||
+        follower.profile?.visibility === 'PUBLIC')
+      .map(({ createdAt, follower }) => ({
+        createdAt,
+        follower: {
+          ...follower,
+          profile: follower.profile
+            ? {
+                username: follower.profile.username,
+                displayName: follower.profile.displayName,
+                bio: follower.profile.bio,
+                avatarUrl: follower.profile.avatarUrl,
+                bannerUrl: follower.profile.bannerUrl,
+              }
+            : null,
+        },
+      })));
   }
 
-  async getFollowing(userId: string) {
+  async getFollowing(userId: string, viewerId?: string) {
     await this.ensureUser(userId);
+    await this.ensureProfileAccess(userId, undefined, viewerId);
     return this.prisma.follow.findMany({
       where: { followerId: userId },
       orderBy: { createdAt: 'desc' },
-      select: { createdAt: true, following: { select: { id: true, profile: true } } },
-    });
+      select: {
+        createdAt: true,
+        following: {
+          select: {
+            id: true,
+            profile: {
+              select: {
+                username: true,
+                displayName: true,
+                bio: true,
+                avatarUrl: true,
+                bannerUrl: true,
+                visibility: true,
+              },
+            },
+          },
+        },
+      },
+    }).then((items) => items
+      .filter(({ following }) =>
+        viewerId === userId ||
+        following.id === viewerId ||
+        following.profile?.visibility === 'PUBLIC')
+      .map(({ createdAt, following }) => ({
+        createdAt,
+        following: {
+          ...following,
+          profile: following.profile
+            ? {
+                username: following.profile.username,
+                displayName: following.profile.displayName,
+                bio: following.profile.bio,
+                avatarUrl: following.profile.avatarUrl,
+                bannerUrl: following.profile.bannerUrl,
+              }
+            : null,
+        },
+      })));
   }
 
   private async ensureUser(userId: string) {
@@ -126,12 +264,12 @@ export class UsersService {
       where: { id: userId },
       select: {
         id: true,
-        email: true,
         createdAt: true,
         profile: {
           select: {
             username: true,
             displayName: true,
+            legalName: true,
             bio: true,
             avatarUrl: true,
             bannerUrl: true,
@@ -155,6 +293,7 @@ export class UsersService {
           select: {
             username: true,
             displayName: true,
+            legalName: true,
             bio: true,
             avatarUrl: true,
             bannerUrl: true,
@@ -214,5 +353,34 @@ export class UsersService {
       page: query.page,
       limit: query.limit,
     };
+  }
+
+  private async ensureProfileAccess(
+    profileUserId: string,
+    visibility: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE' | undefined,
+    viewerId?: string,
+  ) {
+    let profileVisibility = visibility;
+    if (!profileVisibility) {
+      const profile = await this.prisma.profile.findUnique({
+        where: { userId: profileUserId },
+        select: { visibility: true },
+      });
+      profileVisibility = profile?.visibility;
+    }
+
+    if (profileVisibility === 'PUBLIC' || profileUserId === viewerId) return;
+    if (profileVisibility === 'CONNECTIONS' && viewerId) {
+      const connection = await this.prisma.follow.findFirst({
+        where: {
+          followerId: viewerId,
+          followingId: profileUserId,
+          following: { following: { some: { followingId: viewerId } } },
+        },
+      });
+      if (connection) return;
+    }
+
+    throw new ForbiddenException('Profile is not available to this viewer');
   }
 }

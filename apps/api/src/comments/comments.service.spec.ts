@@ -7,9 +7,19 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 describe('CommentsService', () => {
   it('creates an inline comment, broadcasts it, and notifies the post owner', async () => {
-    const post = { id: 'p1', authorId: 'owner' };
+    const post = {
+      id: 'p1',
+      authorId: 'owner',
+      published: true,
+      community: null,
+      author: { profile: { visibility: 'PUBLIC' } },
+    };
     const comment = { id: 'c1', postId: 'p1', authorId: 'commenter', content: 'Nice!' };
-    const prisma = { post: { findUnique: jest.fn().mockResolvedValue(post) }, comment: { create: jest.fn().mockResolvedValue(comment) } };
+    const prisma = {
+      post: { findUnique: jest.fn().mockResolvedValue(post) },
+      communityMember: { findUnique: jest.fn() },
+      comment: { create: jest.fn().mockResolvedValue(comment) },
+    };
     const gateway = { emitPostCommented: jest.fn(), emitNotification: jest.fn() };
     const notifications = { create: jest.fn().mockResolvedValue({ id: 'n1' }) };
     const module = await Test.createTestingModule({
@@ -29,7 +39,16 @@ describe('CommentsService', () => {
   it('does not notify the author for their own comment', async () => {
     const comment = { id: 'c1', postId: 'p1', authorId: 'owner', content: 'Self note' };
     const prisma = {
-      post: { findUnique: jest.fn().mockResolvedValue({ id: 'p1', authorId: 'owner' }) },
+      post: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'p1',
+          authorId: 'owner',
+          published: true,
+          community: null,
+          author: { profile: { visibility: 'PUBLIC' } },
+        }),
+      },
+      communityMember: { findUnique: jest.fn() },
       comment: { create: jest.fn().mockResolvedValue(comment) },
     };
     const gateway = { emitPostCommented: jest.fn(), emitNotification: jest.fn() };

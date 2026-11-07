@@ -1,22 +1,26 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../../prisma/prisma.service';
+import { REQUIRED_POLICIES } from '../identity.service';
 
 export interface AuthenticatedRequest {
   headers: {
     authorization?: string;
   };
+  url: string;
   user: JwtPayload;
 }
 
 export interface JwtPayload {
   userId: string;
   email: string;
+  sid: string;
   username?: string;
 }
 
@@ -24,7 +28,7 @@ export interface JwtPayload {
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,15 +41,56 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      request.user = await this.jwtService.verifyAsync<JwtPayload>(token, {
-        secret:
-          this.configService.get<string>('JWT_SECRET') ||
-          'folktuk-dev-secret-key-2026',
-      });
+      request.user = await this.jwtService.verifyAsync<JwtPayload>(token);
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
 
+    if (!request.user.userId || !request.user.sid) {
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+
+    const now = new Date();
+    const session = await this.prisma.authSession.findFirst({
+      where: {
+        id: request.user.sid,
+        userId: request.user.userId,
+        revokedAt: null,
+        idleExpiresAt: { gt: now },
+        absoluteExpiresAt: { gt: now },
+        user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+      },
+      select: { id: true },
+    });
+    if (!session) {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    const path = request.url.split('?')[0];
+    if (
+      !['/identity/me', '/identity/policies', '/identity/policies/accept', '/identity/marketing-consent']
+        .includes(path) &&
+      !path.startsWith('/identity/sessions')
+    ) {
+      const acceptances = await this.prisma.policyAcceptance.findMany({
+        where: { userId: request.user.userId },
+        select: { policyId: true, version: true },
+      });
+      const missing = REQUIRED_POLICIES.filter(
+        (required) =>
+          !acceptances.some(
+            (acceptance) =>
+              acceptance.policyId === required.policyId && acceptance.version === required.version,
+          ),
+      );
+      if (missing.length > 0) {
+        throw new ForbiddenException({
+          code: 'POLICY_REACCEPTANCE_REQUIRED',
+          message: 'Updated policy acceptance is required.',
+          missingPolicies: missing,
+        });
+      }
+    }
     return true;
   }
 }

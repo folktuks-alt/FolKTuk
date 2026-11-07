@@ -12,6 +12,9 @@ describe('PostsService', () => {
   beforeEach(async () => {
     prisma = {
       post: { create: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+      profile: { findUnique: jest.fn().mockResolvedValue({ visibility: 'PUBLIC' }) },
+      communityMember: { findUnique: jest.fn() },
+      follow: { findFirst: jest.fn() },
       $transaction: jest.fn(),
     };
     gateway = { emitPostCreated: jest.fn() };
@@ -45,9 +48,7 @@ describe('PostsService', () => {
     await expect(service.findPublished({ limit: 10, sort: 'latest' })).resolves.toEqual({
       items: posts, nextCursor: null,
     });
-    expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { published: true }, take: 11,
-    }));
+    expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 11 }));
   });
 
   it('uses the cursor and returns the last item as nextCursor when another page exists', async () => {

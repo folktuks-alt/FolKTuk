@@ -23,13 +23,21 @@ FolkTuk is an independent global social network built around three equally impor
 - **Architecture:** Modular monolith.
 - **API direction:** The API is to be versioned and documented. Its detailed contract remains to be specified.
 
-### Proposed choices, pending validation
+### Selected implementation direction
 
 - **Frontend:** Next.js, React, and TypeScript.
 - **Backend:** NestJS and TypeScript.
-- **Database:** PostgreSQL.
+- **Database:** Neon PostgreSQL for development, testing, and production. Development uses the existing Neon `neondb`; testing uses a separate branch in the non-production Neon project; production will use a separate Neon project and credentials.
+- **Database connections:** Neon pooled connections for application runtime; Neon direct connections for Prisma migrations and administrative schema operations.
+- **Local database:** Local PostgreSQL and Docker PostgreSQL are optional, not required for normal development.
 - **File and media storage:** S3-compatible object storage; provider not selected.
 - **Containerization:** Docker.
 - **Hosting direction:** DigitalOcean, subject to technical and commercial validation.
 
-These are proposals, not finalized implementation decisions. Authentication, background processing, deployment configuration, and package versions require further technical evaluation. Other unresolved work is tracked in [Open Decisions](OPEN_DECISIONS.md).
+The database environment decision is documented in [Database Configuration](DATABASE_CONFIGURATION.md). File storage, hosting, background processing, deployment details, and package versions still require further technical evaluation. Other unresolved work is tracked in [Open Decisions](OPEN_DECISIONS.md).
+
+## Implementation readiness tracker
+
+| Component | Status | Notes |
+|---|---|---|
+| Component 2 – Authentication | **CONDITIONALLY APPROVED FOR DEVELOPMENT – FINAL VERIFICATION PENDING** | Component 3 must not begin yet. Web journeys and local unit checks pass; database-backed session integration remains unrun pending explicit Testing authorization. Details and owner decisions are tracked in [Component 2 Authentication Completion](COMPONENT_2_AUTHENTICATION_COMPLETION.md). |

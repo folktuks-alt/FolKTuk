@@ -228,18 +228,29 @@ One repository supports coordinated frontend/API changes and shared TypeScript t
 
 ## Remaining blockers and decisions requiring approval
 
+The earlier PostgreSQL host-selection and setup assessment below predates the
+approved Neon architecture. Neon is now the selected database provider for all
+environments; local PostgreSQL and Docker PostgreSQL are optional only. See
+[Database Configuration](DATABASE_CONFIGURATION.md) for pooled runtime URLs,
+direct Prisma URLs, and environment separation.
+
 ### Prerequisites before scaffolding
 
 1. Replace the installed, EOL Node `21.7.1` with an approved Node 24 LTS release; `24.22.1` is the candidate assessed here. The expected bundled npm is `11.19.1`.
-2. Resolve the development environment before PostgreSQL setup. Compare legitimate Consumer ESU on Windows with Ubuntu LTS after a live hardware test; Consumer ESU eligibility, Ubuntu device behavior, and the backup/recovery path remain unverified. No local PostgreSQL installation was detected, and PostgreSQL 18 support on this Windows 10 installation was not verified. Do not install PostgreSQL 18.6 until an environment and recovery plan are approved.
+2. The earlier recommendation to resolve a local PostgreSQL environment before database setup is superseded by the Neon architecture decision. The historical host assessment remains for reference; local PostgreSQL installation is not required for normal development.
 3. Before implementation, recheck exact package releases and security advisories. The compatibility matrix is metadata-based only and has not been validated by installation, build, or runtime tests.
 4. If npm registry lookups are unavailable during setup, use pinned versions and a reviewed lockfile; do not silently substitute unqualified tags.
 
 ### Open project decisions
 
 1. **API contract:** Approve OpenAPI/REST and a versioning convention, or specify an alternative contract and documentation approach.
-2. **Development environment and PostgreSQL setup:** Confirm Consumer ESU legitimacy/eligibility or approve a future Ubuntu live evaluation, then decide whether Windows or Ubuntu is the development host. Verify backup/recovery readiness before any OS change. Confirm PostgreSQL 18.6 on the selected OS before database installation. This PC's Windows 11 CPU eligibility is not met; TPM/Secure Boot remain unverified.
-3. **Authentication:** Evaluate and select an authentication implementation.
+2. **Neon environment provisioning:** Provision and verify a separate testing branch in the non-production Neon project. Production remains a future separate Neon project with independent credentials. Never use production credentials in development or ordinary CI.
+3. **Authentication:** The implementation is conditionally approved for
+   development, but final verification and formal closure are pending.
+   Component 3 must not begin yet. Confirm the provisional audit retention
+   period and whether account suspension is required. See
+   [Component 2 Authentication Completion](COMPONENT_2_AUTHENTICATION_COMPLETION.md)
+   for test evidence and the Testing authorization gate.
 4. **Database operations:** Confirm database backup/reset expectations and migration execution policy for development and deployment.
 5. **Local testing:** Agree on test tiers and tools; a reasonable starting recommendation is per-app unit tests plus isolated PostgreSQL-backed integration tests.
 6. **Object storage and background processing:** Select an S3-compatible storage provider and determine the approach to background processing.

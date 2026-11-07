@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthenticatedRequest, JwtAuthGuard } from '../identity/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../identity/guards/optional-jwt-auth.guard';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostQueryDto } from './dto/post-query.dto';
@@ -30,8 +31,9 @@ export class PostsController {
   }
 
   @Get()
-  findPublished(@Query() query: PostQueryDto) {
-    return this.postsService.findPublished(query);
+  @UseGuards(OptionalJwtAuthGuard)
+  findPublished(@Query() query: PostQueryDto, @Req() request: AuthenticatedRequest) {
+    return this.postsService.findPublished(query, request.user?.userId);
   }
 
   @Get('trending')
@@ -40,8 +42,9 @@ export class PostsController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.postsService.findOne(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  findOne(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.postsService.findOne(id, request.user?.userId);
   }
 
   @Patch(':id')

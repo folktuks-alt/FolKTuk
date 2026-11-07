@@ -1,6 +1,7 @@
 export type Profile = {
   username: string;
   displayName: string;
+  legalName?: string | null;
   bio?: string | null;
   avatarUrl?: string | null;
   bannerUrl?: string | null;
@@ -16,7 +17,7 @@ export type Post = {
   createdAt: string;
   likes?: { id: string; userId?: string }[];
   reactions?: { id: string; userId: string; type: 'LIKE' | 'DISLIKE' }[];
-  author?: { id: string; email: string; profile?: Profile | null };
+  author?: { id: string; profile?: Profile | null };
   community?: { name: string; slug: string } | null;
 };
 
@@ -67,7 +68,7 @@ export type SearchResult = {
 };
 export type User = {
   id: string;
-  email: string;
+  email?: string;
   createdAt: string;
   profile?: Profile | null;
   followerCount?: number;

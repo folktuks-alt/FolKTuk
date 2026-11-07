@@ -11,7 +11,6 @@ permissions:
 
 env:
   CI: true
-  DATABASE_URL: postgresql://folktuk:folktuk@localhost:5432/folktuk
 
 jobs:
   lint-typecheck:
@@ -38,6 +37,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run prisma:generate --workspace @folktuk/api
+      - run: npm run prisma:validate --workspace @folktuk/api
       - run: npm run test --workspace @folktuk/api
 
   web-e2e:
