@@ -1,8 +1,20 @@
 # FolkTuk — Project Progress and Handover
 
 **Status:** CURRENT PROJECT RECORD
-**Version:** 1.0
+**Version:** 1.1
 **Last updated:** 2026-11-22
+
+## Required handover fields
+
+Every implementation or reconciliation handover must record:
+
+- Commit hash of the exact Git result.
+- Migration identifier, if a migration file or database migration was involved; state explicitly when no migration was applicable.
+- Target environment: Development, Test or Production, or explicitly state that no database environment was accessed.
+- Verification evidence: tests, checks, builds, migration status or other concrete results that support the handover.
+- Remaining gaps or deployment conditions, including whether explicit user authorization is still required.
+
+Git and Neon are independent records. The handover must not describe a committed migration as applied unless Neon migration history or another concrete verification record confirms the target database application. Test, Development and Production credentials remain isolated, and Production migration requires explicit user authorization.
 
 ## Completed Components
 

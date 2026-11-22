@@ -1,8 +1,8 @@
 # FolkTuk Project Master Reference
 
 **Status:** AUTHORITATIVE REFERENCE — PROJECT FOUNDATION
-**Version:** 1.0
-**Last updated:** 2026-11-20
+**Version:** 1.1
+**Last updated:** 2026-11-22
 
 ## Purpose
 
@@ -59,3 +59,22 @@ Preserve the existing documents under [`docs/`](../):
 - The exact approved Module 1 baseline must be recovered before requirement wording or acceptance criteria are claimed as verified.
 - No project governance record overrides source code, an approved decision, or an explicit component completion record.
 - Conflicting records must be identified and reconciled; they must not be silently resolved.
+
+## Formal implementation workflow
+
+Work follows this sequence:
+
+**Inspect → Plan → Implement → Verify → Neon Migration (if required) → Git Commit → Reconcile → Handover**
+
+- Inspect the relevant source, tests, migration files, governance records and current Git state.
+- Plan the scoped change and identify whether a Neon migration is required.
+- Implement application, test, migration-file and governance changes separately from database deployment operations.
+- Verify the actual change and record the evidence without relying on an undocumented assumption.
+- Apply a Neon migration only when required and explicitly authorized for the target environment.
+- Commit the reviewed source, test, migration and governance changes to Git.
+- Reconcile Git and Neon records: Git proves what was committed; Prisma migration history and Neon database state prove what was applied.
+- Handover the result with the commit hash, migration identifier where applicable, target environment and verification evidence.
+
+Git records source code, tests, migration files and governance changes. Neon migration history independently records migrations actually applied to a database. A committed migration file is not proof that the migration was applied to Neon. Test, Development and Production databases and credentials remain isolated. Production migrations require explicit user authorization and a protected deployment process.
+
+Secrets and credentials must never be committed to Git or recorded in project documentation. Use ignored environment files or an approved secret manager, and preserve environment-specific isolation.

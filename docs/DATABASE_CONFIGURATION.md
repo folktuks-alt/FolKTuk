@@ -3,6 +3,21 @@
 FolkTuk uses Neon for development, testing, and production. Local PostgreSQL and
 Docker-hosted PostgreSQL are optional and are not application database targets.
 
+Git and Neon migration state are separate records:
+
+- Git records source code, tests, migration files and governance changes.
+- Neon migration history independently records migrations actually applied to a
+  database.
+- A migration committed to Git is not proof that it was applied to any Neon
+  environment. Application and migration verification evidence must distinguish
+  the reviewed commit from the database target and migration status.
+- Test, Development and Production remain strictly isolated.
+- Production migration requires explicit user authorization. Ordinary CI,
+  development work and test work must not access Production credentials.
+- Secrets and credentials must never be committed to Git or written into
+  project documentation. Use ignored environment files or an approved secret
+  manager.
+
 ## Environment separation
 
 Use the matching API template as a starting point:
