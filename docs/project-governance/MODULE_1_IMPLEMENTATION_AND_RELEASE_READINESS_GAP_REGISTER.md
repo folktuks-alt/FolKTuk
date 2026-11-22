@@ -250,7 +250,7 @@ Reconciliation outcome: M1-056–M1-059 are collectively **IMPLEMENTED AND VERIF
 | M1-081 | Document identity/authentication API. | Implemented and verified | [`IDENTITY_AUTHENTICATION_API.md`](../IDENTITY_AUTHENTICATION_API.md) reconciles the route surface across identity, users, recovery-review and legal-hold controllers, including authorization roles and fragment-token behavior. | Route documentation is source-reconciled; future controller changes must update this inventory. Live provider/deployment behavior remains separate. |
 | M1-082 | Document configuration/environment variables. | Implemented and verified | `DATABASE_CONFIGURATION.md`, governance records and environment examples document database/runtime, Test guards, secrets, email delivery, optional phone delivery and TOTP configuration. | Deployment provisioning verification remains; no configuration-documentation implementation gap remains. |
 | M1-083 | Maintain unit/integration/E2E evidence. | Partially satisfied | Repository test scripts and CI cover API unit, Prisma, build/type-check and Playwright browser suites. Dated component records preserve unit, guarded-Neon integration and browser evidence; the progress record reconciles focused post-remediation reruns and retains the latest non-green full-run limitation. | Existing evidence is maintained, but stale aggregate totals and incomplete post-remediation integration/browser reconciliation prevent full verification. Remaining reruns require separate authorization and must not be inferred from repository code or mocked routes. |
-| M1-084 | Document account-security/lifecycle procedures. | Implemented, not fully verified | Component 2–6 operational and deployment sections. | Live operator, key, backup and incident procedures remain incomplete. |
+| M1-084 | Document account-security/lifecycle procedures. | Implemented; live execution outstanding | Component 2–6 operational and deployment sections are supplemented by [`OPERATIONAL_PROCEDURES.md`](../../OPERATIONAL_PROCEDURES.md), covering migration/rollback boundaries, TOTP provisioning/rotation/lost-key recovery, reviewer operations, notification/scheduled-job handling, deletion/backup lifecycle and incident evidence. | Live operator rehearsal, key backup/recovery execution, provider/backup verification and incident evidence remain deployment-only. Documentation does not establish that the procedures were executed. |
 | M1-085 | Record unresolved limitations/dependencies/release conditions. | Implemented and verified | Component docs and governance progress/decision records. | Keep records current after verification/approval. |
 
 ## Consolidated implementation gaps
@@ -310,7 +310,7 @@ The following table consolidates the remaining non-verified, partial or missing 
 | M1-081 | Supported identity/authentication routes are reconciled in `IDENTITY_AUTHENTICATION_API.md`, including authorization and token-handling conventions. | Implemented and verified | Project-wide documentation/release governance |
 | M1-082 | Configuration is documented; real deployment provisioning and secret verification remain. | Deployment-only condition | Project-wide documentation/release governance |
 | M1-083 | Test evidence is maintained but stale totals and incomplete post-remediation integration/browser reconciliation prevent full verification. | Partially satisfied; first-release evidence blocker | Project-wide documentation/release governance |
-| M1-084 | Account-security/lifecycle procedures need live operator, key, backup and incident procedures. | First-release operational blocker | Project-wide documentation/release governance |
+| M1-084 | Repository account-security/lifecycle procedures are consolidated; live operator rehearsal, key backup/recovery, provider/backup verification and incident execution remain deployment-only. | Implemented; external execution outstanding | Project-wide documentation/release governance |
 | M1-085 | Outstanding conditions are recorded and must remain current. | Post-release improvement / release governance condition | Project-wide documentation/release governance |
 
 ## Operational/deployment conditions
@@ -346,7 +346,7 @@ The following table consolidates the remaining non-verified, partial or missing 
 4. Preserve M1-003 global scope and age 15; verify applicable legal/sanctions/service restrictions and operational capability.
 5. Obtain authorized-deployment evidence for M1-078 monitoring sufficiency; M1-051 external backup/moderation evidence remains deferred to deployment readiness.
 6. Complete remaining post-remediation verification outside the now-verified 41 security/session tests, including M1-064–M1-075 and applicable browser/deployment evidence.
-7. Complete M1-084 operational procedures.
+7. Obtain authorized live execution evidence for M1-084 operational procedures; repository procedures are consolidated in `OPERATIONAL_PROCEDURES.md`.
 8. Complete deployment-only provider, TLS/cookie, proxy, key, clock, migration and rollout evidence.
 9. Reconcile stale component evidence and documentation discrepancies without reopening Component 5, whose status remains `CONDITIONAL APPROVAL — CLOSED`.
 
