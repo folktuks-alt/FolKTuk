@@ -73,8 +73,15 @@ Git and Neon are independent records. The handover must not describe a committed
 
 - M1-083 is **PARTIALLY SATISFIED**: repository test scripts and CI cover API unit tests, Prisma validation/generation, build/type-check and Playwright browser suites. Component documents and the progress record preserve dated unit, guarded-Neon integration and browser evidence.
 - The exact remaining evidence gap is not missing test infrastructure or absent historical records. It is stale aggregate totals and incomplete post-remediation integration/browser reconciliation. The latest full run remains non-green, while focused reruns pass only the specifically rerun suites.
-- A current all-suite green result is not established. Completing the remaining authorized reruns and replacing stale totals with reconciled evidence is required before M1-083 can be recorded as fully verified.
+- A current all-suite green result is not established. No named rerun is justified by the evidence comparison; a future live or combined browser/API/database package requires separate explicit authorization.
 - On 2026-11-22, the guarded Neon integration runner preflight passed and verified the pinned `Test folktuk` branch. This was a target check only: no migration and no database test suite was executed.
+
+### Separate M1-083 evidence totals
+
+- **API unit evidence:** the 34-suite/263-test run dated 2026-11-20 is a single aggregate; component-specific totals such as 129, 167, 178 and 254 tests are separate historical snapshots and are not added to it.
+- **Guarded integration evidence:** the latest full report ran 7 suites / 55 tests and was 29/55 passing, 26/55 failing across four suites. It is preserved as non-green. Separate focused remediations passed profile/privacy 7/7, recovery 8/8, verification 14/14 and lifecycle 4/4. Security reruns passed 41/41 across auth-session, MFA, verification and recovery.
+- **Browser evidence:** journeys 8/8, profile/privacy 6/6, and focused account-recovery/security management results are separate recorded runs. The Component 3 browser run was 20/22 overall and the Component 5 full run was 29/31 overall; neither is represented as fully green.
+- **E2E status:** no combined all-E2E green result is established. Mocked browser specs verify route/UI behavior only and do not establish live database persistence or live API connectivity.
 
 ## M1-056–M1-059 acceptance reconciliation
 
@@ -91,7 +98,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 2. M1-003 global scope is approved (2026-11-22). Worldwide availability is subject to applicable laws, sanctions/service restrictions and operational capability. Preserve minimum age 15; do not add geographic registration fields or invented exclusion lists.
 3. M1-051 external backup/moderation-retention evidence is DEFERRED to deployment readiness. In-repository lifecycle, legal-hold and audit-retention behavior remains partially implemented and tested; no moderation model or backup integration was introduced.
 4. M1-078 repository monitoring and diagnostics are reconciled: privacy-safe liveness/readiness endpoints and Docker readiness integration are implemented, with preserved focused 3/3 health-controller evidence. No additional in-repository implementation gap is identified. The exact remaining release blocker is deployment-only: live alerting, operational dashboards, production diagnostics and monitoring-sufficiency evidence require an authorized deployed environment and operator-provisioned monitoring target. No external service or infrastructure was introduced.
-5. Complete the remaining M1-083 post-remediation guarded database and browser reruns for Components 2–6; profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4 are resolved.
+5. M1-083 totals are reconciled and no named rerun is justified: the historical 7-suite/55-test non-green report is preserved, while focused post-remediation passes remain separately recorded.
 6. M1-080 environment isolation is implemented and verified; no remaining isolation gap is identified. The protected, human-approved Production migration workflow is a separate deployment authorization.
 7. Complete M1-079 authorized provider-outage/recovery and deployed-environment interruption drills. M1-084 repository procedures are reconciled in [`OPERATIONAL_PROCEDURES.md`](../OPERATIONAL_PROCEDURES.md); live operator rehearsal, key backup/recovery execution, provider/backup verification and incident evidence remain deployment-only.
 
