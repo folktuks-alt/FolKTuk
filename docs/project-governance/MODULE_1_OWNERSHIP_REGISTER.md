@@ -23,7 +23,7 @@ This document does not approve any requirement implementation, change an existin
 | 5 | Account Management | CONDITIONAL APPROVAL — CLOSED |
 | 6 | Account Security | CONDITIONAL APPROVAL |
 
-The outdated statement in [`COMPONENT_5_ACCOUNT_MANAGEMENT.md`](../COMPONENT_5_ACCOUNT_MANAGEMENT.md) that formal approval assessment is pending is a documentation discrepancy. The established status is CONDITIONAL APPROVAL — CLOSED.
+[`COMPONENT_5_ACCOUNT_MANAGEMENT.md`](../COMPONENT_5_ACCOUNT_MANAGEMENT.md) is reconciled to the established status **CONDITIONAL APPROVAL — CLOSED**.
 
 No Component 7 or additional component is established.
 
@@ -100,9 +100,9 @@ Implementation status meanings follow the approved baseline:
 | ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
 |---|---|---|---|---|---|
 | M1-033 | Create the personal profile associated with an account. | Shared profile responsibility connected to Component 1 — shared | Implemented and verified | Registration creates `Profile`, unit and browser registration journeys verify profile creation. | Standalone profile-governance owner assignment remains proposed. |
-| M1-034 | Support approved fields such as Display Name, biography, interests and profile image. | Shared profile responsibility connected to Component 1 — shared | Partially implemented | Profile supports username/Folk ID, display name, legal name, bio, avatar and banner. No interests field or explicit interests workflow was found. | Interests and approved profile-field completeness require baseline-to-model reconciliation. |
-| M1-035 | Allow users to update permitted profile information. | Shared profile responsibility connected to Component 1 — shared | Implemented, not fully verified | `PATCH /users/me`, `PATCH /identity/profile`, `EditProfileModal` and unit tests exist. | Duplicate update routes and frontend/API field consistency require reconciliation. |
-| M1-036 | Only authorized users can modify their own profile. | Shared profile responsibility connected to Component 1 — shared | Implemented, not fully verified | `JwtAuthGuard` supplies `request.user.userId`; `/users/me` and `/identity/profile` update the authenticated account's profile. | No direct negative test for cross-owner profile modification was found. |
+| M1-034 | Support approved fields such as Display Name, biography, interests and profile image. | Shared profile responsibility connected to Component 1 — shared | Implemented and verified | Profile supports username/Folk ID, display name, legal name, bio, avatar, banner and bounded interests. The DTO, Prisma field, owner editor and public/owner projections include interests; guarded and browser evidence is recorded separately. | Live persistence and production/deployment verification remain outstanding. |
+| M1-035 | Allow users to update permitted profile information. | Shared profile responsibility connected to Component 1 — shared | Implemented and verified | `PATCH /users/me` is the frontend owner-update route; `PATCH /identity/profile` is a compatibility owner-update route. Both use `UpdateProfileDto` and the owner-bound `IdentityService.updateProfile`; unit and browser evidence cover permitted fields. | Broader deployed API consistency remains a verification condition, not a duplicate implementation gap. |
+| M1-036 | Only authorized users can modify their own profile. | Shared profile responsibility connected to Component 1 — shared | Implemented and verified | `JwtAuthGuard` supplies `request.user.userId`; neither owner update route accepts a target user ID, and both update the authenticated user's profile. | No direct cross-owner mutation path exists; live/database-negative coverage remains separate verification evidence. |
 | M1-037 | Keep private contact information protected by default. | Shared profile/privacy responsibility — shared | Implemented, not fully verified | Email is excluded from public projections and legal name is owner-only; unit privacy tests verify this. Verified phone data is private and owner-only, with masked status and no public-profile exposure. | Broader endpoint-by-endpoint verification remains incomplete. |
 | M1-038 | Allow a phone number to be added optionally and verified if provided. | Shared profile/privacy responsibility across Components 1 and 3 — shared | Implemented and verified | Optional owner-profile UI; private Profile fields; owner-only request/confirm/status/remove routes; hashed challenges; injectable `PhoneVerificationProvider` with vendor-independent generic webhook adapter. Phone is not required in `CreateUserDto`. Focused unit 4/4; guarded Test integration 5/5 on 2026-11-21 confirms applied migration, persisted verified state and owner isolation; mocked browser flow 1/1 passed. | Live SMS provider selection/configuration/delivery is deployment readiness only; no live provider was configured or tested. |
 
@@ -161,7 +161,7 @@ Implementation status meanings follow the approved baseline:
 
 | ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
 |---|---|---|---|---|---|
-| M1-065 | Identity operations are consistently exposed through the approved API. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Identity controller exposes registration, login, MFA, recovery, verification and lifecycle endpoints. | API contract/OpenAPI and duplicate profile routes remain unresolved. |
+| M1-065 | Identity operations are consistently exposed through the approved API. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Identity controller exposes registration, login, MFA, recovery, verification and lifecycle endpoints; the owner update routes share one DTO and service implementation. | Live frontend/API consistency and remaining browser/database evidence require verification. The baseline does not require OpenAPI as a separate contract format. |
 | M1-066 | Frontend authentication and account-management experiences work with the API. | Shared frontend/API/database integration — shared | Partially implemented | Shared `lib/api.ts`, auth context and component/browser journeys exist; some recorded full browser runs had failures outside or at the component boundaries. | Remaining browser consistency failures and deployed-origin verification require review. |
 | M1-067 | Account and identity relationships maintain integrity. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Prisma relations, unique constraints and transactional services maintain users, profiles, sessions and verifications. | Database integration coverage remains outstanding for every post-remediation flow. |
 | M1-068 | Other first-release modules consume identity and authorization capabilities consistently. | Shared frontend/API/database integration — shared | Partially implemented | App module integrates identity with posts, comments, reactions, communities, users, notifications and search; guards are reused. | Cross-module authorization and contract consistency lacks a central documented matrix. |
@@ -246,8 +246,8 @@ M1-070–M1-085 require shared accountability across Components 2–6 and projec
 
 ## 7. Outstanding implementation and verification work
 
-1. Complete profile visibility editing, discoverability and interaction/privacy controls.
-2. Complete profile field validation and reconcile the duplicate profile update routes/types.
+1. Complete live profile visibility, discoverability and interaction/privacy verification; repository DTO, model and route implementations are present.
+2. Complete remaining live API/database verification for owner-bound profile updates; the duplicate route implementation gap is reconciled.
 3. M1-038 is IMPLEMENTED AND VERIFIED; record live provider selection/configuration/delivery separately as deployment readiness.
 4. Preserve M1-056–059 implementation/technical verification; verify only remaining deployment evidence outside the technical acceptance conditions.
 5. Establish the general administrative authorization scope and complete audit coverage where required.
@@ -269,8 +269,8 @@ M1-070–M1-085 require shared accountability across Components 2–6 and projec
 
 ## 9. Documentation discrepancies
 
-- [`COMPONENT_5_ACCOUNT_MANAGEMENT.md`](../COMPONENT_5_ACCOUNT_MANAGEMENT.md) says formal approval assessment is pending. The established status is CONDITIONAL APPROVAL — CLOSED.
-- Privacy terms currently contain draft/outdated deletion statements; reconcile them with implemented lifecycle and approved policies.
+- [`COMPONENT_5_ACCOUNT_MANAGEMENT.md`](../COMPONENT_5_ACCOUNT_MANAGEMENT.md) is reconciled to CONDITIONAL APPROVAL — CLOSED.
+- Privacy and terms pages remain drafts pending legal/product approval; deletion and lifecycle statements have been reconciled with the implemented 30-day grace-period lifecycle and external retention remains deployment-dependent.
 - Component 6 completion records contain pre-remediation totals and should not be substituted for post-remediation database evidence.
 
 ## 10. Final outstanding-work summary

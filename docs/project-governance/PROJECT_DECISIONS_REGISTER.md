@@ -60,4 +60,4 @@ Minimum registration age remains **15**. No change to the age threshold or regis
 
 - The approved Module 1 M1-001–M1-085 baseline and 12 acceptance criteria are recorded in [`MODULE_1_FIRST_RELEASE_REQUIREMENTS_BASELINE_v1.0.md`](./MODULE_1_FIRST_RELEASE_REQUIREMENTS_BASELINE_v1.0.md).
 - [`MODULE_1_OWNERSHIP_REGISTER.md`](./MODULE_1_OWNERSHIP_REGISTER.md) v1.2 is authoritative for requirement ownership mappings.
-- The draft privacy/terms pages may conflict with implemented lifecycle and privacy documentation; no silent reconciliation has occurred.
+- The privacy/terms pages remain drafts pending effective approval. Implemented account/lifecycle statements have been reconciled with the existing privacy draft without changing approved scope.

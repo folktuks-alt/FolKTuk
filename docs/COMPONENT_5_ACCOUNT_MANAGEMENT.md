@@ -2,7 +2,7 @@
 
 ## Status
 
-**IMPLEMENTED; FORMAL APPROVAL ASSESSMENT PENDING.**
+**CONDITIONAL APPROVAL - CLOSED.**
 
 Account lifecycle code, schema, user flows, and focused tests have been added.
 The Prisma schema validates, API and web typechecks pass, and the full API unit

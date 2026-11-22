@@ -13,12 +13,6 @@
 | 5 | Account Management | CONDITIONAL APPROVAL — CLOSED | Implementation is closed; remaining deployment and operational conditions must not reopen it |
 | 6 | Account Security | CONDITIONAL APPROVAL | Database post-remediation verification and deployment controls remain |
 
-## Component 5 documentation discrepancy
-
-[`COMPONENT_5_ACCOUNT_MANAGEMENT.md`](../COMPONENT_5_ACCOUNT_MANAGEMENT.md) currently begins with an outdated statement that formal approval assessment is pending.
-
-Authoritative project status: **CONDITIONAL APPROVAL — CLOSED**.
-
 The repository component document should be reconciled separately. It must not be used to reopen Component 5 or change its established status.
 
 ## Governance rule

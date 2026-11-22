@@ -14,17 +14,17 @@ export default function PrivacyPage() {
       <h2>5. Information Sharing</h2>
       <p>Information is shown according to visibility settings and may be sent to a configured email-delivery service. Access by authorized operators or authorities is not specified by the current implementation and requires approval before being described as a policy claim.</p>
       <h2>6. Cookies and Similar Technologies</h2>
-      <p>The current web client uses local storage for its authentication token. Additional cookies or analytics are not confirmed.</p>
+      <p>The web client keeps its access token in application memory. The API uses an HttpOnly refresh cookie for authenticated refresh operations. Additional analytics or advertising cookies are not confirmed.</p>
       <h2>7. Information Security</h2>
       <p>Safeguards include password hashing, hashed verification tokens, JWT verification, shared database rate limits, explicit access controls, and privacy-aware data projections. No system can guarantee absolute security.</p>
       <h2>8. Data Retention</h2>
-      <p>The current implementation does not provide a complete deletion, backup, or moderation-retention lifecycle. No retention period is claimed here. Any approved retention schedule must be implemented and legally reviewed before publication.</p>
+      <p>Authentication and verification records follow the documented retention controls, including approved audit-retention limits. Account deletion, external backup, moderation-record, and legal-hold schedules are governed separately and must be verified before publication as final policy commitments.</p>
       <h2>9. Deactivation and Deletion</h2>
-      <p>Temporary deactivation, permanent deletion, shared-content treatment, community-owned content, and legal exceptions require implementation and approval.</p>
+      <p>The implementation supports temporary deactivation, deletion requests, cancellation during the approved 30-day grace period, and legal-hold protection. Shared-content treatment, community-owned content, and external backup completion remain subject to approved operational and legal procedures.</p>
       <h2>10. Children&apos;s and Younger Users&apos; Privacy</h2>
       <p>FolkTuk requires users to be at least 15, subject to higher local requirements. No certification or unsupported compliance claim is made.</p>
       <h2>11. Privacy Rights</h2>
-      <p>Access, correction, deletion, export, objection, restriction, consent withdrawal, and complaints require confirmation of applicable processes.</p>
+      <p>The implementation provides owner account/profile controls and personal-data export availability. Access, correction, deletion, objection, restriction, consent withdrawal, and complaint processes remain subject to verified applicable rights and approved procedures.</p>
       <h2>12. International Transfers</h2>
       <p>International transfers depend on providers and infrastructure that have not yet been verified.</p>
       <h2>13. Policy Updates</h2>
