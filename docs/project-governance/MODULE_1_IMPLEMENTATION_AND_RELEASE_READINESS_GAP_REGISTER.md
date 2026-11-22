@@ -239,7 +239,7 @@ Reconciliation outcome: M1-056–M1-059 are collectively **IMPLEMENTED AND VERIF
 |---|---|---|---|---|
 | M1-076 | Safely handle email/database/authentication failures. | Implemented, not fully verified | Provider unavailable handling, notification retry, transaction rollback/unit tests. | Live provider/database failure drills remain unverified. |
 | M1-077 | Prevent inconsistent account states. | Implemented, not fully verified | Transactions and conditional updates in registration/email/password/recovery/MFA/lifecycle. | Post-remediation database concurrency evidence remains outstanding. |
-| M1-078 | Provide safe monitoring/diagnostics. | Implemented, not fully verified | Structured logger/warning/error paths without sensitive payload logging; public `/health/live` and database-checked `/health/ready` endpoints; Docker readiness healthcheck. Focused `health.controller.spec.ts` 3/3 passed. | Live alerting, operational dashboards, production diagnostics and deployment monitoring sufficiency remain unverified. The baseline does not prescribe a specific metrics, alerting or dashboard implementation. |
+| M1-078 | Provide safe monitoring/diagnostics. | Implemented; external deployment verification outstanding | Structured logger/warning/error paths without sensitive payload logging; public `/health/live` and database-checked `/health/ready` endpoints; Docker readiness healthcheck. Focused `health.controller.spec.ts` 3/3 passed. | No in-repository implementation gap is identified for M1-078; the exact remaining gap is deployment monitoring evidence. Live alerting, operational dashboards, production diagnostics and monitoring-sufficiency checks require an authorized deployed environment, selected operational tooling and an operator-provisioned monitoring target. The baseline does not prescribe a specific metrics, alerting or dashboard implementation, and no external service was introduced. |
 | M1-079 | Support safe retries and recovery from interruptions. | Implemented, not fully verified | Refresh retry, notification retry and conditional token consumption. | Production interruption/provider recovery evidence remains outstanding. |
 | M1-080 | Isolate development/test operations from production. | Implemented and verified | Environment-specific files; strict env parity; separate Test Neon branch/branch guard; production admin command blocking; CI has no production credentials. | Protected production migration workflow remains separate deployment condition. |
 
@@ -257,7 +257,7 @@ Reconciliation outcome: M1-056–M1-059 are collectively **IMPLEMENTED AND VERIF
 
 1. M1-062 implementation and guarded Test migration/persistence verification are complete.
 2. M1-003 global scope is approved (2026-11-22); minimum age 15 remains unchanged. Applicable laws, sanctions/service restrictions and operational capability remain legal verification dependencies.
-3. M1-081 is reconciled by `IDENTITY_AUTHENTICATION_API.md`; M1-078 still requires release-sufficient monitoring evidence.
+3. M1-081 is reconciled by `IDENTITY_AUTHENTICATION_API.md`; M1-078 repository implementation is reconciled, with only authorized-deployment monitoring evidence remaining.
 4. M1-034 and M1-039–M1-043 now have implementation, guarded Test database and mocked-browser evidence. Their remaining gaps are broader live verification and deployment evidence, not implementation of a separate discoverability or permission framework.
 
 ## Consolidated verification gaps
@@ -272,7 +272,7 @@ Reconciliation outcome: M1-056–M1-059 are collectively **IMPLEMENTED AND VERIF
 - Resolve recorded browser-suite failures and verify profile/privacy frontend-to-API journeys. Component 3 records 20/22 overall; Component 5 records full-suite failures. No all-green full browser run is established here.
 - M1-003 global scope is approved; verify only established laws, sanctions or service restrictions rather than inventing regional rules or registration fields.
 - M1-034 interests, M1-039 visibility and M1-040–M1-043 privacy behavior have guarded Test and focused mocked-browser evidence. Remaining work is broader live frontend/API/database verification and production/deployment evidence, not a separate discoverability or permission framework.
-- M1-081 endpoint coverage is reconciled in `IDENTITY_AUTHENTICATION_API.md`; verify monitoring/diagnostic sufficiency for M1-078.
+- M1-081 endpoint coverage is reconciled in `IDENTITY_AUTHENTICATION_API.md`; M1-078 requires only authorized-deployment monitoring evidence, not a new in-repository monitoring product.
 - Confirm durable audit/retention behavior where database-backed post-remediation evidence is outstanding, including M1-064/M1-070.
 - M1-051 external backup and moderation-retention evidence is deferred to deployment readiness; no repository implementation or external evidence source was added.
 
@@ -305,7 +305,7 @@ The following table consolidates the remaining non-verified, partial or missing 
 | M1-065–M1-069 | Endpoint consistency, browser/API integration, database integrity and broad error privacy need post-remediation and live verification. | First-release verification blocker | Shared frontend/API/database responsibility |
 | M1-070–M1-075 | Sensitive audit coverage is substantial, but post-remediation persistence and live scoped-access/security testing remain incomplete. | First-release security/privacy blocker | Shared audit/privacy/security responsibility |
 | M1-076–M1-079 | Failure handling, transactions and retries exist, but live provider/database failure, interruption, monitoring and recovery drills are missing. | First-release operational blocker | Shared reliability/operational responsibility |
-| M1-078 | Structured logs and a privacy-safe liveness/readiness endpoint exist; live alerting and deployment monitoring sufficiency remain unverified. | First-release verification/operational gap | Shared reliability/operational responsibility |
+| M1-078 | Structured logs and privacy-safe liveness/readiness endpoints exist; live alerting and deployment monitoring sufficiency require authorized external/deployment evidence, not a new repository implementation. | Deployment verification blocker | Shared reliability/operational responsibility |
 | M1-081 | Supported identity/authentication routes are reconciled in `IDENTITY_AUTHENTICATION_API.md`, including authorization and token-handling conventions. | Implemented and verified | Project-wide documentation/release governance |
 | M1-082 | Configuration is documented; real deployment provisioning and secret verification remain. | Deployment-only condition | Project-wide documentation/release governance |
 | M1-083 | Test evidence is maintained but stale totals and post-remediation reruns remain to be reconciled. | First-release verification blocker | Project-wide documentation/release governance |
@@ -343,7 +343,7 @@ The following table consolidates the remaining non-verified, partial or missing 
 2. M1-038 is IMPLEMENTED AND VERIFIED; live provider selection/configuration/delivery remains separate deployment readiness.
 3. M1-062 is implemented and verified, including guarded Test migration and persisted backfill.
 4. Preserve M1-003 global scope and age 15; verify applicable legal/sanctions/service restrictions and operational capability.
-5. Complete M1-078 monitoring sufficiency; M1-051 external backup/moderation evidence remains deferred to deployment readiness.
+5. Obtain authorized-deployment evidence for M1-078 monitoring sufficiency; M1-051 external backup/moderation evidence remains deferred to deployment readiness.
 6. Complete remaining post-remediation verification outside the now-verified 41 security/session tests, including M1-064–M1-075 and applicable browser/deployment evidence.
 7. Complete M1-084 operational procedures.
 8. Complete deployment-only provider, TLS/cookie, proxy, key, clock, migration and rollout evidence.
