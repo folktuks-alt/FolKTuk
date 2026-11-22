@@ -27,7 +27,7 @@ FolkTuk is an independent global social network built around three equally impor
 
 - **Frontend:** Next.js, React, and TypeScript.
 - **Backend:** NestJS and TypeScript.
-- **Database:** Neon PostgreSQL for development, testing, and production. Development uses the existing Neon `neondb`; testing uses a separate branch in the non-production Neon project; production will use a separate Neon project and credentials.
+- **Database:** Neon PostgreSQL uses four existing branches in one Neon project. Production is the default/live environment and hosts real user and operational data; Development supports feature development; Test supports automated testing and verification; Staging supports pre-release validation. A separate Production project is not required or approved. Production remains protected by environment-specific configuration, credentials and safeguards.
 - **Database connections:** Neon pooled connections for application runtime; Neon direct connections for Prisma migrations and administrative schema operations.
 - **Local database:** Local PostgreSQL and Docker PostgreSQL are optional, not required for normal development.
 - **File and media storage:** S3-compatible object storage; provider not selected.

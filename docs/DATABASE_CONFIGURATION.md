@@ -1,7 +1,26 @@
 # Database configuration
 
-FolkTuk uses Neon for development, testing, and production. Local PostgreSQL and
-Docker-hosted PostgreSQL are optional and are not application database targets.
+FolkTuk uses four existing Neon branches in one Neon project. Production is the
+default/live environment and hosts real user and operational data; Development
+supports feature development; Test supports automated testing and verification;
+Staging supports pre-release validation. A separate Production project is not
+required or approved. Local PostgreSQL and Docker-hosted PostgreSQL are optional
+and are not application database targets.
+
+| Environment | Purpose | Owner-verified Neon branch ID |
+|---|---|---|
+| Production | Default/live service; real user and operational data | `br-hidden-wind-za492twl` |
+| Development | Feature development | `br-broad-dream-za0czd1o` |
+| Test | Automated testing and verification | `br-holy-bird-zahrjdja` |
+| Staging | Pre-release validation | `br-gentle-heart-zaxgxkkr` |
+
+All four branches belong to Neon project `divine-sun-22909949`. The project and
+branch identifiers above were provided by the project owner and visually
+verified in Neon Console; they were not independently verified by this
+repository review. This inventory records branch topology, not deployment,
+credential, connection-endpoint or migration status. Existing applied-migration
+evidence is recorded for Test only; no migration status is inferred for
+Development, Production or Staging.
 
 Git and Neon migration state are separate records:
 
@@ -11,7 +30,8 @@ Git and Neon migration state are separate records:
 - A migration committed to Git is not proof that it was applied to any Neon
   environment. Application and migration verification evidence must distinguish
   the reviewed commit from the database target and migration status.
-- Test, Development and Production remain strictly isolated.
+- Keep Production, Development, Test and Staging configuration and credentials
+  isolated even though their branches share one Neon project.
 - Production migration requires explicit user authorization. Ordinary CI,
   development work and test work must not access Production credentials.
 - Secrets and credentials must never be committed to Git or written into
@@ -26,12 +46,17 @@ Use the matching API template as a starting point:
 - Testing: [`apps/api/.env.test.example`](../apps/api/.env.test.example)
 - Production: [`apps/api/.env.production.example`](../apps/api/.env.production.example)
 
+There is no Staging environment example. The API currently supports only
+`development`, `test` and `production` as `APP_ENV` values; it does not yet
+load Staging configuration. Staging application support is a separate
+outstanding repository implementation gap. The existing Staging Neon branch
+does not establish that the application can safely select or use it.
+
 Templates contain placeholders only. Keep real values in ignored environment
 files or the environment's secret manager. Create the corresponding ignored
 local file (for example, copy `.env.development.example` to
 `apps/api/.env.development`) and replace its placeholders with values from the
-matching Neon environment. Do not copy development values into test or
-production configuration.
+matching Neon environment. Do not copy values between environments.
 
 `APP_ENV` selects `development`, `test`, or `production`. The API and Prisma
 load only the matching `apps/api/.env.<environment>` file (or the matching

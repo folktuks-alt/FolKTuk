@@ -1,7 +1,7 @@
 # FolkTuk Project Master Reference
 
 **Status:** AUTHORITATIVE REFERENCE — PROJECT FOUNDATION
-**Version:** 1.1
+**Version:** 1.2
 **Last updated:** 2026-11-22
 
 ## Purpose
@@ -27,7 +27,7 @@ Brand: FolkTuk
 - NestJS and TypeScript API
 - Next.js App Router, React 19, and TypeScript web application
 - Prisma 7 with `@prisma/adapter-pg`
-- Neon PostgreSQL for development, testing and production
+- Neon PostgreSQL for Production, Development, Test and Staging in four branches of one project
 - Docker Compose for application services; Docker Compose does not provision PostgreSQL
 
 The API and web application run as separate workspace applications. The API modular monolith contains identity, posts, comments, reactions, communities, users, notifications and search modules.
@@ -75,6 +75,6 @@ Work follows this sequence:
 - Reconcile Git and Neon records: Git proves what was committed; Prisma migration history and Neon database state prove what was applied.
 - Handover the result with the commit hash, migration identifier where applicable, target environment and verification evidence.
 
-Git records source code, tests, migration files and governance changes. Neon migration history independently records migrations actually applied to a database. A committed migration file is not proof that the migration was applied to Neon. Test, Development and Production databases and credentials remain isolated. Production migrations require explicit user authorization and a protected deployment process.
+Git records source code, tests, migration files and governance changes. Neon migration history independently records migrations actually applied to a database. A committed migration file is not proof that the migration was applied to Neon. Production, Development, Test and Staging databases and credentials remain isolated even though the branches share one Neon project. Production migrations require explicit user authorization and a protected deployment process.
 
 Secrets and credentials must never be committed to Git or recorded in project documentation. Use ignored environment files or an approved secret manager, and preserve environment-specific isolation.

@@ -259,6 +259,7 @@ Reconciliation outcome: M1-056–M1-059 are collectively **IMPLEMENTED AND VERIF
 2. M1-003 global scope is approved (2026-11-22); minimum age 15 remains unchanged. Applicable laws, sanctions/service restrictions and operational capability remain legal verification dependencies.
 3. M1-081 is reconciled by `IDENTITY_AUTHENTICATION_API.md`; M1-078 repository implementation is reconciled, with only authorized-deployment monitoring evidence remaining.
 4. M1-034 and M1-039–M1-043 now have implementation, guarded Test database and mocked-browser evidence. Their remaining gaps are broader live verification and deployment evidence, not implementation of a separate discoverability or permission framework.
+5. Staging application support is a separate repository implementation gap: the existing owner-verified Neon branch is not yet selectable because `APP_ENV` supports only Development, Test and Production and no Staging environment example exists. This does not reopen M1-080 or change any component approval.
 
 ## Consolidated verification gaps
 
@@ -316,7 +317,8 @@ The following table consolidates the remaining non-verified, partial or missing 
 ## Operational/deployment conditions
 
 - Protected production migration workflow with human approval.
-- Test/development/production credential isolation.
+- Development/Test/Staging/Production credential isolation.
+- Staging application configuration is not implemented; the existing Staging branch does not establish application support.
 - Separate Neon Test branch and pinned Test project guard.
 - Production HTTPS/TLS, origins and secure cookies.
 - Email and notification provider configuration.
