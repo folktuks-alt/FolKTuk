@@ -311,7 +311,7 @@ The following table consolidates the remaining non-verified, partial or missing 
 | M1-082 | Configuration is documented; real deployment provisioning and secret verification remain. | Deployment-only condition | Project-wide documentation/release governance |
 | M1-083 | Test evidence is maintained but stale totals and incomplete post-remediation integration/browser reconciliation prevent full verification. | Partially satisfied; first-release evidence blocker | Project-wide documentation/release governance |
 | M1-084 | Repository account-security/lifecycle procedures are consolidated; live operator rehearsal, key backup/recovery, provider/backup verification and incident execution remain deployment-only. | Implemented; external execution outstanding | Project-wide documentation/release governance |
-| M1-085 | Outstanding conditions are recorded and must remain current. | Post-release improvement / release governance condition | Project-wide documentation/release governance |
+| M1-085 | Outstanding conditions are recorded and reconciled across the baseline, ownership, component and handover records. The outdated Component 5 approval-pending statement is resolved as superseded by its closed conditional approval. | Implemented and verified | Project-wide documentation/release governance |
 
 ## Operational/deployment conditions
 
