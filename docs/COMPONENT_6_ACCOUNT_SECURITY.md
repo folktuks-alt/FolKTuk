@@ -687,6 +687,3 @@ permission to implement/deploy.
 - **Playwright Browser E2E:** 6/6 passed in `account-security.spec.ts`; 23/23 passed across `account-recovery.spec.ts`, `auth-refresh.spec.ts`, `email-verification.spec.ts`, and `account-management.spec.ts`.
 - **Migrations & Git State:** Three Component 6 migrations (`20261114080500_add_component6_security_foundations`, `20261115043000_add_mfa_rate_limit_progression`, `20261115140000_repair_component6_security_foundations`) are schema-validated and unapplied; changes remain uncommitted and unpushed.
 - **Deployment-Only Items:** Production secret/keyring provisioning and rotation, trusted proxy/TLS/origin configuration, provider delivery, clock synchronization, monitoring, and rollout/rollback controls remain outstanding. No production readiness or unconditional approval is recorded.
-
-
-

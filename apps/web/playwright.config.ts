@@ -12,8 +12,7 @@ export default defineConfig({
     baseURL: process.env.WEB_BASE_URL ?? webServerUrl,
     trace: 'retain-on-failure',
     ...devices['Desktop Chrome'],
-  
-    },
+  },
   webServer: process.env.START_WEB_SERVER === 'true'
     ? {
         command: `npm run dev -- --hostname 127.0.0.1 --port ${webPort}`,
