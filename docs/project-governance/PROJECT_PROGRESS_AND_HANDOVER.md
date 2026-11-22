@@ -69,6 +69,12 @@ Git and Neon are independent records. The handover must not describe a committed
 - Focused post-remediation guarded reruns resolved the four affected suites: profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4. The latest full run remains non-green and must not be treated as successful full-suite evidence; other post-remediation suites remain outstanding where applicable.
 - Production deployment/provider/key/configuration/monitoring evidence remains outstanding.
 
+## M1-083 test-evidence reconciliation
+
+- M1-083 is **PARTIALLY SATISFIED**: repository test scripts and CI cover API unit tests, Prisma validation/generation, build/type-check and Playwright browser suites. Component documents and the progress record preserve dated unit, guarded-Neon integration and browser evidence.
+- The exact remaining evidence gap is not missing test infrastructure or absent historical records. It is stale aggregate totals and incomplete post-remediation integration/browser reconciliation. The latest full run remains non-green, while focused reruns pass only the specifically rerun suites.
+- A current all-suite green result is not established. Completing the remaining authorized reruns and replacing stale totals with reconciled evidence is required before M1-083 can be recorded as fully verified.
+
 ## M1-056–M1-059 acceptance reconciliation
 
 - M1-056: implemented and verified. Active-account eligibility is enforced in the service and focused unit coverage passes; dedicated export evidence is preserved.
@@ -84,7 +90,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 2. M1-003 global scope is approved (2026-11-22). Worldwide availability is subject to applicable laws, sanctions/service restrictions and operational capability. Preserve minimum age 15; do not add geographic registration fields or invented exclusion lists.
 3. M1-051 external backup/moderation-retention evidence is DEFERRED to deployment readiness. In-repository lifecycle, legal-hold and audit-retention behavior remains partially implemented and tested; no moderation model or backup integration was introduced.
 4. M1-078 repository monitoring and diagnostics are reconciled: privacy-safe liveness/readiness endpoints and Docker readiness integration are implemented, with preserved focused 3/3 health-controller evidence. No additional in-repository implementation gap is identified. The exact remaining release blocker is deployment-only: live alerting, operational dashboards, production diagnostics and monitoring-sufficiency evidence require an authorized deployed environment and operator-provisioned monitoring target. No external service or infrastructure was introduced.
-5. Complete remaining post-remediation guarded database and browser reruns for Components 2–6; profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4 are resolved.
+5. Complete the remaining M1-083 post-remediation guarded database and browser reruns for Components 2–6; profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4 are resolved.
 6. M1-080 environment isolation is implemented and verified; no remaining isolation gap is identified. The protected, human-approved Production migration workflow is a separate deployment authorization.
 7. Complete M1-079 authorized provider-outage/recovery and deployed-environment interruption drills, and complete M1-084 operational procedures plus deployment-only provider, key, cookie, proxy, TLS, clock and migration evidence.
 8. Reconcile the outdated Component 5 approval-pending statement without reopening its closed status.
