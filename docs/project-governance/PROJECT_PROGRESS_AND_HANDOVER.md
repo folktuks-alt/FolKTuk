@@ -85,7 +85,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 3. M1-051 external backup/moderation-retention evidence is DEFERRED to deployment readiness. In-repository lifecycle, legal-hold and audit-retention behavior remains partially implemented and tested; no moderation model or backup integration was introduced.
 4. M1-078 repository monitoring and diagnostics are reconciled: privacy-safe liveness/readiness endpoints and Docker readiness integration are implemented, with preserved focused 3/3 health-controller evidence. No additional in-repository implementation gap is identified. The exact remaining release blocker is deployment-only: live alerting, operational dashboards, production diagnostics and monitoring-sufficiency evidence require an authorized deployed environment and operator-provisioned monitoring target. No external service or infrastructure was introduced.
 5. Complete remaining post-remediation guarded database and browser reruns for Components 2–6; profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4 are resolved.
-6. Complete M1-084 operational procedures and deployment-only provider, key, cookie, proxy, TLS, clock and migration evidence.
+6. Complete M1-079 authorized provider-outage/recovery and deployed-environment interruption drills, and complete M1-084 operational procedures plus deployment-only provider, key, cookie, proxy, TLS, clock and migration evidence.
 7. Reconcile the outdated Component 5 approval-pending statement without reopening its closed status.
 
 ## Next approved actions
