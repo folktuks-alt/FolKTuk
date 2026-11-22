@@ -223,7 +223,7 @@ Implementation status meanings follow the approved baseline:
 - Profile privacy enforcement exists; M1-038 optional phone is implemented and verified, with live provider selection/configuration remaining deployment readiness. Profile visibility editing, discoverability and interaction-permission workflows need reconciliation.
 - Personal-data export M1-056–059 implementation and dedicated evidence are reconciled and verified for the technical acceptance conditions.
 - General administrative authorization is only partially represented by scoped reviewer and community roles.
-- API documentation, OpenAPI and a central authorization/integration contract remain incomplete.
+- API documentation is reconciled in `IDENTITY_AUTHENTICATION_API.md`; OpenAPI is not mandated by M1-081. Remaining work is live frontend/API consistency and, where required, a separately approved contract format.
 - Monitoring, live provider verification and production deployment evidence remain operational conditions.
 
 ## 6. Shared responsibilities
@@ -251,7 +251,7 @@ M1-070–M1-085 require shared accountability across Components 2–6 and projec
 3. M1-038 is IMPLEMENTED AND VERIFIED; record live provider selection/configuration/delivery separately as deployment readiness.
 4. Preserve M1-056–059 implementation/technical verification; verify only remaining deployment evidence outside the technical acceptance conditions.
 5. Establish the general administrative authorization scope and complete audit coverage where required.
-6. Publish API/OpenAPI and integration contracts.
+6. Reconcile actual route and frontend/API behavior against the existing API inventory; do not introduce OpenAPI or a central contract format unless separately approved.
 7. Add or complete database-backed post-remediation verification for applicable Components 3–6 flows.
 8. Complete browser-suite consistency work and deployment/provider verification.
 9. Complete production monitoring, key, proxy, TLS, backup and rollback evidence.
