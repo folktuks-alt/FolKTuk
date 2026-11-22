@@ -76,7 +76,11 @@ describe('PostsGateway authentication sessions', () => {
         revokedAt: null,
         idleExpiresAt: { gt: expect.any(Date) },
         absoluteExpiresAt: { gt: expect.any(Date) },
-        user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+        user: {
+          status: 'ACTIVE',
+          emailVerifiedAt: { not: null },
+          recoveryRestrictedAt: null,
+        },
       }),
     }));
     expect(socket.join).toHaveBeenCalledWith(`session:${sessionId}`);
@@ -145,7 +149,11 @@ describe('PostsGateway authentication sessions', () => {
           revokedAt: null,
           idleExpiresAt: { gt: expect.any(Date) },
           absoluteExpiresAt: { gt: expect.any(Date) },
-          user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+          user: {
+            status: 'ACTIVE',
+            emailVerifiedAt: { not: null },
+            recoveryRestrictedAt: null,
+          },
         }),
       }));
       expect(socket.disconnect).toHaveBeenCalledWith(true);

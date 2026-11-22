@@ -1,10 +1,9 @@
 # Authentication session data
 
-This note documents the implemented authentication-session schema,
-refresh-token history, audit events, and PostgreSQL constraints, along with
-retention procedures and policy decisions that remain to be resolved. Component
-2 is conditionally approved and closed for development; this is not
-production-readiness approval. See
+This note documents the implemented authentication-session and verification
+schema, refresh-token history, audit events, and PostgreSQL constraints, along
+with retention procedures and policy decisions. Component 2 is conditionally
+approved for development and Testing, not production-readiness approval. See
 [Component 2 Authentication Completion](COMPONENT_2_AUTHENTICATION_COMPLETION.md)
 for the recorded evidence and outstanding conditions.
 
@@ -60,15 +59,47 @@ not be deleted token-by-token merely because `expiresAt` has passed.
   Keep the consumed token's hashes and rotation timestamps until session
   cleanup. Retry encryption keys must be held separately from the database
   and access to them restricted.
-- **Audit events:** Retain for 180 days provisionally, subject to legal review.
-  A scheduled cleanup may delete events older than that period. Audit records
-  are independent of session cleanup: deleting a user or session nulls the
-  optional foreign key rather than deleting the audit event.
+- **Audit events:** The owner confirmed 180-day retention. A daily scheduled
+  cleanup deletes only events with `createdAt` strictly earlier than the
+  execution time minus 180 days; an event exactly at the cutoff is retained.
+  Audit records are independent of session cleanup: deleting a user or session
+  nulls the optional foreign key rather than deleting the audit event.
 
 The `AuthRefreshToken` indexes support session-scoped expiry checks and
 retry-window cleanup. The standalone expiry index is intentionally omitted:
 token history is retained according to session cleanup, not purged by token
 expiry. `AuthSession` expiry indexes support terminal-session cleanup.
+
+## Email verification and change
+
+The prepared
+[`20261108121500_add_email_change_verification`](../apps/api/prisma/migrations/20261108121500_add_email_change_verification/migration.sql)
+migration extends `EmailVerificationToken` with an explicit `purpose` and
+email-change request/side references. Existing activation rows default to
+`ACTIVATION`; activation creation, resend, and consumption are explicitly
+purpose-filtered. Email-change challenges use the same token table, are stored
+as SHA-256 token hashes, and are bound to one pending request and one address
+side. Both challenges have independent random tokens, a 24-hour expiry, and
+one-time transactional consumption. Request and challenge rows are serialized
+with row locks; a partial unique index allows at most one pending request per
+user.
+
+The email update, verified timestamp, request completion, and session/refresh
+token revocation occur in the same transaction. A second case-insensitive
+unique index on `lower("User"."email")` protects finalization from conflicting
+addresses and concurrent account creation. The migration must be checked for
+pre-existing case-insensitive email duplicates before deployment.
+
+`VerificationAuditEvent` is distinct from `AuthAuditEvent`. Its bounded event
+type/outcome/reason fields track verification requests, confirmation delivery
+and consumption, completion/cancellation/expiry/rejection, and security
+throttles. It stores no email address, proposed address, challenge, or token
+hash. When request-source correlation is useful, it stores only a
+purpose-separated keyed HMAC. The existing 180-day audit retention applies to
+both audit tables; the scheduled cleanup removes both at the same cutoff.
+Terminal email-change requests clear the proposed address, and verification
+status returns only the email verification state, pending flag, expiry, and
+two confirmation booleans.
 
 ## Privacy and account-status notes
 
@@ -80,9 +111,6 @@ Record only bounded event types, outcomes, reasons, and sanitized context.
 
 The current `AccountStatus` values are `ACTIVE`, `PENDING_VERIFICATION`,
 `DEACTIVATED`, `PENDING_DELETION`, and `DELETED`; there is no suspension state
-or separate suspension model in the inspected schema. Authentication must
-reject ineligible existing statuses. Whether the product requires a distinct
-temporary suspension state, and whether it belongs in `AccountStatus` or a
-separate restriction model with its own reason/expiry/history, remains an
-account-management decision. Do not add `SUSPENDED` until that decision is
-confirmed.
+or separate suspension model in the inspected schema. Authentication rejects
+ineligible statuses. The owner decided account suspension is not required for
+Component 2; do not add `SUSPENDED` as part of this component.

@@ -1,4 +1,5 @@
 import type { JwtModuleOptions } from '@nestjs/jwt';
+import { validateMfaTotpKeyConfiguration } from './mfa-totp-keyring';
 
 export const JWT_ALGORITHM = 'HS256' as const;
 export const MIN_JWT_SECRET_LENGTH = 32;
@@ -10,9 +11,24 @@ const KNOWN_JWT_PLACEHOLDERS = [
 ];
 
 export function validateEnvironment(config: Record<string, unknown>) {
-  const jwtSecret = typeof config.JWT_SECRET === 'string'
-    ? config.JWT_SECRET.trim()
+  const mfaRateLimitAttempts = config.MFA_RATE_LIMIT_MAX_ATTEMPTS;
+  if (mfaRateLimitAttempts !== undefined) {
+    const value = typeof mfaRateLimitAttempts === 'number'
+      ? String(mfaRateLimitAttempts)
+      : mfaRateLimitAttempts;
+    if (
+      typeof value !== 'string' ||
+      !/^[1-9]\d*$/.test(value) ||
+      Number(value) > 100
+    ) {
+      throw new Error('MFA_RATE_LIMIT_MAX_ATTEMPTS must be an integer from 1 to 100.');
+    }
+  }
+
+  const jwtSecretValue = typeof config.JWT_SECRET === 'string'
+    ? config.JWT_SECRET
     : '';
+  const jwtSecret = jwtSecretValue.trim();
 
   if (
     jwtSecret.length < MIN_JWT_SECRET_LENGTH ||
@@ -82,6 +98,7 @@ export function validateEnvironment(config: Record<string, unknown>) {
     }
   }
 
+  validateMfaTotpKeyConfiguration(config, jwtSecretValue);
   return config;
 }
 

@@ -18,6 +18,7 @@ function createActiveSession() {
       email: 'person@example.test',
       emailVerifiedAt: new Date(now - 60_000),
       status: 'ACTIVE',
+      recoveryRestrictedAt: null,
       profile: { username: 'person' },
     },
   };
@@ -28,11 +29,23 @@ function createService(options: {
   session?: Record<string, unknown>;
   sessionRevocationCount?: number;
 } = {}) {
+  const refreshQueryResults = [
+    [{ sessionId }],
+    [{ id: sessionId }],
+    [{ id: 'refresh-token-1' }],
+  ];
   const transaction = {
-    $queryRaw: jest.fn()
-      .mockResolvedValueOnce([{ sessionId }])
-      .mockResolvedValueOnce([{ id: sessionId }])
-      .mockResolvedValueOnce([{ id: 'refresh-token-1' }]),
+    $queryRaw: jest.fn((query: TemplateStringsArray) => Promise.resolve(
+      query[0].includes('FROM "User"')
+        ? [{
+            id: userId,
+            email: 'person@example.test',
+            emailVerifiedAt: new Date(),
+            status: 'ACTIVE',
+            recoveryRestrictedAt: null,
+          }]
+        : refreshQueryResults.shift() ?? [],
+    )),
     authRefreshToken: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'refresh-token-1',
@@ -48,10 +61,12 @@ function createService(options: {
       create: jest.fn().mockResolvedValue({}),
     },
     authSession: {
+      create: jest.fn().mockResolvedValue({}),
       findUnique: jest.fn().mockResolvedValue({
         ...createActiveSession(),
         ...options.session,
       }),
+      findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({
         count: options.sessionRevocationCount ?? 1,
@@ -60,11 +75,19 @@ function createService(options: {
     authAuditEvent: {
       create: jest.fn().mockResolvedValue({}),
     },
+    stepUpAssertionUse: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    user: {
+      findUnique: jest.fn().mockResolvedValue({ email: 'person@example.test' }),
+    },
   };
   const prisma = {
     $transaction: jest.fn(async (operation: (tx: typeof transaction) => Promise<unknown>) =>
       operation(transaction),
     ),
+    authAuditEvent: transaction.authAuditEvent,
+    authSession: transaction.authSession,
   };
   const jwtService = {
     signAsync: jest.fn().mockResolvedValue('access-token'),
@@ -82,21 +105,131 @@ function createService(options: {
     }),
     decryptSuccessor: jest.fn().mockReturnValue('successor-refresh-token'),
   };
+  const recoveryNotifications = {
+    enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }),
+  };
   const service = new AuthSessionService(
     prisma as never,
     jwtService as never,
     authCrypto as never,
+    recoveryNotifications as never,
   );
 
-  return { service, transaction, prisma, jwtService, authCrypto };
+  return { service, transaction, prisma, jwtService, authCrypto, recoveryNotifications };
 }
 
 describe('AuthSessionService refresh and revocation', () => {
+  it('queues a security notice when other active sessions are revoked', async () => {
+    const { service, transaction, recoveryNotifications } = createService();
+    transaction.authSession.findMany.mockResolvedValue([{ id: 'session-2' }]);
+
+    await expect(service.revokeOtherSessions(userId, sessionId))
+      .resolves.toEqual({ revokedCount: 1 });
+    expect(recoveryNotifications.enqueueSecurityNotice).toHaveBeenCalledWith(
+      transaction,
+      { email: 'person@example.test', eventType: 'other-sessions-revoked' },
+    );
+  });
+
+  it('stores failed-login audit metadata as keyed hashes, not raw identifiers or IP addresses', async () => {
+    const { service, prisma, authCrypto } = createService();
+    const identifier = 'person@example.test';
+    const ipAddress = '203.0.113.42';
+    authCrypto.hashValue.mockImplementation((purpose: string) => `digest:${purpose}`);
+
+    await service.recordLoginFailure(userId, { identifier, ipAddress });
+
+    expect(authCrypto.hashValue).toHaveBeenCalledWith('audit-identifier', identifier);
+    expect(authCrypto.hashValue).toHaveBeenCalledWith('audit-ip', ipAddress);
+    const auditData = prisma.authAuditEvent.create.mock.calls[0][0].data;
+    expect(auditData).toEqual({
+      eventType: 'login',
+      outcome: 'failure',
+      reason: 'invalid_credentials',
+      userId,
+      identifierHash: 'digest:audit-identifier',
+      ipHash: 'digest:audit-ip',
+    });
+    expect(JSON.stringify(auditData)).not.toContain(identifier);
+    expect(JSON.stringify(auditData)).not.toContain(ipAddress);
+  });
+
+  it('revokes active sessions and all unrevoked user refresh tokens in the supplied transaction', async () => {
+    const { service, transaction } = createService();
+    const now = new Date();
+
+    await service.revokeUserSessionsWithinTransaction(
+      transaction as never,
+      userId,
+      'password_changed',
+      now,
+    );
+
+    expect(transaction.authSession.updateMany).toHaveBeenCalledWith({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now, revokedReason: 'password_changed' },
+    });
+    expect(transaction.authRefreshToken.updateMany).toHaveBeenCalledWith({
+      where: { session: { userId }, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    expect(transaction.stepUpAssertionUse.updateMany).toHaveBeenCalledWith({
+      where: { session: { is: { userId } }, consumedAt: null },
+      data: { consumedAt: now },
+    });
+  });
+
+  it('sets the seven-day idle and 30-day absolute expiry when creating a session', async () => {
+    const { service, transaction, jwtService, authCrypto } = createService();
+    authCrypto.hashValue.mockImplementation((purpose: string) => `hash:${purpose}`);
+    const now = new Date('2026-11-08T12:00:00.000Z');
+    jest.useFakeTimers();
+    jest.setSystemTime(now);
+    try {
+      await service.createSession(
+        { id: userId, email: 'person@example.test' },
+        {
+          ipAddress: '203.0.113.8',
+          userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0',
+        },
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+
+    const session = transaction.authSession.create.mock.calls[0][0].data;
+    expect(session.createdAt).toEqual(now);
+    expect(session.idleExpiresAt.getTime() - session.createdAt.getTime())
+      .toBe(7 * 24 * 60 * 60 * 1000);
+    expect(session.absoluteExpiresAt.getTime() - session.createdAt.getTime())
+      .toBe(30 * 24 * 60 * 60 * 1000);
+    expect(session).toMatchObject({
+      browserDescription: 'Chrome 142',
+      operatingSystemDescription: 'Windows',
+      clientIpHash: 'hash:session-ip',
+      deviceLabel: null,
+    });
+    expect(JSON.stringify(session)).not.toContain('Windows NT');
+    expect(JSON.stringify(session)).not.toContain('203.0.113.8');
+    expect(authCrypto.hashValue).toHaveBeenCalledWith(
+      'session-ip',
+      '203.0.113.8',
+    );
+    expect(transaction.authRefreshToken.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ expiresAt: session.idleExpiresAt }),
+    }));
+    expect(jwtService.signAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ userId, email: 'person@example.test', sid: session.id }),
+      { expiresIn: 10 * 60 },
+    );
+  });
+
   it('rotates a refresh token and records the encrypted retry response', async () => {
     const { service, transaction, authCrypto } = createService();
 
     const result = await service.refresh('old-refresh-token', 'request-key-123456', {
       ipAddress: '203.0.113.1',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/142.0.0.0',
     });
 
     expect(result).toEqual({
@@ -127,6 +260,9 @@ describe('AuthSessionService refresh and revocation', () => {
       data: expect.objectContaining({
         lastRefreshedAt: expect.any(Date),
         idleExpiresAt: expect.any(Date),
+        browserDescription: 'Chrome 142',
+        operatingSystemDescription: 'macOS',
+        clientIpHash: 'hash:203.0.113.1',
       }),
     }));
     expect(transaction.authAuditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -137,6 +273,29 @@ describe('AuthSessionService refresh and revocation', () => {
         sessionId,
       }),
     }));
+  });
+
+  it('updates only the owner-selected active session label', async () => {
+    const { service, transaction } = createService();
+    await expect(service.updateSessionLabel(userId, sessionId, '  Work laptop  '))
+      .resolves.toEqual({ updated: true });
+
+    expect(transaction.authSession.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: sessionId,
+        userId,
+        revokedAt: null,
+        idleExpiresAt: { gt: expect.any(Date) },
+        absoluteExpiresAt: { gt: expect.any(Date) },
+      },
+      data: { deviceLabel: 'Work laptop' },
+    });
+
+    transaction.authSession.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(service.updateSessionLabel('another-user', sessionId, 'My device'))
+      .rejects.toThrow('Session was not found.');
+    expect(transaction.authSession.updateMany.mock.calls[1][0].where.userId)
+      .toBe('another-user');
   });
 
   it('returns the same successor for a valid same-key retry without rotating again', async () => {
@@ -206,6 +365,10 @@ describe('AuthSessionService refresh and revocation', () => {
         sessionId,
       }),
     }));
+    expect(JSON.stringify(transaction.authAuditEvent.create.mock.calls))
+      .not.toContain('old-refresh-token');
+    expect(JSON.stringify(transaction.authAuditEvent.create.mock.calls))
+      .not.toContain('successor-refresh-token');
     expect(transaction.authRefreshToken.create).not.toHaveBeenCalled();
   });
 

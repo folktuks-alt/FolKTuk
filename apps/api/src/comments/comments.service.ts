@@ -22,23 +22,42 @@ export class CommentsService {
       where: { id: postId },
       include: {
         community: true,
-        author: { select: { profile: { select: { visibility: true } } } },
+        author: { select: { id: true, status: true, profile: { select: { visibility: true } } } },
       },
     });
 
     if (!post) {
       throw new NotFoundException('Post not found');
     }
-    if (!post.published || (post.community?.visibility === 'PRIVATE'
-      && !await this.prisma.communityMember.findUnique({
-        where: {
-          userId_communityId: {
-            userId: authorId,
-            communityId: post.community.id,
+    const communityMember = post.community
+      ? await this.prisma.communityMember.findUnique({
+          where: {
+            userId_communityId: {
+              userId: authorId,
+              communityId: post.community.id,
+            },
           },
-        },
-        select: { id: true },
-      }))) {
+          select: { id: true },
+        })
+      : null;
+    const mutualConnection = post.author.profile?.visibility === 'CONNECTIONS'
+      ? await this.prisma.follow.findFirst({
+          where: {
+            followerId: authorId,
+            followingId: post.author.id,
+            following: { following: { some: { followingId: authorId } } },
+          },
+          select: { id: true },
+        })
+      : null;
+    const authorAccessible = post.author.status === 'ACTIVE' &&
+      (post.author.id === authorId ||
+        post.author.profile?.visibility === 'PUBLIC' ||
+        Boolean(mutualConnection));
+    const communityAccessible = !post.community ||
+      post.community.visibility === 'PUBLIC' ||
+      Boolean(communityMember);
+    if (!post.published || !authorAccessible || !communityAccessible) {
       throw new NotFoundException('Post not found');
     }
 
@@ -70,7 +89,13 @@ export class CommentsService {
       where: { id: postId },
       include: {
         community: true,
-        author: { select: { id: true, profile: { select: { visibility: true } } } },
+        author: {
+          select: {
+            id: true,
+            status: true,
+            profile: { select: { visibility: true } },
+          },
+        },
       },
     });
 
@@ -98,9 +123,10 @@ export class CommentsService {
           select: { id: true },
         })
       : null;
-    const authorVisible = post.author.profile?.visibility === 'PUBLIC'
+    const authorVisible = post.author.status === 'ACTIVE' && (
+      post.author.profile?.visibility === 'PUBLIC'
       || post.author.id === viewerId
-      || Boolean(mutualConnection);
+      || Boolean(mutualConnection));
     const communityVisible = !post.community
       || post.community.visibility === 'PUBLIC'
       || Boolean(communityMember);
@@ -109,7 +135,7 @@ export class CommentsService {
     }
 
     return this.prisma.comment.findMany({
-      where: { postId },
+      where: { postId, author: { status: 'ACTIVE' } },
       orderBy: { createdAt: 'asc' },
     });
   }

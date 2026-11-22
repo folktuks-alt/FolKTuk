@@ -246,12 +246,17 @@ direct Prisma URLs, and environment separation.
 1. **API contract:** Approve OpenAPI/REST and a versioning convention, or specify an alternative contract and documentation approach.
 2. **Neon environment provisioning:** Provision and verify a separate testing branch in the non-production Neon project. Production remains a future separate Neon project with independent credentials. Never use production credentials in development or ordinary CI.
 3. **Authentication:** The owner confirmed 180-day audit-event retention and
-   decided account suspension is not required. Component 2 remains
-   conditionally approved for development, not formally closed; Component 3
-   must not begin until the remaining staging-dependent checks and reproducible
-   migration Git change are complete. See
+   decided account suspension is not required. Development and Testing
+   requirements are conditionally approved; staging email delivery and
+   deployed-origin/cookie behavior remain deployment verification. See
    [Component 2 Authentication Completion](COMPONENT_2_AUTHENTICATION_COMPLETION.md)
-   for test evidence and remaining gates.
+   for test evidence and the remaining conditions.
+   Component 3 decisions are fixed: registration age 15; verified email is
+   required before activation; email changes require confirmation at both
+   addresses and revoke all sessions; phone, identity, business, and proof-of-
+   age workflows remain deferred; the Admin frontend remains out of scope.
+   See [Component 3 Account Verification](COMPONENT_3_ACCOUNT_VERIFICATION.md)
+   for implementation evidence and deployment-only requirements.
 4. **Database operations:** Confirm database backup/reset expectations and migration execution policy for development and deployment.
 5. **Local testing:** Agree on test tiers and tools; a reasonable starting recommendation is per-app unit tests plus isolated PostgreSQL-backed integration tests.
 6. **Object storage and background processing:** Select an S3-compatible storage provider and determine the approach to background processing.

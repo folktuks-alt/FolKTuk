@@ -10,6 +10,22 @@ import { VerificationEmailService } from './verification-email.service';
 import { AuthCryptoService } from './auth-crypto.service';
 import { AuthSessionService } from './auth-session.service';
 import { AuditRetentionService } from './audit-retention.service';
+import { RecoveryNotificationService } from './recovery-notification.service';
+import { RecoveryService } from './recovery.service';
+import { RecoveryReviewController } from './recovery-review.controller';
+import { RecoveryReviewerGuard } from './guards/recovery-reviewer.guard';
+import { RecoveryRetentionService } from './recovery-retention.service';
+import { AccountLifecycleService } from './account-lifecycle.service';
+import { AccountLegalHoldController } from './account-legal-hold.controller';
+import { MfaCryptoService } from './mfa-crypto.service';
+import { MfaService } from './mfa.service';
+import { StepUpService } from './step-up.service';
+import { PersonalDataExportService } from './personal-data-export.service';
+import {
+  PHONE_VERIFICATION_PROVIDER,
+  PhoneVerificationService,
+  WebhookPhoneVerificationProvider,
+} from './phone-verification.service';
 
 @Module({
   imports: [
@@ -21,7 +37,7 @@ import { AuditRetentionService } from './audit-retention.service';
         jwtModuleOptions(configService.getOrThrow<string>('JWT_SECRET')),
     }),
   ],
-  controllers: [IdentityController],
+  controllers: [IdentityController, RecoveryReviewController, AccountLegalHoldController],
   providers: [
     IdentityService,
     AuthCryptoService,
@@ -30,6 +46,21 @@ import { AuditRetentionService } from './audit-retention.service';
     JwtAuthGuard,
     OptionalJwtAuthGuard,
     VerificationEmailService,
+    RecoveryNotificationService,
+    RecoveryService,
+    RecoveryReviewerGuard,
+    RecoveryRetentionService,
+    AccountLifecycleService,
+    MfaCryptoService,
+    MfaService,
+    StepUpService,
+    PersonalDataExportService,
+    PhoneVerificationService,
+    WebhookPhoneVerificationProvider,
+    {
+      provide: PHONE_VERIFICATION_PROVIDER,
+      useExisting: WebhookPhoneVerificationProvider,
+    },
   ],
   exports: [IdentityService, JwtAuthGuard, OptionalJwtAuthGuard, ConfigModule, JwtModule],
 })

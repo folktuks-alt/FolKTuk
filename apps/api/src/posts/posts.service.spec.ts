@@ -6,12 +6,12 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 describe('PostsService', () => {
   let service: PostsService;
-  let prisma: { post: { create: jest.Mock; findMany: jest.Mock; count: jest.Mock }; $transaction: jest.Mock };
+  let prisma: { post: { create: jest.Mock; findMany: jest.Mock; count: jest.Mock; findUnique: jest.Mock }; $transaction: jest.Mock };
   let gateway: { emitPostCreated: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
-      post: { create: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+      post: { create: jest.fn(), findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn() },
       profile: { findUnique: jest.fn().mockResolvedValue({ visibility: 'PUBLIC' }) },
       communityMember: { findUnique: jest.fn() },
       follow: { findFirst: jest.fn() },
@@ -61,5 +61,19 @@ describe('PostsService', () => {
     expect(prisma.post.findMany).toHaveBeenCalledWith(expect.objectContaining({
       cursor: { id: 'p0' }, skip: 1, take: 3,
     }));
+  });
+
+  it('does not expose posts by deactivated authors through direct lookup', async () => {
+    prisma.post.findUnique.mockResolvedValue({
+      id: 'p1',
+      post: { id: 'p1' },
+      authorId: 'u2',
+      author: { id: 'u2', status: 'DEACTIVATED', profile: { visibility: 'CONNECTIONS' } },
+      community: null,
+      published: true,
+    });
+
+    await expect(service.findOne('p1', 'u1')).rejects.toThrow('Post not found');
+    expect(prisma.follow.findFirst).not.toHaveBeenCalled();
   });
 });

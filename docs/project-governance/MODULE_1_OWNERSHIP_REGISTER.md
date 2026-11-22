@@ -1,0 +1,304 @@
+# FolkTuk — Module 1 Requirements-to-Component Ownership Register
+
+**Status:** PROPOSED — PENDING USER APPROVAL
+**Version:** v1.2
+**Last updated:** 22 November 2026
+
+## 1. Purpose and authority
+
+This register maps every approved Module 1 first-release requirement to an existing component or an explicitly shared project responsibility.
+
+The authoritative requirement source is [`MODULE_1_FIRST_RELEASE_REQUIREMENTS_BASELINE_v1.0.md`](./MODULE_1_FIRST_RELEASE_REQUIREMENTS_BASELINE_v1.0.md). It contains M1-001 through M1-085, 15 requirement categories and 12 acceptance criteria.
+
+This document does not approve any requirement implementation, change an existing component, or establish production readiness.
+
+## 2. Established component structure and approvals
+
+| Component | Name | Established status |
+|---|---|---|
+| 1 | Registration | CONDITIONAL APPROVAL |
+| 2 | Authentication | CONDITIONAL APPROVAL |
+| 3 | Account Verification | CONDITIONAL APPROVAL |
+| 4 | Account Recovery | CONDITIONAL APPROVAL |
+| 5 | Account Management | CONDITIONAL APPROVAL — CLOSED |
+| 6 | Account Security | CONDITIONAL APPROVAL |
+
+The outdated statement in [`COMPONENT_5_ACCOUNT_MANAGEMENT.md`](../COMPONENT_5_ACCOUNT_MANAGEMENT.md) that formal approval assessment is pending is a documentation discrepancy. The established status is CONDITIONAL APPROVAL — CLOSED.
+
+No Component 7 or additional component is established.
+
+## 3. Complete M1-001–M1-085 ownership register
+
+Implementation status meanings follow the approved baseline:
+
+- **Implemented and verified** — source and relevant tests confirm the behavior.
+- **Implemented, not fully verified** — source exists, but deployment, persistence or end-to-end evidence remains incomplete.
+- **Partially implemented** — only some required behavior exists.
+- **Not implemented** — the required capability was not found.
+- **Blocked** — external decision, service or approval prevents completion.
+- **Deferred** — explicitly outside the established implementation scope.
+
+### A. Account creation and identity
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-001 | Eligible individuals can create FolkTuk accounts. | Component 1 — component-owned | Implemented and verified | `IdentityController.createUser/register`, `IdentityService.createUser`, unit tests “rejects underage registration” and “creates the account, acceptance history, consent, and token”, and the registration browser journey. | Standalone Component 1 approval/traceability record is not present; regional eligibility remains within M1-003. |
+| M1-002 | Collect all required registration information, including date of birth and email. | Component 1 — component-owned | Implemented and verified | `CreateUserDto`, `createRegistration`, focused `create-user.dto.spec.ts` 4/4, registration service tests and the registration browser journey 1/1. | No additional field-completeness gap identified. A standalone Component 1 completion record remains separate governance evidence. |
+| M1-003 | Enforce the approved minimum registration age and applicable regional restrictions. | Component 1 — component-owned | Implemented, not fully verified | Backend rejects ages under 15 in `IdentityService.createUser`; unit test “rejects underage registration”. Global first release was approved on 2026-11-22. No country/region field or geographic restriction mechanism exists and none is required for the approved global scope. | Verify that no applicable law, sanction, or service restriction introduces a required exception. Preserve minimum age 15 and do not invent an exclusion list or add registration geography fields. |
+| M1-004 | Record acceptance of applicable terms and policies. | Component 1 — component-owned | Implemented and verified | `termsAccepted`, `privacyAccepted`, `PolicyAcceptance`, `MarketingConsentRecord`, and registration transaction tests. | Mandatory policy versions and deployed effective policy review remain separate release conditions. |
+| M1-005 | Each account receives a unique, permanent internal account identifier. | Component 1 — component-owned | Implemented and verified | `User.id` uses a unique Prisma CUID-style identifier; registration transaction creates and returns the user ID. | Persistence integration evidence is not standalone; no dedicated Component 1 completion document. |
+| M1-006 | Each account receives a unique Folk ID using the mandatory f@ prefix. | Component 1 — component-owned | Implemented and verified | `CreateUserDto` enforces `^f@[a-z0-9_]{3,30}$`; `Profile.username` is unique and registration tests assert uniqueness/normalization. | Live database uniqueness should remain covered by migration/runtime verification. |
+| M1-007 | Display Name remains separate from Folk ID. | Component 1 — component-owned | Implemented and verified | `CreateUserDto` and `Profile` separate `displayName` and `username`; registration and profile tests assert both values. | None identified in the repository evidence. |
+| M1-008 | Prevent duplicate or conflicting identities according to approved rules. | Component 1 — component-owned | Implemented and verified | Registration checks existing email and profile/Folk ID, returns a privacy-safe acknowledgement, and unit tests verify duplicate email/Folk ID behavior. | Database-level race protection should be covered by guarded integration evidence. |
+
+### B. Email verification
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-009 | Send an email verification message after registration. | Component 3 — component-owned | Implemented, not fully verified | `IdentityService.sendVerification`, `VerificationEmailService`, registration transaction tests and email-verification browser tests. | Live provider delivery and prepared migration/deployment are not claimed as completed. |
+| M1-010 | Verification credentials must be securely generated, stored and validated. | Component 3 — component-owned | Implemented and verified | High-entropy tokens, SHA-256-only storage, purpose/side binding, conditional consumption and unit/integration coverage. | Production provider delivery and migration application remain deployment conditions. |
+| M1-011 | Expired verification credentials cannot activate an account. | Component 3 — component-owned | Implemented and verified | `verifyEmail` expiry checks and unit tests for expired activation challenges. | Live database/provider verification remains a deployment condition. |
+| M1-012 | A verification credential cannot be successfully consumed more than once. | Component 3 — component-owned | Implemented and verified | Conditional token update under transaction and unit tests for previously consumed/replayed challenges. | No additional implementation gap identified. |
+| M1-013 | An account cannot become active before required email verification succeeds. | Component 3 — component-owned | Implemented and verified | Registration sets `PENDING_VERIFICATION`; login requires `emailVerifiedAt`; unit and browser tests cover unverified access. | Live database activation evidence remains deployment-dependent. |
+| M1-014 | Users can request another verification message under appropriate limits. | Component 3 — component-owned | Implemented and verified | `resendVerification`, independent source/email limits and verification-email unit/E2E coverage. | Live provider delivery and resend provider behavior remain deployment-dependent. |
+
+### C. Authentication and credentials
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-015 | Users can sign in using Folk ID or email and password. | Component 2 — component-owned | Implemented and verified | `IdentityService.login` queries email or `profile.username` and verifies the password; unit/integration/browser evidence exists. | Deployed origin/cookie behavior remains outstanding. |
+| M1-016 | Passwords are stored using an appropriate secure password-hashing mechanism. | Component 2 — component-owned | Implemented and verified | Argon-style password hashing implementation and unit tests assert plaintext/hash separation. | Password-hash deployment review is not separately required if repository implementation remains unchanged. |
+| M1-017 | Users can securely terminate their authenticated session. | Component 2 — component-owned | Implemented and verified | Logout and session revocation unit/integration/E2E evidence. | Deployed cookie behavior remains a deployment condition. |
+| M1-018 | Failed sign-in attempts are handled without exposing sensitive account information. | Component 2 — component-owned | Implemented and verified | Generic invalid-credentials response and dummy password-hash behavior; unit tests cover unknown identifiers and wrong passwords. | Live abuse-monitoring evidence remains operational. |
+| M1-019 | Apply suitable rate limits and protections against automated authentication abuse. | Component 2 — component-owned | Implemented and verified | Separate IP/identifier login failure limits and unit/integration tests. | Operational lockout monitoring and production proxy attribution remain deployment conditions. |
+| M1-020 | Authenticated users can securely change their passwords. | Components 2 and 4 — shared/cross-component | Implemented and verified | `PATCH /identity/password` verifies current password and step-up, updates the hash and revokes sessions, refresh tokens and MFA challenges atomically. Identity unit 34/34, auth-session unit 10/10, password browser 1/1 and guarded auth-session 15/15 passed on 2026-11-22. | Live/deployed cookie behavior remains separate. |
+| M1-021 | Users can recover account access through a verified and protected process. | Components 2 and 4 — shared/cross-component | Implemented and verified | Purpose-bound recovery tokens, generic acknowledgement, session reset and replay protection are implemented. Recovery unit 20/20, recovery browser 3/3 and guarded recovery 8/8 passed on 2026-11-22. | Live provider delivery remains outstanding. |
+
+### D. Session and device management
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-022 | Successful authentication creates a securely managed session. | Component 2 — component-owned | Implemented and verified | `AuthSessionService.createSession`, persisted refresh/session records and integration tests. | Deployed secure-cookie verification remains outstanding. |
+| M1-023 | Protected operations require valid authentication. | Component 2 — component-owned | Implemented and verified | `JwtAuthGuard`, active-session/status/policy checks and unit/controller tests. | No additional implementation gap identified. |
+| M1-024 | Sessions expire according to approved security policies. | Component 2 — component-owned | Implemented and verified | Seven-day idle and 30-day absolute expiry are implemented and tested. | Production/session cleanup operations remain deployment conditions. |
+| M1-025 | Users can terminate their sessions securely. | Component 2 — component-owned | Implemented and verified | Individual session, other-session and logout revocation unit/integration/E2E evidence. | Deployed refresh-cookie behavior remains outstanding. |
+| M1-026 | Relevant credential or account-security changes invalidate sessions where required. | Component 2 — component-owned | Implemented and verified | Password, MFA, email-change and recovery flows revoke sessions/refresh tokens transactionally. Guarded auth-session 15/15, MFA 4/4, verification 14/14 and recovery 8/8 passed on 2026-11-22. | Live deployed-cookie behavior remains separate. |
+| M1-027 | The system supports session/device security information needed for first-release protection. | Component 2 — component-owned | Implemented, not fully verified | Session model stores sanitized browser/OS, keyed IP hash, last refresh and device label; unit and browser evidence exists. | Trusted-proxy deployment configuration and live IP attribution remain unverified. |
+
+### E. Account security
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-028 | Notify users about relevant account-security events. | Component 6 — component-owned | Implemented, not fully verified | `RecoveryNotificationService` encrypted retrying outbox and security-notice unit tests; guarded email/recovery/lifecycle suites cover event paths. | Live provider delivery and production notification persistence remain outstanding. |
+| M1-029 | Record relevant authentication and account-security events. | Component 6 — component-owned | Implemented and verified | MFA/password/session/recovery audit writers are proven by auth-session 15/15, MFA 4/4, verification 14/14 and recovery 8/8 guarded reruns. | Production retention/monitoring remains deployment evidence. |
+| M1-030 | Support the approved first-release account-security policy. | Component 6 — component-owned | Implemented and verified | TOTP, backup codes, MFA login, step-up and disablement are proven by MFA 4/4 guarded integration plus unit/browser evidence. | Live key/provider/deployment controls remain separate. |
+| M1-031 | Protect authentication and recovery operations against abuse. | Component 6 — component-owned | Implemented and verified | MFA/login/recovery limits and replay protection are proven by 41 guarded tests across auth-session/MFA/verification/recovery. | Production proxy attribution and live abuse monitoring remain separate. |
+| M1-032 | Apply appropriate verification and safeguards to consequential account changes. | Component 6 — component-owned | Implemented and verified | Step-up, password, MFA, email-change and recovery safeguards are proven by 41 guarded tests plus browser/unit evidence. | Live provider/deployment behavior remains separate. |
+
+### F. Profile management
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-033 | Create the personal profile associated with an account. | Shared profile responsibility connected to Component 1 — shared | Implemented and verified | Registration creates `Profile`, unit and browser registration journeys verify profile creation. | Standalone profile-governance owner assignment remains proposed. |
+| M1-034 | Support approved fields such as Display Name, biography, interests and profile image. | Shared profile responsibility connected to Component 1 — shared | Partially implemented | Profile supports username/Folk ID, display name, legal name, bio, avatar and banner. No interests field or explicit interests workflow was found. | Interests and approved profile-field completeness require baseline-to-model reconciliation. |
+| M1-035 | Allow users to update permitted profile information. | Shared profile responsibility connected to Component 1 — shared | Implemented, not fully verified | `PATCH /users/me`, `PATCH /identity/profile`, `EditProfileModal` and unit tests exist. | Duplicate update routes and frontend/API field consistency require reconciliation. |
+| M1-036 | Only authorized users can modify their own profile. | Shared profile responsibility connected to Component 1 — shared | Implemented, not fully verified | `JwtAuthGuard` supplies `request.user.userId`; `/users/me` and `/identity/profile` update the authenticated account's profile. | No direct negative test for cross-owner profile modification was found. |
+| M1-037 | Keep private contact information protected by default. | Shared profile/privacy responsibility — shared | Implemented, not fully verified | Email is excluded from public projections and legal name is owner-only; unit privacy tests verify this. Verified phone data is private and owner-only, with masked status and no public-profile exposure. | Broader endpoint-by-endpoint verification remains incomplete. |
+| M1-038 | Allow a phone number to be added optionally and verified if provided. | Shared profile/privacy responsibility across Components 1 and 3 — shared | Implemented and verified | Optional owner-profile UI; private Profile fields; owner-only request/confirm/status/remove routes; hashed challenges; injectable `PhoneVerificationProvider` with vendor-independent generic webhook adapter. Phone is not required in `CreateUserDto`. Focused unit 4/4; guarded Test integration 5/5 on 2026-11-21 confirms applied migration, persisted verified state and owner isolation; mocked browser flow 1/1 passed. | Live SMS provider selection/configuration/delivery is deployment readiness only; no live provider was configured or tested. |
+
+### G. Privacy and visibility
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-039 | Users can control approved profile-visibility settings. | Shared profile/privacy responsibility — shared | Partially implemented | Prisma stores `PUBLIC`, `CONNECTIONS` and `PRIVATE`; `UsersService.ensureProfileAccess` and privacy tests enforce access. | No visibility-edit API field or user UI was found; default visibility must be confirmed against the approved privacy requirement. |
+| M1-040 | Users can manage approved search-discoverability settings. | Shared profile/privacy responsibility — shared | Partially implemented | Profile visibility and search/profile filters affect discovery, but no explicit discoverability setting or dedicated test was found. | Confirm required discoverability semantics and add explicit setting/workflow if approved. |
+| M1-041 | Users can control relevant interaction permissions. | Shared profile/privacy responsibility — shared | Partially implemented | Follow and community/private-post controls exist, but no general interaction-permission model was found. | Approved interaction-permission scope is not represented explicitly. |
+| M1-042 | Apply approved follow-request and audience rules. | Shared profile/privacy responsibility — shared | Partially implemented | Public profile and mutual-connection checks exist; follow/upsert and private profile tests exist. | No follow-request approval workflow or fully explicit follow-audience policy was found. |
+| M1-043 | Privacy settings must be enforced consistently across relevant API and frontend operations. | Shared profile/privacy responsibility — shared | Partially implemented | Privacy unit tests cover public profiles, owner/legal-name access, connections/private profiles, search and posts/comments. | Profile visibility editor, discoverability, interaction settings and frontend/API consistency remain incomplete. |
+| M1-044 | Unauthorized users cannot access protected contact or account information. | Shared profile/privacy responsibility — shared | Implemented, not fully verified | Public profile projections omit email and private legal name; privacy tests reject unauthorized private/connection access. | Phone information is not implemented; integration evidence and broader endpoint-by-endpoint verification remain outstanding. |
+
+### H. Account status and lifecycle
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-045 | Maintain clearly defined account statuses. | Component 5 — component-owned | Implemented and verified | `AccountStatus` and lifecycle transitions cover ACTIVE, DEACTIVATED, PENDING_DELETION and status tests. | Component 5 remains closed; no implementation reopening is authorized. |
+| M1-046 | Users can deactivate their accounts under approved rules. | Component 5 — component-owned | Implemented and verified | `AccountLifecycleService.deactivate`, password confirmation, session revocation, audit and browser/lifecycle integration tests. | Deployment email and production migration conditions remain. |
+| M1-047 | Support the approved account-reactivation process. | Component 5 — component-owned | Implemented and verified | Password sign-in reactivation and lifecycle integration/browser tests. | Component 5 remains closed; deployment/live verification is outstanding. |
+| M1-048 | Users can request permanent account deletion. | Component 5 — component-owned | Implemented and verified | Deletion request service/controller/UI and 30-day scheduling integration tests. | Backup and external moderation/retention evidence remains deployment-dependent. |
+| M1-049 | Users can cancel deletion during the 30-day grace period. | Component 5 — component-owned | Implemented and verified | Scheduled grace period and cancellation-on-sign-in unit/integration/browser evidence. | No additional implementation gap identified. |
+| M1-050 | Process eligible active-data deletion after the grace period. | Component 5 — component-owned | Implemented and verified | Daily deletion worker, legal-hold check and cascade/purge logic with integration tests; scheduled records complete within seven days after deadline. | Legal-hold, backup and provider deployment evidence remain outstanding. |
+| M1-051 | Apply approved backup, moderation-record and legal-hold retention rules. | Component 5 — component-owned | Partially implemented / external evidence deferred | Legal holds and lifecycle 180-day cleanup exist; no separate moderation-record model or backup cleanup implementation exists. | Per the approved readiness choice, external backup and moderation-record retention evidence is deferred to deployment readiness. No moderation model or external backup integration is added. |
+
+### I. Account recovery and support
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-052 | Users can initiate account recovery. | Component 4 — component-owned | Implemented and verified | Password recovery and recovery-case endpoints, unit/browser evidence and guarded recovery 8/8 passed on 2026-11-22. | Live email delivery remains deployment-dependent. |
+| M1-053 | Recovery requests require appropriate identity verification. | Component 4 — component-owned | Implemented and verified | Case evidence, replacement-email confirmation, role-reviewed decisions and guarded recovery 8/8 passed. | Reviewer procedures/live operations remain deployment conditions. |
+| M1-054 | Recovery credentials must be protected against reuse, expiry and unauthorized access. | Component 4 — component-owned | Implemented and verified | Hashed/expiring/purpose-bound tokens, row locks, replay tests and guarded recovery 8/8 passed. | Live provider delivery remains outstanding. |
+| M1-055 | Notify users of relevant recovery and credential changes. | Component 4 — component-owned | Implemented, not fully verified | Recovery notification outbox, case/password/MFA notices and unit/browser evidence. | Provider delivery and post-remediation database delivery remain outstanding. |
+
+### J. Data rights
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-056 | Users can request an eligible export of their personal data. | Shared personal-data export responsibility | Implemented and verified | Owner-authenticated request/list/download routes, persisted export model, active-account eligibility guard and dedicated 6/6 guarded integration evidence exist. | No remaining technical implementation gap. Production/deployment verification remains separate. |
+| M1-057 | Verify identity and session before processing or releasing an export. | Shared personal-data export responsibility | Implemented and verified | `JwtAuthGuard`, owner-scoped lookup and dedicated 6/6 route/session tests cover missing, invalid, revoked, expired and cross-account access. | No remaining technical implementation gap; deployed cookie/origin behavior remains separate. |
+| M1-058 | Protect export access, status, expiry and unauthorized downloads. | Shared personal-data export responsibility | Implemented and verified | Status/expiry/protected-download implementation and dedicated 6/6 HTTP/header tests cover 24-hour availability, `no-store`, 410 and 404. | No remaining technical implementation gap. |
+| M1-059 | Apply approved legal and privacy exclusions. | Shared personal-data export responsibility | Implemented and verified | Explicit allowlists, unit 6/6 and 6/6 guarded integration evidence verify omissions and protected decoys. | No remaining technical implementation gap; no external legal exclusion was invented. |
+
+### K. Identity and authorization foundations
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-060 | Distinguish the authenticated account from other identity concepts. | Shared identity/authorization responsibility across Components 1–6 | Implemented and verified | JWT `userId/sid`, account and profile records are distinct; guards bind requests to the active account. | No additional implementation gap identified. |
+| M1-061 | Correctly establish who owns a profile, post or other resource. | Shared identity/authorization responsibility — shared | Implemented and verified | Profile `userId`, post/comment `authorId`, notification recipient and session ownership checks; unit tests cover owner mutations. | Broader endpoint audit would verify every resource family. |
+| M1-062 | Distinguish a person or organization represented by a profile from the account controlling it. | Shared identity/authorization responsibility — shared | Implemented and verified | `Profile.userId` remains the controlling User; `ProfileRepresentationType` distinguishes `INDIVIDUAL` and `ORGANIZATION`; `organizationName` stores organization identity. Existing/new profiles default to `INDIVIDUAL`; owner-bound updates require an organization name for organization profiles and reject invalid types. Public, owner, search and profile display projections include representation safely. | Migration `20261121173500_add_profile_represented_identity` was applied to guarded Neon Test on 2026-11-21 after status confirmed it was the sole pending migration. Prisma reports all 26 migrations applied; focused Test persistence/backfill verification passed 4/4. |
+| M1-063 | Restrict administrative actions to appropriately authorized personnel. | Shared identity/administrative authorization — shared | Implemented and verified (application-level actions evidenced) | Recovery and legal-hold reviewer grants, active role-route guards and community `ADMIN`/`MEMBER` roles provide scoped authorization for existing operations. | The baseline does not require a general platform-admin system or Admin frontend. Live operational provisioning remains deployment evidence, not a new implementation requirement. |
+| M1-064 | Record consequential privileged operations appropriately. | Shared identity/audit responsibility — shared | Implemented, not fully verified | Recovery decisions, legal holds, lifecycle and security audit events record actor/outcome/reason. | General administrative audit coverage and live audit access remain unverified. |
+
+### L. Integration and API consistency
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-065 | Identity operations are consistently exposed through the approved API. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Identity controller exposes registration, login, MFA, recovery, verification and lifecycle endpoints. | API contract/OpenAPI and duplicate profile routes remain unresolved. |
+| M1-066 | Frontend authentication and account-management experiences work with the API. | Shared frontend/API/database integration — shared | Partially implemented | Shared `lib/api.ts`, auth context and component/browser journeys exist; some recorded full browser runs had failures outside or at the component boundaries. | Remaining browser consistency failures and deployed-origin verification require review. |
+| M1-067 | Account and identity relationships maintain integrity. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Prisma relations, unique constraints and transactional services maintain users, profiles, sessions and verifications. | Database integration coverage remains outstanding for every post-remediation flow. |
+| M1-068 | Other first-release modules consume identity and authorization capabilities consistently. | Shared frontend/API/database integration — shared | Partially implemented | App module integrates identity with posts, comments, reactions, communities, users, notifications and search; guards are reused. | Cross-module authorization and contract consistency lacks a central documented matrix. |
+| M1-069 | Errors do not expose passwords, tokens, private information or internal implementation details. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Generic login/recovery/link responses and privacy projections exist; unit tests cover privacy-safe responses. | Broad endpoint error-response review and production provider error verification remain outstanding. |
+
+### M. Audit, privacy and security
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-070 | Record relevant sensitive and consequential operations. | Shared audit/privacy/security responsibility — shared | Implemented, not fully verified | Auth, verification, lifecycle, recovery and MFA audit event writers plus unit/integration assertions. | Post-remediation guarded database integration remains outstanding in applicable flows, so this requirement is not fully verified. |
+| M1-071 | Restrict access to security records and sensitive account information. | Shared audit/privacy/security responsibility — shared | Implemented and verified (application-level controls evidenced) | JWT/reviewer guards and role-shaped recovery review; public profile projections remove private fields. | Deployed authorization configuration and post-remediation database verification remain operational/verification conditions. |
+| M1-072 | Collect and retain only information necessary for approved purposes. | Shared audit/privacy/security responsibility — shared | Implemented, not fully verified | Sanitized audit metadata and bounded retention fields exist; the complete data inventory remains unresolved. | Verify data collection and retention against approved purposes and complete the broader personal-data inventory. |
+| M1-073 | Protect credentials, tokens, keys and environment secrets. | Shared audit/privacy/security responsibility — shared | Implemented, not fully verified | Password and token hashes, TOTP keyring, purpose-separated HMACs and environment separation; unit and configuration guards exist. | Production key provisioning, backup/rotation and live secret isolation remain deployment-dependent. |
+| M1-074 | Validate untrusted input at appropriate system boundaries. | Shared audit/privacy/security responsibility — shared | Implemented and verified | Nest global validation whitelist/transformation/forbidUnknown and class-validator DTOs. | Browser/server edge validation should remain included in future endpoint reviews. |
+| M1-075 | Test authentication, authorization, privacy and account-lifecycle protections. | Shared audit/privacy/security responsibility — shared | Implemented, not fully verified | Full API unit suite and component browser/integration suites exist; full suite history includes unrelated failures. | Post-remediation integration, deployment and remaining browser failures require documented reruns. |
+
+### N. Reliability and operational readiness
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-076 | Handle email, database and authentication-service failures safely. | Shared reliability/operational responsibility — shared | Implemented, not fully verified | Provider unavailable handling, notification retry/status transitions, transaction rollback and unit tests. | Live provider/database/authentication failure drills remain unverified. |
+| M1-077 | Prevent inconsistent account states during consequential operations. | Shared reliability/operational responsibility — shared | Implemented, not fully verified | Transactions and conditional updates cover registration, password/email/recovery/MFA/lifecycle operations. | Post-remediation database concurrency verification remains outstanding where applicable. |
+| M1-078 | Provide sufficient monitoring and diagnostics without exposing sensitive data. | Shared reliability/operational responsibility — shared | Implemented, not fully verified | Structured service logs and failure logging exist without event payload leakage. Privacy-safe `/health/live` and database-checked `/health/ready` endpoints and Docker readiness healthcheck are implemented; focused 3/3 health-controller unit evidence passed. | Live alerting, operational dashboards, production diagnostics and deployment monitoring sufficiency remain unverified. |
+| M1-079 | Support safe retries and recovery from interrupted operations. | Shared reliability/operational responsibility — shared | Implemented, not fully verified | Refresh same-key retry, notification retry, conditional token consumption and recovery-safe transactions. | Production interruption drills and provider recovery verification remain outstanding. |
+| M1-080 | Prevent development and test operations from affecting production data. | Shared reliability/operational responsibility — shared | Implemented and verified | Environment-specific config, guarded Test Neon isolation, production database command blocking and ordinary-CI credential isolation prevent dev/test operations from using production data. | The protected, human-approved production migration workflow is not yet enabled. That workflow is a separate release/deployment condition and does not negate satisfaction of this isolation requirement. |
+
+### O. Documentation and release readiness
+
+| ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
+|---|---|---|---|---|---|
+| M1-081 | Document supported identity and authentication endpoints. | Project-wide documentation/release governance — shared/project-wide | Implemented and verified | [`IDENTITY_AUTHENTICATION_API.md`](../IDENTITY_AUTHENTICATION_API.md) reconciles identity, users, recovery-review and legal-hold routes, authorization conventions and verification-token handling. | Reconcile this inventory when controller routes or authorization requirements change. |
+| M1-082 | Document required configuration and environment variables. | Project-wide documentation/release governance — shared/project-wide | Implemented and verified | `DATABASE_CONFIGURATION.md`, environment templates and component governance records document configuration. | Ensure real deployment values remain outside source and verify deployment provisioning. |
+| M1-083 | Maintain evidence of relevant unit, integration and end-to-end tests. | Project-wide documentation/release governance — shared/project-wide | Implemented, not fully verified | Component completion documents and governance progress records contain unit/integration/browser evidence. | Reconcile stale totals and rerun post-remediation database/browser evidence where applicable before full release-verification status. |
+| M1-084 | Document relevant account-security and lifecycle procedures. | Project-wide documentation/release governance — shared/project-wide | Implemented, not fully verified | Component 2–6 documents cover recovery, MFA, lifecycle, retention and deployment conditions. | Live operator, key rotation, backup and incident procedures remain uncompleted. |
+| M1-085 | Record unresolved limitations, dependencies and release conditions. | Project-wide documentation/release governance — shared/project-wide | Implemented and verified | Component completion, baseline, database, open-decision and progress documents record outstanding conditions. | Keep records current after any future approval or deployment verification. |
+
+## 4. Ownership summary
+
+| Ownership area | Requirement ranges |
+|---|---|
+| Component 1 | M1-001–008 |
+| Component 2 | M1-015–020; M1-022–027 |
+| Component 3 | M1-009–014 |
+| Component 4 | M1-020–021; M1-052–055 |
+| Component 5 | M1-045–051 |
+| Component 6 | M1-028–032 |
+| Shared profile/profile-privacy responsibility | M1-033–044 |
+| Shared personal-data export responsibility | M1-056–059 |
+| Shared identity/authorization responsibility | M1-060–064 |
+| Shared frontend/API/database integration | M1-065–069 |
+| Shared audit/privacy/security responsibility | M1-070–075 |
+| Shared reliability/operational responsibility | M1-076–080 |
+| Project-wide documentation/release governance | M1-081–085 |
+
+## 5. Implementation and evidence summary
+
+- Registration, authentication, verification, recovery and lifecycle areas have substantial unit, integration or browser evidence.
+- Component 6 has strong unit evidence, but post-remediation database persistence and deployment evidence remain outstanding.
+- Profile privacy enforcement exists; M1-038 optional phone is implemented and verified, with live provider selection/configuration remaining deployment readiness. Profile visibility editing, discoverability and interaction-permission workflows need reconciliation.
+- Personal-data export M1-056–059 implementation and dedicated evidence are reconciled and verified for the technical acceptance conditions.
+- General administrative authorization is only partially represented by scoped reviewer and community roles.
+- API documentation, OpenAPI and a central authorization/integration contract remain incomplete.
+- Monitoring, live provider verification and production deployment evidence remain operational conditions.
+
+## 6. Shared responsibilities
+
+### Profile and privacy
+
+M1-033–M1-044 require one accountable shared owner connected to Component 1. Existing profile, user/privacy and frontend code currently span registration and account-management surfaces.
+
+### Personal-data export
+
+M1-056–M1-059 have a shared implementation responsibility. Account deletion under Component 5 remains lifecycle behavior and does not satisfy export.
+
+### Authorization and integration
+
+M1-060–M1-069 require shared ownership across identity, resource modules and API/front-end integration. Existing owner checks and session guards must not be described as a complete general role system unless a baseline decision establishes one.
+
+### Audit, reliability and release
+
+M1-070–M1-085 require shared accountability across Components 2–6 and project operations/documentation.
+
+## 7. Outstanding implementation and verification work
+
+1. Complete profile visibility editing, discoverability and interaction/privacy controls.
+2. Complete profile field validation and reconcile the duplicate profile update routes/types.
+3. M1-038 is IMPLEMENTED AND VERIFIED; record live provider selection/configuration/delivery separately as deployment readiness.
+4. Preserve M1-056–059 implementation/technical verification; verify only remaining deployment evidence outside the technical acceptance conditions.
+5. Establish the general administrative authorization scope and complete audit coverage where required.
+6. Publish API/OpenAPI and integration contracts.
+7. Add or complete database-backed post-remediation verification for applicable Components 3–6 flows.
+8. Complete browser-suite consistency work and deployment/provider verification.
+9. Complete production monitoring, key, proxy, TLS, backup and rollback evidence.
+
+## 8. Deployment and operational conditions
+
+- Neon Test/development/production environment isolation.
+- Production migration approval and protected human-controlled deployment.
+- Live email, recovery and security-notification provider verification.
+- TOTP key provisioning, rotation and recovery.
+- Trusted proxies, TLS, secure cookies and deployed origin behavior.
+- Clock synchronization and monitoring.
+- Backup expiry and moderation-retention evidence.
+- Operational reviewer/admin provisioning and audit monitoring.
+
+## 9. Documentation discrepancies
+
+- [`COMPONENT_5_ACCOUNT_MANAGEMENT.md`](../COMPONENT_5_ACCOUNT_MANAGEMENT.md) says formal approval assessment is pending. The established status is CONDITIONAL APPROVAL — CLOSED.
+- Privacy terms currently contain draft/outdated deletion statements; reconcile them with implemented lifecycle and approved policies.
+- Component 6 completion records contain pre-remediation totals and should not be substituted for post-remediation database evidence.
+
+## 10. Final outstanding-work summary
+
+The following requirements are not fully supported by repository evidence:
+
+- M1-003: global scope approved 2026-11-22; legal/sanctions/service-restriction verification remains outstanding.
+- M1-039–M1-042: profile and privacy controls.
+- M1-051: backup/moderation external evidence deferred to deployment readiness.
+- M1-056–M1-059: personal-data export implementation/dedicated evidence is reconciled and verified for technical acceptance conditions; deployment evidence remains separate.
+- M1-062: explicit individual/organization representation is implemented and verified; migration and persisted Test verification are complete.
+- M1-063–M1-064: general/administrative authorization and privileged-action accountability.
+- M1-066–M1-069: remaining frontend/API consistency and integration contract evidence.
+- M1-071–M1-073: general audit access, data inventory and live secret operations.
+- M1-078–M1-079: operational alerting/dashboard evidence and full recovery evidence remain outstanding.
+- M1-081: reconciled supported identity/authentication API documentation is complete.
+- M1-084: live operational procedures.
+
+Conditional component approval is not production readiness and does not convert missing or partially implemented requirements into implemented and verified.
+
+## 11. Governance and approval status
+
+**Document status:** **PROPOSED — PENDING USER APPROVAL**
+
+Approval of this register will establish ownership mapping only. It will not:
+
+- Change Component 1–6 approvals.
+- Mark a requirement implementation complete.
+- Establish production readiness.
+- Authorize Component 7 or any additional component.
+- Authorize migrations, database-writing tests or production deployment.

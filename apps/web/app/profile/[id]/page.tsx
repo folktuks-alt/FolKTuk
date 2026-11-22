@@ -37,7 +37,9 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
   if (error) return <p className="text-coral">{error}</p>;
   if (!profile) return <p className="text-ink/60">Loading profile...</p>;
 
-  const displayName = profile.profile?.displayName || profile.profile?.username || 'FolkTuk member';
+  const displayName = profile.profile?.representationType === 'ORGANIZATION'
+    ? profile.profile.organizationName || profile.profile.displayName
+    : profile.profile?.displayName || profile.profile?.username || 'FolkTuk member';
   const initials = displayName.slice(0, 2).toUpperCase();
 
   async function toggleFollow() {
@@ -75,7 +77,11 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
             <p className="text-sm text-ink/50">Profile</p>
             <h1 className="text-3xl font-black">{displayName}</h1>
             {profile.profile?.username && <p className="text-moss">@{profile.profile.username}</p>}
+            {profile.profile?.representationType === 'ORGANIZATION' && (
+              <p className="mt-1 text-xs text-ink/50">Organization profile managed by a controlling user</p>
+            )}
             <p className="mt-3 text-ink/65">{profile.profile?.bio || 'No bio yet.'}</p>
+            {profile.profile?.interests?.length ? <p className="mt-3 text-sm text-ink/65">Interests: {profile.profile.interests.join(', ')}</p> : null}
           </div>
           {user?.id !== profile.id && <button className="button-primary" onClick={toggleFollow} disabled={!user || followBusy}>{!user ? 'Log in to follow' : followBusy ? 'Updating...' : following ? 'Unfollow' : 'Follow'}</button>}
         </div>

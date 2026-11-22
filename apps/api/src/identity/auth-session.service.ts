@@ -1,9 +1,15 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthCryptoService } from './auth-crypto.service';
+import { RecoveryNotificationService } from './recovery-notification.service';
 
 const ACCESS_TOKEN_TTL_SECONDS = 10 * 60;
 const IDLE_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -13,6 +19,7 @@ const ROTATION_RETRY_TTL_MS = 60 * 1000;
 type AuditContext = {
   ipAddress?: string;
   identifier?: string;
+  userAgent?: string;
 };
 
 type RefreshResult = {
@@ -26,6 +33,7 @@ export class AuthSessionService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly authCrypto: AuthCryptoService,
+    private readonly recoveryNotifications: RecoveryNotificationService,
   ) {}
 
   async createSession(
@@ -33,6 +41,7 @@ export class AuthSessionService {
     context: AuditContext,
   ): Promise<RefreshResult> {
     const now = new Date();
+    const metadata = this.getSessionMetadata(context);
     const sessionId = randomUUID();
     const absoluteExpiresAt = new Date(now.getTime() + ABSOLUTE_SESSION_TTL_MS);
     const idleExpiresAt = new Date(
@@ -43,6 +52,29 @@ export class AuthSessionService {
     const accessToken = await this.createAccessToken(user, sessionId);
 
     await this.prisma.$transaction(async (transaction) => {
+      const currentUser = await transaction.$queryRaw<{
+        id: string;
+        email: string;
+        emailVerifiedAt: Date | null;
+        status: string;
+        recoveryRestrictedAt: Date | null;
+      }[]>`
+        SELECT "id", "email", "emailVerifiedAt", "status", "recoveryRestrictedAt"
+        FROM "User"
+        WHERE "id" = ${user.id}
+        FOR UPDATE
+      `;
+      const lockedUser = currentUser[0];
+      if (
+        !lockedUser ||
+        lockedUser.email !== user.email ||
+        lockedUser.status !== 'ACTIVE' ||
+        !lockedUser.emailVerifiedAt ||
+        lockedUser.recoveryRestrictedAt
+      ) {
+        throw new UnauthorizedException('An active verified account is required.');
+      }
+
       await transaction.authSession.create({
         data: {
           id: sessionId,
@@ -51,6 +83,8 @@ export class AuthSessionService {
           lastRefreshedAt: now,
           idleExpiresAt,
           absoluteExpiresAt,
+          deviceLabel: null,
+          ...metadata,
         },
       });
       await transaction.authRefreshToken.create({
@@ -97,6 +131,7 @@ export class AuthSessionService {
       idempotencyKey,
     );
     const now = new Date();
+    const metadata = this.getSessionMetadata(context);
 
     const outcome = await this.prisma.$transaction(async (transaction) => {
       const sessionRefs = await transaction.$queryRaw<{ sessionId: string }[]>`
@@ -136,6 +171,7 @@ export class AuthSessionService {
               email: true,
               emailVerifiedAt: true,
               status: true,
+              recoveryRestrictedAt: true,
               profile: { select: { username: true } },
             },
           },
@@ -146,6 +182,7 @@ export class AuthSessionService {
       const eligible =
         session.user.status === 'ACTIVE' &&
         session.user.emailVerifiedAt !== null &&
+        session.user.recoveryRestrictedAt === null &&
         session.revokedAt === null &&
         session.idleExpiresAt > now &&
         session.absoluteExpiresAt > now;
@@ -229,7 +266,11 @@ export class AuthSessionService {
       });
       await transaction.authSession.update({
         where: { id: sessionId },
-        data: { lastRefreshedAt: now, idleExpiresAt: nextIdleExpiry },
+        data: {
+          lastRefreshedAt: now,
+          idleExpiresAt: nextIdleExpiry,
+          ...metadata,
+        },
       });
       await this.writeAudit(transaction, {
         eventType: 'refresh',
@@ -266,15 +307,14 @@ export class AuthSessionService {
   async revokeSession(sessionId: string, userId: string, reason = 'user_logout') {
     const now = new Date();
     return this.prisma.$transaction(async (transaction) => {
-      const result = await transaction.authSession.updateMany({
-        where: { id: sessionId, userId, revokedAt: null },
-        data: { revokedAt: now, revokedReason: reason },
-      });
+      const result = await this.revokeSessionRecordsWithinTransaction(
+        transaction,
+        { id: sessionId, userId },
+        { sessionId },
+        reason,
+        now,
+      );
       if (result.count > 0) {
-        await transaction.authRefreshToken.updateMany({
-          where: { sessionId, revokedAt: null },
-          data: { revokedAt: now },
-        });
         await this.writeAudit(transaction, {
           eventType: 'logout',
           outcome: 'success',
@@ -303,12 +343,36 @@ export class AuthSessionService {
         idleExpiresAt: true,
         absoluteExpiresAt: true,
         deviceLabel: true,
+        browserDescription: true,
+        operatingSystemDescription: true,
+        clientIpHash: true,
       },
     });
-    return sessions.map((session) => ({
+    return sessions.map(({ clientIpHash, ...session }) => ({
       ...session,
+      ipHint: clientIpHash ? clientIpHash.slice(-8) : null,
       current: session.id === currentSessionId,
     }));
+  }
+
+  async updateSessionLabel(userId: string, sessionId: string, label: string) {
+    const normalizedLabel = label.trim();
+    if (normalizedLabel.length > 80) {
+      throw new BadRequestException('Session labels must be at most 80 characters.');
+    }
+    const now = new Date();
+    const updated = await this.prisma.authSession.updateMany({
+      where: {
+        id: sessionId,
+        userId,
+        revokedAt: null,
+        idleExpiresAt: { gt: now },
+        absoluteExpiresAt: { gt: now },
+      },
+      data: { deviceLabel: normalizedLabel || null },
+    });
+    if (updated.count !== 1) throw new NotFoundException('Session was not found.');
+    return { updated: true };
   }
 
   async revokeOtherSessions(userId: string, currentSessionId: string) {
@@ -320,22 +384,47 @@ export class AuthSessionService {
       });
       const sessionIds = others.map(({ id }) => id);
       if (sessionIds.length === 0) return { revokedCount: 0 };
-      await transaction.authSession.updateMany({
-        where: { id: { in: sessionIds }, userId, revokedAt: null },
-        data: { revokedAt: now, revokedReason: 'user_revoked_others' },
-      });
-      await transaction.authRefreshToken.updateMany({
-        where: { sessionId: { in: sessionIds }, revokedAt: null },
-        data: { revokedAt: now },
-      });
+      const revoked = await this.revokeSessionRecordsWithinTransaction(
+        transaction,
+        { id: { in: sessionIds }, userId },
+        { sessionId: { in: sessionIds } },
+        'user_revoked_others',
+        now,
+      );
       await this.writeAudit(transaction, {
         eventType: 'session_revoke',
         outcome: 'success',
         userId,
         sessionId: currentSessionId,
       });
-      return { revokedCount: sessionIds.length };
+      if (revoked.count > 0) {
+        const user = await transaction.user.findUnique({
+          where: { id: userId },
+          select: { email: true },
+        });
+        if (!user) throw new Error('Account for security notice was not found.');
+        await this.recoveryNotifications.enqueueSecurityNotice(transaction, {
+          email: user.email,
+          eventType: 'other-sessions-revoked',
+        });
+      }
+      return { revokedCount: revoked.count };
     });
+  }
+
+  async revokeUserSessionsWithinTransaction(
+    transaction: Prisma.TransactionClient,
+    userId: string,
+    reason: string,
+    now = new Date(),
+  ) {
+    return this.revokeSessionRecordsWithinTransaction(
+      transaction,
+      { userId },
+      { session: { userId } },
+      reason,
+      now,
+    );
   }
 
   async validateSession(sessionId: string, userId: string) {
@@ -347,7 +436,11 @@ export class AuthSessionService {
         revokedAt: null,
         idleExpiresAt: { gt: now },
         absoluteExpiresAt: { gt: now },
-        user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+        user: {
+          status: 'ACTIVE',
+          emailVerifiedAt: { not: null },
+          recoveryRestrictedAt: null,
+        },
       },
       select: { id: true },
     });
@@ -356,6 +449,52 @@ export class AuthSessionService {
 
   private newRefreshToken() {
     return randomBytes(32).toString('base64url');
+  }
+
+  private getSessionMetadata(context: AuditContext) {
+    const metadata: {
+      browserDescription?: string;
+      operatingSystemDescription?: string;
+      clientIpHash?: string;
+    } = {};
+    if (context.userAgent) {
+      const userAgent = context.userAgent.slice(0, 512);
+      metadata.browserDescription =
+        this.describeBrowser(userAgent) || 'Unknown browser';
+      metadata.operatingSystemDescription =
+        this.describeOperatingSystem(userAgent) || 'Unknown operating system';
+    }
+    if (context.ipAddress) {
+      metadata.clientIpHash = this.authCrypto.hashValue(
+        'session-ip',
+        context.ipAddress,
+      );
+    }
+    return metadata;
+  }
+
+  private describeBrowser(userAgent: string) {
+    const browsers: [RegExp, string][] = [
+      [/Edg(?:A|iOS)?\/(\d+)/i, 'Edge'],
+      [/Firefox\/(\d+)/i, 'Firefox'],
+      [/Chrome\/(\d+)/i, 'Chrome'],
+      [/Version\/(\d+).*Safari/i, 'Safari'],
+    ];
+    for (const [pattern, name] of browsers) {
+      const version = userAgent.match(pattern)?.[1];
+      if (version) return `${name} ${version}`.slice(0, 96);
+    }
+    return '';
+  }
+
+  private describeOperatingSystem(userAgent: string) {
+    if (/iPhone|iPad|iPod/i.test(userAgent)) return 'iOS';
+    if (/Android/i.test(userAgent)) return 'Android';
+    if (/Windows NT/i.test(userAgent)) return 'Windows';
+    if (/Mac OS X|Macintosh/i.test(userAgent)) return 'macOS';
+    if (/CrOS/i.test(userAgent)) return 'Chrome OS';
+    if (/Linux/i.test(userAgent)) return 'Linux';
+    return '';
   }
 
   private createAccessToken(
@@ -381,14 +520,13 @@ export class AuthSessionService {
     userId: string,
   ) {
     const now = new Date();
-    await transaction.authSession.updateMany({
-      where: { id: sessionId, revokedAt: null },
-      data: { revokedAt: now, revokedReason: reason },
-    });
-    await transaction.authRefreshToken.updateMany({
-      where: { sessionId, revokedAt: null },
-      data: { revokedAt: now },
-    });
+    await this.revokeSessionRecordsWithinTransaction(
+      transaction,
+      { id: sessionId },
+      { sessionId },
+      reason,
+      now,
+    );
     await this.writeAudit(transaction, {
       eventType: 'refresh',
       outcome: 'failure',
@@ -397,6 +535,31 @@ export class AuthSessionService {
       sessionId,
       context,
     });
+  }
+
+  private async revokeSessionRecordsWithinTransaction(
+    transaction: Prisma.TransactionClient,
+    sessionWhere: Prisma.AuthSessionWhereInput,
+    refreshTokenWhere: Prisma.AuthRefreshTokenWhereInput,
+    reason: string,
+    now: Date,
+  ) {
+    const sessions = await transaction.authSession.updateMany({
+      where: { ...sessionWhere, revokedAt: null },
+      data: { revokedAt: now, revokedReason: reason },
+    });
+    await transaction.authRefreshToken.updateMany({
+      where: { ...refreshTokenWhere, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    await transaction.stepUpAssertionUse.updateMany({
+      where: {
+        session: { is: sessionWhere },
+        consumedAt: null,
+      },
+      data: { consumedAt: now },
+    });
+    return sessions;
   }
 
   private writeAudit(

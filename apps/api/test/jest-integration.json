@@ -4,7 +4,8 @@
   "rootDir": "..",
   "testRegex": ".*\\.integration-spec\\.ts$",
   "extensionsToTreatAsEsm": [".ts"],
-  "setupFiles": ["<rootDir>/test/database-test-setup.cjs"],
+  "globalSetup": "<rootDir>/test/database-global-setup.cjs",
+  "setupFiles": ["<rootDir>/test/database-integration-setup.cjs"],
   "globals": {
     "ts-jest": {
       "useESM": true,

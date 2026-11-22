@@ -68,6 +68,54 @@ scripts so the API package is the working directory. The test profile must
 contain only the separately provisioned test branch's credentials. Never put
 development or production credentials in a test profile.
 
+The guarded integration runner also requires `TEST_NEON_PROJECT_ID`,
+`TEST_NEON_BRANCH_ID`, and a Test-scoped `TEST_NEON_API_KEY`. The key is used
+only by the parent process to verify that both endpoints belong to the exact
+`Test folktuk` branch; it is not passed to the Jest child. A generic inherited
+`NEON_API_KEY` is not accepted. The child receives only its allow-listed Test
+configuration and an ephemeral TOTP test key ring generated for that run.
+Never provide production database, Neon API, JWT, or TOTP keys to unit tests,
+browser E2E, or ordinary CI.
+
+## TOTP encryption-key configuration
+
+Production configuration requires `MFA_TOTP_ACTIVE_KEY_VERSION` and
+`MFA_TOTP_KEYRING_JSON`. The key ring is a JSON object mapping version labels
+to canonical base64url-encoded 32-byte keys; the active version must be
+present in that object. Provision independent key material through the
+environment's secret manager. The API rejects malformed, duplicate, or
+JWT/refresh/recovery-derived key material. Do not store TOTP keys in Prisma,
+migrations, source control, or database backups.
+
+For rotation, add a new version while retaining old versions for decryption,
+make the new version active, re-encrypt stored TOTP secrets, verify every
+record uses the active version, and only then retire the old key. New
+ciphertexts use the active version; persisted version metadata selects the
+decryption key. Production fails startup when the key ring is missing or
+invalid. Non-production may start without it, but TOTP encryption/decryption
+fails closed. The integration runner generates a fresh, process-only Test key
+ring; it is not a substitute for deployment key provisioning.
+
+If the active key or a required retained decryption key is unavailable, keep
+MFA encryption/decryption unavailable rather than disabling the factor or
+silently changing ciphertext. Restore the exact versioned key through the
+approved secret-management recovery process, verify key identity and
+decryption tests, and only then resume MFA operations. Lost-key recovery,
+re-encryption, key retirement, and owner approval must remain separately
+audited operational actions.
+
+`MFA_RATE_LIMIT_MAX_ATTEMPTS` is an optional integer from 1 to 100, defaulting
+to 5, that controls the initial rolling ten-minute failure threshold for MFA
+and backup-code verification. Further failures progressively extend the
+restriction; the two operation families have separate account and IP keys.
+Inactive rate-limit entries are removed after seven days by the existing
+retention job. The API uses the request socket address by default; forwarded
+client-IP headers are not trusted unless a deployment explicitly configures
+only its known proxy hops. Do not enable blanket proxy trust.
+TOTP uses UTC Unix-time steps; deployment nodes must keep their system clocks
+synchronized. The API accepts the current step and one adjacent 30-second step
+on either side, and atomically rejects previously accepted counters.
+
 ## Automated tests and CI
 
 The API unit suite uses mocks and does not require database credentials.
@@ -77,7 +125,9 @@ production configuration. The opt-in API e2e suite therefore needs the
 separately provisioned testing branch; it cannot silently use development.
 No database branch or test account is created automatically.
 
-Run the opt-in email-verification integration tests with
+Run the API unit tests, including the mocked email-change flow, with
+`npm run test --workspace @folktuk/api`. This suite does not connect to a
+database. Run the opt-in email-verification integration tests with
 `npm run test:integration --workspace @folktuk/api`. Jest runs in test mode and
 the suite requires `TEST_DATABASE_URL`; it fails with an explicit error when
 that variable is missing or the dedicated testing database is unreachable.
@@ -94,15 +144,49 @@ required by local development or ordinary CI.
 `EMAIL_VERIFICATION_WEBHOOK_URL` is optional and, when configured, must be an
 HTTPS URL. Configure `EMAIL_VERIFICATION_WEBHOOK_SECRET` as a secret in the
 deployment secret manager; the API sends it in a bearer authorization header.
-The webhook receives the recipient email, a generated
-`WEB_APP_URL/verify-email#token=...` link, and its expiry timestamp. The raw
-token is not returned by registration API responses or sent in the URL request
-to the web server; the verification page reads the fragment and POSTs the
-token to the API. The provider must deliver the link, avoid logging request
-bodies or link tokens, and honor the expiry.
+For registration, the webhook receives `purpose: "activation"`, the recipient
+email, a generated `WEB_APP_URL/verify-email#token=...` link, and its expiry.
+Email-change messages use `purpose: "email-change-confirmation"`,
+`confirmationFor: "current" | "proposed"`, and a
+`#flow=email-change&token=...` link. Completion notices use
+`purpose: "email-change-completed"` and `changedTo`. The mail provider must
+support these event types and appropriate user-facing templates before
+deployment. The raw token is not returned by API responses or sent in the URL
+request to the web server; the verification page reads a fragment token,
+removes it from browser history, and POSTs it to the API. Legacy query-string
+tokens are not accepted and are scrubbed by the page. The provider must avoid
+logging request bodies or link tokens and honor the expiry.
 Provider errors are returned as unavailable and the undelivered token is
 removed to allow retry. Resend requests use generic responses and a shared
-cooldown. No provider retry guarantee is assumed.
+cooldown. Verification confirmation has per-token and aggregate request-source
+limits; resend and confirmation limits use separate operation keys. Correlation
+keys and verification audit source identifiers use purpose-separated HMACs.
+No provider retry guarantee is assumed.
+
+Email changes require a confirmation challenge delivered separately to both
+the current and proposed addresses. A change request expires after 24 hours;
+replacing or cancelling it invalidates its outstanding challenges. The current
+email remains active until both one-time challenges are consumed in one
+transaction. Completion updates the email and revokes all sessions in that
+transaction; the user must sign in again. Completion notices are attempted for
+both addresses, and delivery status is returned without rolling back a
+completed address change.
+
+## Component 3 migration and deployment
+
+The prepared migration is
+[`20261108121500_add_email_change_verification`](../apps/api/prisma/migrations/20261108121500_add_email_change_verification/migration.sql).
+It is not applied. It adds purpose-bound fields to the existing
+`EmailVerificationToken` table, email-change request state, sanitized
+verification audit events, and a case-insensitive unique email index.
+Before applying it in a separately authorized deployment, check for existing
+case-insensitive duplicate email rows with a reviewed read-only query; such
+rows must be resolved before the unique index can be created. Do not apply this
+migration during development verification.
+
+The verification audit table follows the existing approved 180-day audit
+retention and scheduled cleanup. Neither pending proposed addresses nor raw
+challenge tokens are returned by the verification status endpoint.
 
 `WEB_APP_URL` is the web origin used both for API CORS and verification links.
 Production requires an HTTPS origin. Set the web build's `NEXT_PUBLIC_API_URL`

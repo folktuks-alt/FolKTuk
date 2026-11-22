@@ -14,7 +14,8 @@ describe('SearchService privacy', () => {
 
     const postQuery = prisma.post.findMany.mock.calls[0][0];
     const userQuery = prisma.user.findMany.mock.calls[0][0];
-    expect(postQuery.where.AND).toHaveLength(2);
+    expect(postQuery.where.AND).toHaveLength(3);
+    expect(postQuery.where.AND[0]).toEqual({ author: { status: 'ACTIVE' } });
     expect(postQuery.include.author.select).not.toHaveProperty('email');
     expect(postQuery.include.author.select.profile.select).toEqual(expect.objectContaining({
       username: true,

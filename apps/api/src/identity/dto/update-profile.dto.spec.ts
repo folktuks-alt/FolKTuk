@@ -9,7 +9,6 @@ describe('UpdateProfileDto legal name', () => {
       displayName: 'Alex',
       legalName: '   ',
     });
-
     await expect(validate(dto)).resolves.toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -38,6 +37,83 @@ describe('UpdateProfileDto legal name', () => {
         expect.objectContaining({
           property: 'legalName',
           constraints: expect.objectContaining({ maxLength: expect.any(String) }),
+        }),
+      ]),
+    );
+  });
+});
+
+describe('UpdateProfileDto profile privacy', () => {
+  it('accepts a flexible bounded interests list and visibility', async () => {
+    const dto = plainToInstance(UpdateProfileDto, {
+      legalName: 'Alex Example',
+      interests: ['  Music  ', 'Photography', 'Music'],
+      visibility: 'CONNECTIONS',
+    });
+
+    expect(dto.interests).toEqual(['Music', 'Photography']);
+    await expect(validate(dto)).resolves.toEqual([]);
+  });
+
+  it('rejects invalid interest values and visibility', async () => {
+    const dto = plainToInstance(UpdateProfileDto, {
+      legalName: 'Alex Example',
+      interests: [''],
+      visibility: 'FRIENDS',
+    });
+
+    const errors = await validate(dto);
+    expect(errors.map((error) => error.property)).toEqual(
+      expect.arrayContaining(['interests', 'visibility']),
+    );
+  });
+
+  it('rejects interests-only updates without the established legalName field', async () => {
+    const dto = plainToInstance(UpdateProfileDto, { interests: ['Reading'] });
+    await expect(validate(dto)).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          property: 'legalName',
+          constraints: expect.objectContaining({ isNotEmpty: expect.any(String) }),
+        }),
+      ]),
+    );
+  });
+});
+
+describe('UpdateProfileDto represented identity', () => {
+  it('accepts individual profiles', async () => {
+    const dto = plainToInstance(UpdateProfileDto, {
+      legalName: 'Alex Example',
+      representationType: 'INDIVIDUAL',
+    });
+
+    expect(dto.representationType).toBe('INDIVIDUAL');
+    await expect(validate(dto)).resolves.toEqual([]);
+  });
+
+  it('accepts organization profiles with an organization name', async () => {
+    const dto = plainToInstance(UpdateProfileDto, {
+      legalName: 'Alex Example',
+      representationType: 'ORGANIZATION',
+      organizationName: '  FolkTuk Community Ltd  ',
+    });
+
+    expect(dto.organizationName).toBe('FolkTuk Community Ltd');
+    await expect(validate(dto)).resolves.toEqual([]);
+  });
+
+  it('rejects invalid represented identity types', async () => {
+    const dto = plainToInstance(UpdateProfileDto, {
+      legalName: 'Alex Example',
+      representationType: 'PERSON_OTHER_THAN_CONTROLLER',
+    });
+
+    await expect(validate(dto)).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          property: 'representationType',
+          constraints: expect.objectContaining({ isEnum: expect.any(String) }),
         }),
       ]),
     );

@@ -55,7 +55,11 @@ export class PostsGateway implements OnGatewayInit, OnGatewayConnection {
           revokedAt: null,
           idleExpiresAt: { gt: now },
           absoluteExpiresAt: { gt: now },
-          user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+          user: {
+            status: 'ACTIVE',
+            emailVerifiedAt: { not: null },
+            recoveryRestrictedAt: null,
+          },
         },
         select: { id: true },
       });
@@ -86,7 +90,11 @@ export class PostsGateway implements OnGatewayInit, OnGatewayConnection {
             revokedAt: null,
             idleExpiresAt: { gt: new Date() },
             absoluteExpiresAt: { gt: new Date() },
-            user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+            user: {
+              status: 'ACTIVE',
+              emailVerifiedAt: { not: null },
+              recoveryRestrictedAt: null,
+            },
           },
           select: { id: true },
         }).then((activeSession) => {
@@ -133,7 +141,11 @@ export class PostsGateway implements OnGatewayInit, OnGatewayConnection {
         revokedAt: null,
         idleExpiresAt: { gt: now },
         absoluteExpiresAt: { gt: now },
-        user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+        user: {
+          status: 'ACTIVE',
+          emailVerifiedAt: { not: null },
+          recoveryRestrictedAt: null,
+        },
       },
       select: { id: true },
     });

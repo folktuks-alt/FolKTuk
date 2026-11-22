@@ -1,38 +1,16 @@
-const { spawnSync } = require('node:child_process');
-const { readFileSync } = require('node:fs');
+﻿const { spawnSync } = require('node:child_process');
 const { resolve } = require('node:path');
+const { randomBytes } = require('node:crypto');
+const {
+  readEnvTestFile,
+  verifyTestDatabaseTarget,
+} = require('./database-test-guard.cjs');
 
 const apiDirectory = resolve(__dirname, '..');
 const environmentPath = resolve(apiDirectory, '.env.test');
 
 function readTestEnvironment() {
-  let contents;
-  try {
-    contents = readFileSync(environmentPath, 'utf8');
-  } catch {
-    throw new Error('Integration tests require apps/api/.env.test.');
-  }
-
-  const parsed = {};
-  for (const line of contents.split(/\r?\n/)) {
-    const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (!match) continue;
-
-    const [, name] = match;
-    if (!['APP_ENV', 'TEST_DATABASE_URL'].includes(name)) continue;
-
-    let value = match[2];
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'")))
-    ) {
-      value = value.slice(1, -1);
-    } else {
-      value = value.replace(/\s+#.*$/, '').trim();
-    }
-    parsed[name] = value;
-  }
+  const parsed = readEnvTestFile(environmentPath);
 
   if (parsed.APP_ENV !== 'test') {
     throw new Error('apps/api/.env.test must set APP_ENV=test.');
@@ -40,7 +18,9 @@ function readTestEnvironment() {
   if (!parsed.TEST_DATABASE_URL) {
     throw new Error('apps/api/.env.test must configure TEST_DATABASE_URL.');
   }
-
+  if (!parsed.TEST_DIRECT_URL) {
+    throw new Error('apps/api/.env.test must configure TEST_DIRECT_URL.');
+  }
   let databaseUrl;
   try {
     databaseUrl = new URL(parsed.TEST_DATABASE_URL);
@@ -49,7 +29,7 @@ function readTestEnvironment() {
   }
   if (
     !['postgres:', 'postgresql:'].includes(databaseUrl.protocol) ||
-    !databaseUrl.hostname.endsWith('.neon.tech') ||
+    !databaseUrl.hostname.toLowerCase().endsWith('.neon.tech') ||
     !databaseUrl.hostname.includes('-pooler.')
   ) {
     throw new Error('TEST_DATABASE_URL must use a pooled Neon PostgreSQL endpoint.');
@@ -58,7 +38,10 @@ function readTestEnvironment() {
   return parsed;
 }
 
-function createTestProcessEnvironment(testConfiguration) {
+function createTestProcessEnvironment(
+  testConfiguration,
+  inheritedEnvironment = process.env,
+) {
   const environment = {};
   const inheritedOperatingSystemVariables = [
     'PATH',
@@ -75,8 +58,8 @@ function createTestProcessEnvironment(testConfiguration) {
   ];
 
   for (const name of inheritedOperatingSystemVariables) {
-    if (process.env[name] !== undefined) {
-      environment[name] = process.env[name];
+    if (inheritedEnvironment[name] !== undefined) {
+      environment[name] = inheritedEnvironment[name];
     }
   }
 
@@ -84,24 +67,54 @@ function createTestProcessEnvironment(testConfiguration) {
     ...environment,
     APP_ENV: 'test',
     NODE_ENV: 'test',
+    MFA_RATE_LIMIT_MAX_ATTEMPTS:
+      testConfiguration.MFA_RATE_LIMIT_MAX_ATTEMPTS || '5',
     TEST_DATABASE_URL: testConfiguration.TEST_DATABASE_URL,
+    TEST_DIRECT_URL: testConfiguration.TEST_DIRECT_URL,
+    TEST_NEON_PROJECT_ID: testConfiguration.TEST_NEON_PROJECT_ID,
+    TEST_NEON_BRANCH_ID: testConfiguration.TEST_NEON_BRANCH_ID,
+    MFA_TOTP_ACTIVE_KEY_VERSION: 'v1',
+    MFA_TOTP_KEYRING_JSON: JSON.stringify({
+      v1: randomBytes(32).toString('base64url'),
+    }),
   };
 }
 
-try {
-  const testConfiguration = readTestEnvironment();
+async function main() {
+  try {
+    const testConfiguration = readTestEnvironment();
+    await verifyTestDatabaseTarget(testConfiguration);
+    runVerifiedIntegrationTests(testConfiguration);
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
+}
+
+function runVerifiedIntegrationTests(testConfiguration) {
   const testProcessEnvironment = createTestProcessEnvironment(testConfiguration);
+
   if (process.argv.includes('--check')) {
     if (
       testProcessEnvironment.APP_ENV !== 'test' ||
       testProcessEnvironment.NODE_ENV !== 'test' ||
       testProcessEnvironment.TEST_DATABASE_URL !== testConfiguration.TEST_DATABASE_URL ||
-      ['DATABASE_URL', 'DIRECT_URL', 'PRODUCTION_DATABASE_URL', 'PRODUCTION_DIRECT_URL']
-        .some((name) => Object.hasOwn(testProcessEnvironment, name))
+      testProcessEnvironment.TEST_DIRECT_URL !== testConfiguration.TEST_DIRECT_URL ||
+      testProcessEnvironment.TEST_NEON_PROJECT_ID !== testConfiguration.TEST_NEON_PROJECT_ID ||
+      testProcessEnvironment.TEST_NEON_BRANCH_ID !== testConfiguration.TEST_NEON_BRANCH_ID ||
+      Object.hasOwn(testProcessEnvironment, 'FOLKTUK_INTEGRATION_TARGET_VERIFIED') ||
+      [
+        'DATABASE_URL',
+        'DIRECT_URL',
+        'PRODUCTION_DATABASE_URL',
+        'PRODUCTION_DIRECT_URL',
+        'TEST_NEON_API_KEY',
+        'NEON_API_KEY',
+      ].some((name) => Object.hasOwn(testProcessEnvironment, name))
     ) {
       throw new Error('Integration test process environment is not isolated to Testing.');
     }
-    process.stdout.write('Integration test environment preflight passed; values hidden.\n');
+    process.stdout.write('Neon branch identity verified as Test folktuk; values hidden.\n');
     process.exit(0);
   }
 
@@ -127,7 +140,10 @@ try {
     throw new Error('Unable to start the integration test runner.');
   }
   process.exit(result.status ?? 1);
-} catch (error) {
-  process.stderr.write(`${error.message}\n`);
-  process.exit(1);
 }
+
+if (require.main === module) {
+  void main();
+}
+
+module.exports = { createTestProcessEnvironment };

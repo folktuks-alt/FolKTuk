@@ -50,6 +50,7 @@ export class PostsService {
           }
         : {}),
       AND: [
+        { author: { status: 'ACTIVE' } },
         {
           OR: [
             { communityId: null },
@@ -61,7 +62,7 @@ export class PostsService {
         },
         {
           OR: [
-            { author: { profile: { visibility: 'PUBLIC' } } },
+            { author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } } },
             ...(viewerId
               ? [
                   { authorId: viewerId },
@@ -131,7 +132,7 @@ export class PostsService {
               { community: { visibility: 'PUBLIC' } },
             ],
           },
-          { author: { profile: { visibility: 'PUBLIC' } } },
+          { author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } } },
         ],
       },
       orderBy: { createdAt: 'desc' },
@@ -156,15 +157,23 @@ export class PostsService {
       where: { id },
       include: {
         community: true,
-        author: { select: { id: true, profile: { select: { visibility: true } } } },
+        author: {
+          select: {
+            id: true,
+            status: true,
+            profile: { select: { visibility: true } },
+          },
+        },
       },
     });
 
     if (!post) {
       throw new NotFoundException('Post not found');
     }
-    const authorVisible = post.author.profile?.visibility === 'PUBLIC'
-      || post.authorId === viewerId;
+    const authorVisible = post.author.status === 'ACTIVE' && (
+      post.author.profile?.visibility === 'PUBLIC'
+      || post.authorId === viewerId
+    );
     const communityMember = viewerId && post.community
       ? await this.prisma.communityMember.findUnique({
           where: {
@@ -176,7 +185,9 @@ export class PostsService {
           select: { id: true },
         })
       : null;
-    const mutualConnection = viewerId && post.author.profile?.visibility === 'CONNECTIONS'
+    const mutualConnection = viewerId &&
+      post.author.status === 'ACTIVE' &&
+      post.author.profile?.visibility === 'CONNECTIONS'
       ? await this.prisma.follow.findFirst({
           where: {
             followerId: viewerId,

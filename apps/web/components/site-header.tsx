@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 export function SiteHeader() {
-  const { user, logout, policiesRequireAcceptance } = useAuth();
+  const { user, isLoading, logout, policiesRequireAcceptance } = useAuth();
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<SearchResult | null>(null);
@@ -46,7 +46,7 @@ export function SiteHeader() {
             {!suggestions.posts.length && !suggestions.communities.length && !suggestions.users.length && <p className="px-3 py-2 text-sm text-ink/60">Press Enter to search for &quot;{query}&quot;</p>}
           </div>}
         </form>
-        <nav className="ml-auto flex shrink-0 items-center gap-4 text-sm font-semibold">
+        <nav aria-busy={isLoading} className="ml-auto flex shrink-0 items-center gap-4 text-sm font-semibold">
           {user ? <><NotificationBell />{policiesRequireAcceptance && <Link className="font-bold text-coral" href="/policies/accept">Review policies</Link>}<Link className="hidden sm:block" href="/profile">{user.profile?.displayName || user.email}</Link><button onClick={logout}>Log out</button></> : <><Link href="/login">Log in</Link><Link href="/register" className="button-primary">Join FolkTuk</Link></>}
         </nav>
       </div>

@@ -17,6 +17,7 @@ export class SearchService {
         where: {
           published: true,
           AND: [
+            { author: { status: 'ACTIVE' } },
             {
               OR: [
                 { community: null },
@@ -28,7 +29,7 @@ export class SearchService {
             },
             {
               OR: [
-                { author: { profile: { visibility: 'PUBLIC' } } },
+                { author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } } },
                 ...(viewerId
                   ? [
                       { authorId: viewerId },
@@ -63,9 +64,12 @@ export class SearchService {
                 select: {
                   username: true,
                   displayName: true,
+                  representationType: true,
+                  organizationName: true,
                   bio: true,
                   avatarUrl: true,
                   bannerUrl: true,
+                  interests: true,
                 },
               },
             },
@@ -96,9 +100,11 @@ export class SearchService {
       }),
       type === 'posts' || type === 'communities' || type === 'tags' ? [] : this.prisma.user.findMany({
         where: {
+          status: 'ACTIVE',
           profile: {
             OR: [
               { displayName: { contains: q, mode: 'insensitive' } },
+              { organizationName: { contains: q, mode: 'insensitive' } },
               { username: { contains: q, mode: 'insensitive' } },
             ],
             AND: [{
@@ -127,9 +133,12 @@ export class SearchService {
             select: {
               username: true,
               displayName: true,
+              representationType: true,
+              organizationName: true,
               bio: true,
               avatarUrl: true,
               bannerUrl: true,
+              interests: true,
             },
           },
         },
@@ -150,7 +159,7 @@ export class SearchService {
             { communityId: null },
             { community: { visibility: 'PUBLIC' } },
           ],
-          author: { profile: { visibility: 'PUBLIC' } },
+          author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } },
         },
         select: { title: true, content: true },
         take: 1000,

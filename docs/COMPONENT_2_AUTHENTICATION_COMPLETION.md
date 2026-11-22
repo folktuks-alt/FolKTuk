@@ -2,107 +2,76 @@
 
 ## Status
 
-**CONDITIONALLY APPROVED FOR DEVELOPMENT – FINAL VERIFICATION PENDING**
+**CONDITIONALLY APPROVED — DEVELOPMENT AND TESTING REQUIREMENTS COMPLETE; DEPLOYMENT VERIFICATION REMAINS**
 
-Component 2 is not formally closed. Component 3 must not begin until the
-remaining staging-dependent email and deployed-origin checks are completed and
-the migration history is included in the normal Git change.
+The implementation and available development/Testing evidence meet the
+Component 2 requirements reviewed here. This is not production-readiness
+approval. Complete the deployment-dependent checks below before claiming
+operational readiness or production readiness.
 
-The WebSocket review found that an established connection could remain in a
-user notification room after its session was revoked. Session-specific rooms,
-per-event session checks, and active-session checks before notification
-delivery now address this gap; focused unit tests pass. This security finding
-reopens the affected verification under the previously defined exception.
+## Implementation and verification evidence
 
-## Evidence recorded
+- **Authentication and sessions:** Login accepts Folk ID or registered email,
+  verifies passwords, restricts access to eligible verified active accounts,
+  uses a dummy hash for unknown/ineligible identities, and applies failed-login
+  rate limits. Access tokens are short-lived and held in frontend memory.
+  Persistent sessions enforce seven-day idle and 30-day absolute expiry;
+  authenticated requests validate session and account status. Logout and
+  per-session revocation invalidate server-side sessions.
+- **Refresh security:** Refresh credentials are opaque random tokens; only
+  hashes are persisted. Rotation, bounded same-key retries, replay detection,
+  session revocation, secure HttpOnly cookie delivery, and frontend refresh
+  serialization are implemented. The Testing session integration suite covers
+  sequential and concurrent refresh/reuse behavior.
+- **Password changes:** `PATCH /identity/password` is protected by
+  `JwtAuthGuard`. The service verifies the current password and atomically
+  updates the password hash, revokes all user sessions and unrevoked refresh
+  tokens, and writes a sanitized audit event. Unit and Testing integration
+  coverage exercise this behavior; no password-change UI was added.
+- **WebSockets:** Socket.IO connections are authenticated and session-bound.
+  Persisted session/account validity is checked, and invalid sessions are
+  disconnected or excluded from private notification delivery. Unit and
+  Testing integration coverage exercise revocation and expiry.
+- **Audit retention:** `AuditRetentionService` is registered once through
+  `IdentityModule`; `ScheduleModule.forRoot()` is registered once in the
+  application. The service runs daily at midnight and deletes only records
+  whose `createdAt` is strictly earlier than the execution-time instant minus
+  180 days. An event exactly at the cutoff is retained. Success logs only the
+  deletion count; failures are logged without event content and rethrown.
+- **Automated tests:** The latest focused Web authentication E2E run passed
+  4/4: successful session hydration, HTTP refresh failure, network refresh
+  failure, and shared refresh for concurrent unauthorized requests. Web
+  TypeScript checking (`npm run lint --workspace @folktuk/web`) passed.
+- **API tests:** Focused API unit coverage passed 26/26 identity-service tests
+  and 24/24 across the retention, session-service, controller, and gateway
+  suites. The Testing authentication-session integration suite passed 14/14
+  after adding password-change, concurrent refresh, session revocation, and
+  persisted notification checks. The full API Testing integration regression
+  passed 20/20 across the authentication-session and email-verification
+  suites. API typecheck, build, and test-source TypeScript checking passed in
+  the corresponding verification runs.
+- **Database scope:** The Testing integration runner uses only
+  `APP_ENV=test` and `TEST_DATABASE_URL` and does not run migrations. No
+  Development or Production database operation was performed for this
+  completion work. Schema and migration history were not changed.
 
-- API TypeScript checks and build passed after the scoped WebSocket changes.
-- Web TypeScript check passed.
-- All API unit tests passed: 17 suites, 89 tests. This includes session-service,
-  controller cookie/origin, and WebSocket session tests.
-- All four web authentication journeys passed. Login selectors now match the
-  current form, and the journey verifies the access token is sent in the
-  Authorization header but is absent from local and session storage.
-- The email-verification Testing integration suite passed 6/6 in a run
-  reported by the project owner. It does not cover authentication sessions.
-- The database-backed authentication session integration suite passed 9/9
-  against the dedicated Neon Testing profile. It covers refresh rotation and
-  same-key retry, reuse detection, logout/revocation, expiry, multi-device
-  listing/revocation, account-status enforcement, and established WebSocket
-  disconnection after persisted session revocation or expiry, as well as
-  180-day audit-event retention.
-- The full API Testing integration regression passed 15/15 across two suites:
-  email verification and authentication sessions.
-- A read-only post-run metadata check found all 16 Testing migration records
-  finished, with no rolled-back records and checksums matching all local SQL.
-  The two previously pending migrations were already applied when this
-  verification resumed; no migration command was run in this session.
-- The three Authentication tables and their columns, indexes, foreign keys,
-  and Authentication `CHECK` constraints exist in Testing.
-- The Prisma schema and Authentication session migration define
-  `AuthSession`, `AuthRefreshToken`, and `AuthAuditEvent`, including their
-  indexes, relations, and five Authentication `CHECK` constraints.
-- The session integration expiry fixture was corrected to set expiry dates
-  consistently with the database's expiry-ordering constraint. Production
-  behavior and migration SQL were not changed.
-- The owner confirmed 180-day audit-event retention and decided account
-  suspension is not required.
-- Automated audit-event retention is implemented in
-  [`audit-retention.service.ts`](../apps/api/src/identity/audit-retention.service.ts).
-  Nest schedules cleanup daily at midnight; each run deletes only records with
-  `createdAt` strictly earlier than the execution-time cutoff (180 days before
-  the run). Failures are logged without event details and rethrown, so a failed
-  database operation is not reported as successful.
-- Audit-retention unit tests passed 2/2, including strict cutoff selection and
-  failure logging. The Testing-database retention integration case verified
-  verified an event within 180 days remains while an older event is deleted.
-- The authentication integration file passed 9/9, including retention, and the
-  full API Testing integration regression passed 15/15 across two suites.
-- API typecheck, API build, API test-source TypeScript check, and
-  `git diff --check` passed after the retention implementation.
+## Deployment-dependent conditions
 
-No Development or Production database was accessed. These results do not
-verify real email delivery or deployed-origin behavior.
+- Verify staging email delivery with the configured provider and deployed
+  application. Repository configuration does not establish whether staging
+  provider credentials or a staging deployment are available; no real email
+  delivery was performed.
+- Verify deployed HTTPS origin, CORS/trusted-origin behavior, and production
+  refresh-cookie settings against the actual deployed domains and TLS
+  configuration. Local and Testing configuration cannot establish those
+  deployment facts.
+- Confirm production monitoring and alerting for scheduled audit cleanup.
+  Cleanup is retried on a later daily run after an operational failure; this
+  implementation does not guarantee deletion exactly at the 180-day boundary.
 
-## Outstanding production-readiness conditions
+## Scope note
 
-- WebSocket handshake/session validation, packet-time checks, and disconnection
-  after revocation or expiry have both mocked-database unit coverage and
-  Testing-database integration coverage. Private notification filtering has
-  mocked-database unit coverage; delivery against persisted Testing sessions
-  was not separately exercised.
-- Local Development and Testing profiles have no email webhook or `WEB_APP_URL`
-  configured. Provider delivery was tested only with mocked fetch; no real
-  email was sent. Staging provider configuration and deployment availability
-  are unknown; verify with a safe test provider and deployed staging origin
-  before claiming operational readiness.
-- The scheduled cleanup is daily and does not guarantee deletion exactly at
-  the 180-day boundary; expired records are removed on a subsequent successful
-  scheduled run. Operational monitoring of scheduled-job execution remains a
-  deployment concern.
-- The migration schema and SQL remain part of the uncommitted worktree. Include
-  the modified Prisma schema and all five untracked migration directories in
-  the normal Git change to preserve a reproducible migration history.
-
-Do not represent these behaviors or operational conditions as verified until
-their evidence is recorded. Do not start Component 3 or describe Component 2
-as fully closed or production-ready while staging-dependent checks and Git
-inclusion remain outstanding.
-
-## Testing integration authorization gate
-
-The integration runner reads `apps/api/.env.test`, requires `APP_ENV=test` and
-a pooled Neon `TEST_DATABASE_URL`, then starts Jest with only
-`APP_ENV=test`, `NODE_ENV=test`, and `TEST_DATABASE_URL`. It does not pass
-Development or Production database variables, and the test suite runs no
-migrations.
-
-The authorized session-specific and full regression commands have both passed:
-
-```powershell
-npm run test:integration --workspace @folktuk/api -- --runTestsByPath src/identity/auth-session.integration-spec.ts
-npm run test:integration --workspace @folktuk/api
-```
-
-The first command runs the session suite; the second runs all integration
-suites, including email verification. Both used the dedicated Testing profile.
+Terminal session-history cleanup is not implemented. No post-terminal session
+retention period has been approved, and no such cleanup is required for the
+verified authentication behavior. Keep the existing session and refresh-token
+history together unless a separate retention policy is approved.

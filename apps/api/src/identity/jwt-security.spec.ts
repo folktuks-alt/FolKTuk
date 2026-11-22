@@ -22,7 +22,27 @@ describe('JWT security configuration', () => {
     expect(validateEnvironment({ JWT_SECRET: validSecret }).JWT_SECRET).toBe(validSecret);
   });
 
+  it('accepts bounded MFA failure thresholds and rejects invalid values', () => {
+    expect(validateEnvironment({
+      JWT_SECRET: validSecret,
+      MFA_RATE_LIMIT_MAX_ATTEMPTS: '12',
+    }).MFA_RATE_LIMIT_MAX_ATTEMPTS).toBe('12');
+    for (const value of ['0', '-1', '1.5', '101', 'unlimited']) {
+      expect(() => validateEnvironment({
+        JWT_SECRET: validSecret,
+        MFA_RATE_LIMIT_MAX_ATTEMPTS: value,
+      })).toThrow('MFA_RATE_LIMIT_MAX_ATTEMPTS');
+    }
+  });
+
   it('requires a valid HTTPS web origin in production', () => {
+    const productionTotpConfiguration = {
+      MFA_TOTP_ACTIVE_KEY_VERSION: 'v1',
+      MFA_TOTP_KEYRING_JSON: JSON.stringify({
+        v1: Buffer.alloc(32, 0x31).toString('base64url'),
+      }),
+    };
+
     expect(() => validateEnvironment({
       JWT_SECRET: validSecret,
       APP_ENV: 'production',
@@ -36,7 +56,38 @@ describe('JWT security configuration', () => {
       JWT_SECRET: validSecret,
       APP_ENV: 'production',
       WEB_APP_URL: 'https://app.example.com',
+      ...productionTotpConfiguration,
     }).WEB_APP_URL).toBe('https://app.example.com');
+  });
+
+  it('requires an independent versioned TOTP key ring in production', () => {
+    const productionConfig = {
+      JWT_SECRET: validSecret,
+      APP_ENV: 'production',
+      WEB_APP_URL: 'https://app.example.com',
+    };
+
+    expect(() => validateEnvironment(productionConfig))
+      .toThrow('MFA_TOTP_KEYRING_JSON must contain');
+
+    const validKeyRing = {
+      ...productionConfig,
+      MFA_TOTP_ACTIVE_KEY_VERSION: 'v1',
+      MFA_TOTP_KEYRING_JSON: JSON.stringify({
+        v1: Buffer.alloc(32, 0x31).toString('base64url'),
+      }),
+    };
+    expect(validateEnvironment(validKeyRing)).toMatchObject({
+      MFA_TOTP_ACTIVE_KEY_VERSION: 'v1',
+    });
+
+    expect(() => validateEnvironment({
+      ...productionConfig,
+      MFA_TOTP_ACTIVE_KEY_VERSION: 'v1',
+      MFA_TOTP_KEYRING_JSON: JSON.stringify({
+        v1: Buffer.from(validSecret, 'utf8').toString('base64url'),
+      }),
+    })).toThrow('independent of JWT');
   });
 
   it('requires a complete secure verification webhook configuration', () => {

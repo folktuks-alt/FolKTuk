@@ -12,7 +12,7 @@ describe('CommentsService', () => {
       authorId: 'owner',
       published: true,
       community: null,
-      author: { profile: { visibility: 'PUBLIC' } },
+      author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } },
     };
     const comment = { id: 'c1', postId: 'p1', authorId: 'commenter', content: 'Nice!' };
     const prisma = {
@@ -45,7 +45,7 @@ describe('CommentsService', () => {
           authorId: 'owner',
           published: true,
           community: null,
-          author: { profile: { visibility: 'PUBLIC' } },
+          author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } },
         }),
       },
       communityMember: { findUnique: jest.fn() },
@@ -65,5 +65,35 @@ describe('CommentsService', () => {
     await module.get(CommentsService).create('p1', 'owner', { content: 'Self note' });
     expect(notifications.create).not.toHaveBeenCalled();
     expect(gateway.emitNotification).not.toHaveBeenCalled();
+  });
+
+  it('rejects comment creation on private-profile and unauthorized connections-only posts', async () => {
+    for (const visibility of ['PRIVATE', 'CONNECTIONS'] as const) {
+      const post = {
+        id: 'p1',
+        authorId: 'owner',
+        published: true,
+        community: null,
+        author: { id: 'owner', status: 'ACTIVE', profile: { visibility } },
+      };
+      const prisma = {
+        post: { findUnique: jest.fn().mockResolvedValue(post) },
+        follow: { findFirst: jest.fn().mockResolvedValue(null) },
+        communityMember: { findUnique: jest.fn() },
+        comment: { create: jest.fn() },
+      };
+      const module = await Test.createTestingModule({
+        providers: [
+          CommentsService,
+          { provide: PrismaService, useValue: prisma },
+          { provide: PostsGateway, useValue: { emitPostCommented: jest.fn(), emitNotification: jest.fn() } },
+          { provide: NotificationsService, useValue: { create: jest.fn() } },
+        ],
+      }).compile();
+
+      await expect(module.get(CommentsService).create('p1', 'follower', { content: 'No access' }))
+        .rejects.toThrow('Post not found');
+      expect(prisma.comment.create).not.toHaveBeenCalled();
+    }
   });
 });

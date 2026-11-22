@@ -1,0 +1,89 @@
+# FolkTuk — Project Progress and Handover
+
+**Status:** CURRENT PROJECT RECORD
+**Version:** 1.0
+**Last updated:** 2026-11-22
+
+## Completed Components
+
+| Component | Status | Evidence |
+|---|---|---|
+| 1 — Registration | Conditional approval | Registration implementation, validation and unit/browser evidence; exact standalone Module 1 baseline record unavailable |
+| 2 — Authentication | Conditional approval | Session, refresh, password-change, audit and deployment-condition records |
+| 3 — Account Verification | Conditional approval | Email verification/change implementation and guarded Test evidence |
+| 4 — Account Recovery | Conditional approval | Recovery, reviewer, retention and browser/integration evidence |
+| 5 — Account Management | Conditional approval — CLOSED | Lifecycle and legal-hold implementation; repository approval-pending text is outdated |
+| 6 — Account Security | Conditional approval | MFA, step-up, recovery, audit, notification and rate-limit implementation with unit evidence |
+
+## Verified aggregate evidence
+
+- Personal-data export implementation: owner-authenticated request/list/download routes, 24-hour status/expiry, ZIP manifest and sensitive-data exclusions.
+- Personal-data export focused unit/controller tests: 16 passed on 2026-11-20.
+- Personal-data export focused M1-059 unit spec: 5/5 passed on 2026-11-21, including explicit allowlist and protected-decoy omission assertions.
+- Personal-data export browser route test: 1 passed on 2026-11-20 using mocked API responses. It verifies readiness and the 24-hour availability presentation.
+- Export completeness correction: removed the silent 5,000-record-per-category cap; the ZIP now contains account/profile, posts, comments, reactions, communities and notifications JSON files plus `README.txt`.
+- Export reconciliation date: 2026-11-21.
+- Successful export migration preserved: `20261120150000_add_personal_data_export`, applied to the approved Neon Test branch.
+- Dedicated guarded database integration spec: `personal-data-export.integration-spec.ts`; 6/6 PASS.
+- Latest full guarded integration run: export integration suite PASS.
+- Latest full guarded integration run: 7 suites run, 3 passed / 4 failed; 55 tests run, 29 passed / 26 failed.
+- Latest run suite outcomes: personal-data export PASS; authentication session PASS; MFA PASS.
+- Latest run failures: profile privacy had seven Jest 5-second test timeouts; recovery had a Prisma interactive transaction timeout at 5,284 ms; email verification and account lifecycle test modules lacked a `PersonalDataExportService` provider.
+- Focused guarded reruns (2026-11-22): profile/privacy 7/7 PASS, recovery 8/8 PASS, email verification 14/14 PASS, account lifecycle 4/4 PASS against the isolated guarded Neon Test branch. Fixture cleanup completed without reported cleanup failures.
+- Latest four-suite aggregate: 33/33 guarded integration tests passed on 2026-11-22.
+- Guarded security reruns (2026-11-22): auth-session 15/15, MFA 4/4, verification/email-change 14/14 and recovery 8/8 PASS; combined 41/41 guarded security tests passed with cleanup.
+- Final recovery rerun (2026-11-22): recovery 8/8 PASS after adding bounded 20-second interactive transaction options to the lost-email `decideCase` transaction. Recovery unit 20/20 PASS. No migration or schema change was required.
+- Profile/privacy source already had 30-second setup/test limits. Recovery and email-verification `beforeAll` hooks now have explicit 30-second limits. Email/lifecycle modules already register `PersonalDataExportService`. Recovery decision transactions also use bounded options; no migration or schema change was made.
+- Focused unit evidence: recovery 20/20, verification-email 6/6, lifecycle 5/5; API typecheck passed.
+- Historical controlled Neon Test verification attempt (2026-11-21): the guarded preflight passed and verified project `divine-sun-22909949`, branch `br-holy-bird-zahrjdja` (`Test folktuk`). The attempt made one migration-status request, which could not reach the Test endpoint on port 5432 (P1001), and no migration or integration test was run. This historical limitation was subsequently reconciled by preserved evidence that `20261120150000_add_personal_data_export` was applied and the dedicated spec passed 6/6.
+- Profile/privacy Test migration: `20261120130000_add_profile_interests` applied successfully; Prisma migration status reports all 23 migrations applied.
+- M1-038 optional-phone migration `20261121160000_add_optional_phone_verification` was confirmed applied on the approved guarded Neon Test branch on 2026-11-21. The focused integration spec passed 5/5, including persisted verification, invalid-code handling, removal, authentication and cross-owner isolation.
+- M1-038 optional Profile phone browser flow: focused mocked Playwright test passed 1/1 on 2026-11-21; API and web typechecks passed. The existing 4/4 phone-verification unit result was not rerun.
+- M1-002 registration-field verification: focused `create-user.dto.spec.ts` passed 4/4 on 2026-11-21; the focused registration browser journey passed 1/1. Email, Folk ID, display name, password, date of birth and mandatory policy acceptance are covered.
+- M1-062 represented identity implementation: Prisma enum and organization name fields were added; registration defaults to `INDIVIDUAL`, owner-bound profile updates validate organization names and reject other identity types, and public/search/profile displays include the explicit representation. Focused DTO 8/8, identity 34/34, users 5/5 and search 1/1 unit results passed; organization Profile browser edit 1/1 passed; API/web typechecks and Prisma schema validation passed.
+- Guarded Neon profile/privacy integration: 1 suite / 7 tests passed on 2026-11-20 against the pinned Test project and `Test folktuk` branch.
+- Focused Playwright profile/privacy browser routes: 1 spec / 6 tests passed on 2026-11-20; mocked API responses, not live database/browser verification.
+- Final full API unit suite after privacy-consistency corrections: 34 suites, 263 tests passed on 2026-11-20.
+- Focused profile/privacy correction suite: 7 suites, 25 tests passed on 2026-11-20.
+- Web user journeys after privacy-consistency corrections: 8/8 passed on 2026-11-20 against the locally started Next server.
+- API and web lint/typechecks and builds passed.
+- Prisma schema validation passed.
+- Latest focused MFA policy suite: 10 tests passed.
+- Relevant Component 6 remediation and notification/retention unit tests passed.
+- Focused password/MFA/session browser verification (2026-11-22): account-security 3/3 passed for MFA enrollment, password change/session revocation and device revocation.
+- Focused recovery browser verification (2026-11-22): account-recovery 3/3 passed for generic acknowledgement, fragment reset and invalid/expired/reused reset links.
+- Focused unit verification (2026-11-22): identity 34/34, auth-session 10/10, MFA 10/10 and recovery 20/20 passed; API typecheck passed.
+- Existing guarded recovery 8/8 and auth-session evidence remain separate from the 33/33 four-suite aggregate.
+- Focused post-remediation guarded reruns resolved the four affected suites: profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4. The latest full run remains non-green and must not be treated as successful full-suite evidence; other post-remediation suites remain outstanding where applicable.
+- Production deployment/provider/key/configuration/monitoring evidence remains outstanding.
+
+## M1-056–M1-059 acceptance reconciliation
+
+- M1-056: implemented and verified. Active-account eligibility is enforced in the service and focused unit coverage passes; dedicated export evidence is preserved.
+- M1-057: implemented and verified. Route/session and cross-account checks pass in dedicated 6/6 evidence.
+- M1-058: implemented and verified. Status, expiry, `no-store`, 410 and 404 protections pass in dedicated 6/6 evidence.
+- M1-059: implemented and verified. Explicit allowlists and omission behavior pass unit 6/6 and guarded 6/6 evidence.
+
+The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** for the approved technical acceptance conditions. Migration and dedicated export evidence are preserved. Live production/deployment evidence remains separate.
+
+## Outstanding work
+
+1. M1-062 migration and guarded Test persistence verification are complete. Continue other Module 1 readiness work outside M1-062.
+2. M1-003 global scope is approved (2026-11-22). Worldwide availability is subject to applicable laws, sanctions/service restrictions and operational capability. Preserve minimum age 15; do not add geographic registration fields or invented exclusion lists.
+3. M1-051 external backup/moderation-retention evidence is DEFERRED to deployment readiness. In-repository lifecycle, legal-hold and audit-retention behavior remains partially implemented and tested; no moderation model or backup integration was introduced.
+4. M1-078 has privacy-safe liveness/readiness endpoints and Docker readiness integration, with focused 3/3 unit evidence. Live alerting, dashboards and deployment monitoring remain unverified.
+5. Complete remaining post-remediation guarded database and browser reruns for Components 2–6; profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4 are resolved.
+6. Complete M1-084 operational procedures and deployment-only provider, key, cookie, proxy, TLS, clock and migration evidence.
+7. Reconcile the outdated Component 5 approval-pending statement without reopening its closed status.
+
+## Next approved actions
+
+The 2026-11-21 M1-038 Test verification was explicitly authorized and used only the guarded Test branch. Further database operations require further user authorization.
+
+The export migration, 6/6 dedicated export integration evidence and latest guarded export-suite PASS are preserved. M1-056–M1-059 are **IMPLEMENTED AND VERIFIED** for the technical acceptance conditions.
+
+M1-038 is **IMPLEMENTED AND VERIFIED**. The guarded Test run confirmed the migration and persisted owner-scoped verification; the focused Profile browser journey passed. Phone is not part of registration. The generic provider interface and HTTP webhook adapter are vendor-independent. Live SMS provider selection/configuration/delivery remains deployment readiness; no live provider is selected, configured or authorized.
+
+M1-081 is **IMPLEMENTED AND VERIFIED**. [`IDENTITY_AUTHENTICATION_API.md`](../IDENTITY_AUTHENTICATION_API.md) reconciles identity/authentication, profile/phone, export, session, recovery-review and legal-hold routes with authorization conventions and verification-token handling.
+
+M1-062 is **IMPLEMENTED AND VERIFIED** for first-release source and guarded Test behavior. The approved scope is preserved: profiles may represent the controlling user's own individual identity or an organization managed by an authorized controlling user; they may not represent another individual in the first release. On 2026-11-21 direct and pooled Test endpoints recovered from an initial transient P1001; migration status confirmed `20261121173500_add_profile_represented_identity` as the sole pending migration, and it was applied. Prisma now reports all 26 migrations applied. Focused guarded Test verification passed 4/4 for migration recording, existing-profile backfill/ownership, individual preservation and organization persistence.

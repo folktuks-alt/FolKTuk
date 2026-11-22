@@ -126,6 +126,7 @@ export class CommunitiesService {
     const where = {
       communityId: community.id,
       published: true,
+      author: { status: 'ACTIVE' as const },
     };
     const skip = (query.page - 1) * query.limit;
     const [data, total] = await this.prisma.$transaction([

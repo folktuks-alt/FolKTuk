@@ -1,10 +1,14 @@
 export type Profile = {
   username: string;
   displayName: string;
+  representationType?: 'INDIVIDUAL' | 'ORGANIZATION';
+  organizationName?: string | null;
   legalName?: string | null;
   bio?: string | null;
   avatarUrl?: string | null;
   bannerUrl?: string | null;
+  interests?: string[];
+  visibility?: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
 };
 
 export type Post = {

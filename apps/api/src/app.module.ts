@@ -13,6 +13,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { SearchModule } from './search/search.module';
 import { validateEnvironment } from './identity/jwt-config';
 import { getEnvironmentFileName } from './prisma/database-config';
+import { HealthController } from './health.controller';
 
 function getEnvironmentFiles() {
   const fileName = getEnvironmentFileName();
@@ -39,7 +40,7 @@ function getEnvironmentFiles() {
     NotificationsModule,
     SearchModule,
   ],
-  controllers: [],
+  controllers: [HealthController],
   providers: [],
 })
 export class AppModule {}

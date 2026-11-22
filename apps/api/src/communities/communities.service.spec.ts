@@ -60,6 +60,9 @@ describe('CommunitiesService privacy', () => {
 
     expect(result.posts.data).toEqual([{ id: 'p1' }]);
     expect(prisma.$transaction).toHaveBeenCalled();
+    expect(prisma.post.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ author: { status: 'ACTIVE' } }) }),
+    );
   });
 
   it('preserves public community access without membership', async () => {

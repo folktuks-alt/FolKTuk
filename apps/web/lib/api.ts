@@ -2,29 +2,48 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000
 
 let accessToken: string | null = null;
 let refreshInProgress: Promise<string | null> | null = null;
+let onRefreshFailure: (() => void) | null = null;
 
 export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+export function setOnRefreshFailure(callback: (() => void) | null) {
+  onRefreshFailure = callback;
+}
+
+function clearSessionAfterRefreshFailure() {
+  setAccessToken(null);
+  onRefreshFailure?.();
+}
+
 export async function refreshSession() {
   if (!refreshInProgress) {
-    refreshInProgress = fetch(`${API_URL}/identity/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': crypto.randomUUID(),
-      },
-    })
+    refreshInProgress = Promise.resolve()
+      .then(() =>
+        fetch(`${API_URL}/identity/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': crypto.randomUUID(),
+          },
+        }),
+      )
       .then(async (response) => {
         if (!response.ok) {
-          setAccessToken(null);
-          return null;
+          throw new Error('Session refresh failed');
         }
         const result = (await response.json()) as { accessToken: string };
+        if (typeof result.accessToken !== 'string' || result.accessToken.length === 0) {
+          throw new Error('Session refresh returned an invalid response');
+        }
         setAccessToken(result.accessToken);
         return result.accessToken;
+      })
+      .catch(() => {
+        clearSessionAfterRefreshFailure();
+        return null;
       })
       .finally(() => {
         refreshInProgress = null;
@@ -68,3 +87,33 @@ export const post = <T>(path: string, body?: unknown) =>
 export const patch = <T>(path: string, body: unknown) =>
   api<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
 export const remove = <T>(path: string) => api<T>(path, { method: 'DELETE' });
+
+export async function downloadBlob(path: string, filename: string): Promise<void> {
+  const send = () => {
+    const headers = new Headers();
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    return fetch(`${API_URL}${path}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers,
+    });
+  };
+
+  let response = await send();
+  if (response.status === 401 && accessToken) {
+    if (await refreshSession()) response = await send();
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.message ?? 'Unable to download personal data export.');
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

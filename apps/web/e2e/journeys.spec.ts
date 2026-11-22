@@ -152,6 +152,7 @@ test.describe('FolkTuk user journeys', () => {
     expect(await storedBrowserValues(page)).not.toContain('test-token');
     await page.waitForURL((url) => url.pathname === '/', { waitUntil: 'commit' });
     await page.getByRole('link', { name: 'Review policies' }).click();
+    await page.waitForURL((url) => url.pathname === '/policies/accept');
     await expect(page.getByRole('heading', { name: 'Review updated policies' })).toBeVisible();
     await page.getByRole('checkbox', { name: /current Terms of Use/ }).check();
     await page.getByRole('checkbox', { name: /current Privacy Policy/ }).check();
@@ -194,14 +195,20 @@ test.describe('FolkTuk user journeys', () => {
     await authenticate(page);
     await page.route('http://localhost:3000/users/me/activity?*', async (route) => route.fulfill({ json: { ...user, posts: { data: [], total: 0, page: 1, limit: 20 }, comments: [], postLikes: [], commentLikes: [] } }));
     await page.route('http://localhost:3000/users/me', async (route) => {
-      expect(route.request().postDataJSON()).toMatchObject({ legalName: 'Alex Example' });
-      await route.fulfill({ json: { ...user, profile: { ...user.profile, displayName: 'Updated Alex', legalName: 'Alex Example', bio: 'Updated bio' } } });
+      expect(route.request().postDataJSON()).toMatchObject({
+        legalName: 'Alex Example',
+        interests: ['Music', 'Photography'],
+        visibility: 'CONNECTIONS',
+      });
+      await route.fulfill({ json: { ...user, profile: { ...user.profile, displayName: 'Updated Alex', legalName: 'Alex Example', bio: 'Updated bio', interests: ['Music', 'Photography'], visibility: 'CONNECTIONS' } } });
     });
     await page.goto('/profile');
     await page.getByRole('button', { name: /edit profile/i }).click();
     await page.getByLabel(/display name/i).fill('Updated Alex');
     await page.getByLabel(/legal name/i).fill('Alex Example');
     await page.locator('textarea').first().fill('Updated bio');
+    await page.getByLabel(/interests/i).fill('Music\nPhotography');
+    await page.getByLabel(/profile visibility/i).selectOption('CONNECTIONS');
     await page.getByRole('button', { name: /save changes/i }).click();
     await expect(page.getByRole('heading', { name: 'Updated Alex' })).toBeVisible();
     await expect(page.getByText('Updated bio')).toBeVisible();

@@ -4,12 +4,14 @@ import { UsersService } from './users.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PostsGateway } from '../posts/posts.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
+import { IdentityService } from '../identity/identity.service';
 
 function createService() {
   const prisma = {
     profile: { update: jest.fn(), findUnique: jest.fn() },
     user: { findUnique: jest.fn() },
     post: { findMany: jest.fn(), count: jest.fn() },
+    communityMember: { findUnique: jest.fn() },
     follow: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn(), count: jest.fn() },
     $transaction: jest.fn(),
   };
@@ -19,6 +21,7 @@ function createService() {
       { provide: PrismaService, useValue: prisma },
       { provide: PostsGateway, useValue: { emitNotification: jest.fn() } },
       { provide: NotificationsService, useValue: { create: jest.fn() } },
+      { provide: IdentityService, useValue: { updateProfile: jest.fn() } },
     ],
   }).compile().then((module) => ({ service: module.get(UsersService), prisma }));
 }
@@ -30,6 +33,7 @@ const profile = {
   bio: 'Hello',
   avatarUrl: null,
   bannerUrl: null,
+  interests: ['Music'],
   visibility: 'PUBLIC',
 };
 
@@ -38,6 +42,7 @@ describe('UsersService privacy', () => {
     const { service, prisma } = await createService();
     prisma.user.findUnique.mockResolvedValue({
       id: 'u1',
+      status: 'ACTIVE',
       email: 'private@example.com',
       createdAt: new Date(),
       profile,
@@ -61,6 +66,7 @@ describe('UsersService privacy', () => {
     const { service, prisma } = await createService();
     prisma.user.findUnique.mockResolvedValue({
       id: 'u1',
+      status: 'ACTIVE',
       createdAt: new Date(),
       profile,
       _count: { followers: 0, following: 0 },
@@ -97,6 +103,7 @@ describe('UsersService privacy', () => {
     const { service, prisma } = await createService();
     prisma.user.findUnique.mockResolvedValue({
       id: 'u2',
+      status: 'ACTIVE',
       createdAt: new Date(),
       profile: { ...profile, visibility: 'CONNECTIONS' },
       _count: { followers: 0, following: 0 },
@@ -115,6 +122,7 @@ describe('UsersService privacy', () => {
     const { service, prisma } = await createService();
     prisma.user.findUnique.mockResolvedValue({
       id: 'u2',
+      status: 'ACTIVE',
       createdAt: new Date(),
       profile: { ...profile, visibility: 'CONNECTIONS' },
       _count: { followers: 0, following: 0 },
@@ -127,6 +135,7 @@ describe('UsersService privacy', () => {
 
     prisma.user.findUnique.mockResolvedValue({
       id: 'u2',
+      status: 'ACTIVE',
       createdAt: new Date(),
       profile: { ...profile, visibility: 'PRIVATE' },
       _count: { followers: 0, following: 0 },
@@ -143,5 +152,103 @@ describe('UsersService privacy', () => {
 
     await expect(service.getFollowers('u2', 'u1')).rejects.toThrow();
     await expect(service.getFollowing('u2', 'u1')).rejects.toThrow();
+  });
+
+  it('allows mutual viewers in nested follower projections and hides one-way connections-only profiles', async () => {
+    const { service, prisma } = await createService();
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u2',
+      status: 'ACTIVE',
+    });
+    prisma.profile.findUnique.mockResolvedValue({ visibility: 'PUBLIC' });
+    prisma.follow.findMany.mockResolvedValue([
+      {
+        createdAt: new Date(),
+        follower: {
+          id: 'u3',
+          status: 'ACTIVE',
+          profile: {
+            username: 'conn',
+            displayName: 'Connection',
+            bio: 'Hello',
+            avatarUrl: null,
+            bannerUrl: null,
+            interests: ['Music'],
+            visibility: 'CONNECTIONS',
+          },
+        },
+      },
+    ]);
+    prisma.follow.findFirst.mockResolvedValue({ id: 'mutual' });
+
+    await expect(service.getFollowers('u2', 'u1')).resolves.toEqual([
+      expect.objectContaining({
+        follower: expect.objectContaining({ id: 'u3' }),
+      }),
+    ]);
+
+    prisma.follow.findFirst.mockResolvedValue(null);
+    await expect(service.getFollowers('u2', 'u1')).resolves.toEqual([]);
+  });
+
+  it('filters profile comments using post visibility, community membership and mutual connections', async () => {
+    const { service, prisma } = await createService();
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      status: 'ACTIVE',
+      createdAt: new Date(),
+      profile,
+      _count: { followers: 0, following: 0 },
+      comments: [
+        {
+          id: 'c1',
+          content: 'Public comment',
+          postId: 'p1',
+          authorId: 'u1',
+          createdAt: new Date(),
+          post: {
+            published: true,
+            community: null,
+            author: { id: 'u2', status: 'ACTIVE', profile: { visibility: 'PUBLIC' } },
+          },
+        },
+        {
+          id: 'c2',
+          content: 'Private community comment',
+          postId: 'p2',
+          authorId: 'u1',
+          createdAt: new Date(),
+          post: {
+            published: true,
+            community: { id: 'community-1', visibility: 'PRIVATE' },
+            author: { id: 'u2', status: 'ACTIVE', profile: { visibility: 'PUBLIC' } },
+          },
+        },
+        {
+          id: 'c3',
+          content: 'Connections comment',
+          postId: 'p3',
+          authorId: 'u1',
+          createdAt: new Date(),
+          post: {
+            published: true,
+            community: null,
+            author: { id: 'u3', status: 'ACTIVE', profile: { visibility: 'CONNECTIONS' } },
+          },
+        },
+      ],
+      communityMemberships: [],
+    });
+    prisma.communityMember.findUnique.mockResolvedValue(null);
+    prisma.follow.findFirst.mockResolvedValue(null);
+    prisma.$transaction.mockResolvedValue([[], 0]);
+
+    const result = await service.getPublicProfile('u1', { page: 1, limit: 10 }, 'u4');
+    expect(result.comments.map((comment) => comment.id)).toEqual(['c1']);
+
+    prisma.communityMember.findUnique.mockResolvedValue({ id: 'member' });
+    prisma.follow.findFirst.mockResolvedValue({ id: 'mutual' });
+    const authorized = await service.getPublicProfile('u1', { page: 1, limit: 10 }, 'u4');
+    expect(authorized.comments.map((comment) => comment.id)).toEqual(['c1', 'c2', 'c3']);
   });
 });

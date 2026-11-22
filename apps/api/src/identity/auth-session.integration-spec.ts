@@ -1,39 +1,52 @@
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
 import { getRuntimeDatabaseUrl } from '../prisma/database-config';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthCryptoService } from './auth-crypto.service';
 import { AuthSessionService } from './auth-session.service';
-import { AuditRetentionService } from './audit-retention.service';
+import { AccountLifecycleService } from './account-lifecycle.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { REQUIRED_POLICIES } from './identity.service';
+import { IdentityService, REQUIRED_POLICIES } from './identity.service';
 import { jwtModuleOptions } from './jwt-config';
 import { PostsGateway } from '../posts/posts.gateway';
+import { hashPassword } from './password-hasher';
+import { VerificationEmailService } from './verification-email.service';
+import { MfaCryptoService } from './mfa-crypto.service';
+import { MfaService } from './mfa.service';
+import { StepUpService } from './step-up.service';
+import databaseTestGuard from '../../test/database-test-guard.cjs';
 
 const TEST_JWT_SECRET = 'integration-session-test-secret-not-for-deployment';
 const DATABASE_TEST_TIMEOUT_MS = 30_000;
+const { verifyTestDatabaseTarget } = databaseTestGuard as {
+  verifyTestDatabaseTarget: (configuration: NodeJS.ProcessEnv) => Promise<void>;
+};
 
 let prisma: PrismaService | undefined;
 let authSessionService: AuthSessionService;
-let auditRetentionService: AuditRetentionService;
+let identityService: IdentityService;
+let authCrypto: AuthCryptoService;
 let jwtService: JwtService;
+let mfaService: MfaService;
 const fixtureUserIds: string[] = [];
 const fixtureAuditEventIds: string[] = [];
+const fixtureRateLimitEntries: Array<{ operation: string; keyHash: string }> = [];
 
 type SocketPacketMiddleware = (
   packet: unknown[],
   next: (error?: Error) => void,
 ) => void;
 
-async function createActiveUser() {
+async function createActiveUser(passwordHash?: string) {
   if (!prisma) throw new Error('Integration database is not initialized.');
   const user = await prisma.user.create({
     data: {
       email: `session-${randomUUID()}@example.test`,
       emailVerifiedAt: new Date(),
       status: 'ACTIVE',
+      passwordHash,
     },
     select: { id: true, email: true },
   });
@@ -64,6 +77,7 @@ async function expectAccessTokenRejected(accessToken: string) {
 
 describe('authentication session database integration', () => {
   beforeAll(async () => {
+    await verifyTestDatabaseTarget(process.env);
     getRuntimeDatabaseUrl();
     prisma = new PrismaService();
     await prisma.$connect().catch((cause: unknown) => {
@@ -73,18 +87,56 @@ describe('authentication session database integration', () => {
       );
     });
 
-    const config = new ConfigService({ JWT_SECRET: TEST_JWT_SECRET });
+    const config = new ConfigService({
+      ...process.env,
+      JWT_SECRET: TEST_JWT_SECRET,
+    });
     jwtService = new JwtService(jwtModuleOptions(TEST_JWT_SECRET));
+    authCrypto = new AuthCryptoService(config);
     authSessionService = new AuthSessionService(
       prisma,
       jwtService,
-      new AuthCryptoService(config),
+      authCrypto,
+      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
     );
-    auditRetentionService = new AuditRetentionService(prisma);
+    mfaService = new MfaService(
+      prisma,
+      config,
+      new MfaCryptoService(config),
+      authCrypto,
+      authSessionService,
+      new StepUpService(jwtService, authCrypto),
+      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+    );
+    identityService = new IdentityService(
+      prisma,
+      {} as VerificationEmailService,
+      authSessionService,
+      authCrypto,
+      new AccountLifecycleService(
+        prisma,
+        authSessionService,
+        {} as VerificationEmailService,
+      ),
+      mfaService,
+      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+    );
   });
 
   afterAll(async () => {
     if (!prisma) return;
+    if (fixtureUserIds.length > 0) {
+      const userAuditEvents = await prisma.authAuditEvent.findMany({
+        where: { userId: { in: fixtureUserIds } },
+        select: { id: true },
+      });
+      fixtureAuditEventIds.push(...userAuditEvents.map(({ id }) => id));
+    }
+    if (fixtureRateLimitEntries.length > 0) {
+      await prisma.verificationRateLimit.deleteMany({
+        where: { OR: fixtureRateLimitEntries },
+      });
+    }
     if (fixtureAuditEventIds.length > 0) {
       await prisma.authAuditEvent.deleteMany({
         where: { id: { in: fixtureAuditEventIds } },
@@ -96,6 +148,48 @@ describe('authentication session database integration', () => {
     await prisma.$disconnect();
   });
 
+  it('creates a persisted session when a verified active user logs in', async () => {
+    const password = 'integration-session-password';
+    const user = await createActiveUser(await hashPassword(password));
+    const ipAddress = `session-test-${randomUUID()}`;
+    fixtureRateLimitEntries.push(
+      {
+        operation: 'login-failure-ip',
+        keyHash: authCrypto.hashValue('rate-limit', ipAddress),
+      },
+      {
+        operation: 'login-failure-identifier',
+        keyHash: authCrypto.hashValue('rate-limit', user.email),
+      },
+    );
+
+    const result = await identityService.login(
+      { identifier: user.email, password },
+      ipAddress,
+    );
+    const claims = await jwtService.verifyAsync<{ sid: string; userId: string }>(
+      result.accessToken,
+    );
+
+    expect(result.user.id).toBe(user.id);
+    expect(claims.userId).toBe(user.id);
+    await expect(prisma!.authSession.findUnique({
+      where: { id: claims.sid },
+      select: { userId: true, revokedAt: true },
+    })).resolves.toEqual({ userId: user.id, revokedAt: null });
+    await expect(prisma!.authRefreshToken.findUnique({
+      where: { tokenHash: authCrypto.hashRefreshToken(result.refreshToken) },
+      select: { sessionId: true, revokedAt: true },
+    })).resolves.toEqual({ sessionId: claims.sid, revokedAt: null });
+    expect(authCrypto.hashRefreshToken(result.refreshToken)).not.toBe(result.refreshToken);
+
+    const auditEvents = await prisma!.authAuditEvent.findMany({
+      where: { userId: user.id },
+      select: { id: true },
+    });
+    fixtureAuditEventIds.push(...auditEvents.map(({ id }) => id));
+  }, DATABASE_TEST_TIMEOUT_MS);
+
   it('rotates a refresh token and returns the same successor for a same-key retry', async () => {
     const user = await createActiveUser();
     const original = await createSession(user);
@@ -104,7 +198,10 @@ describe('authentication session database integration', () => {
     const rotated = await authSessionService.refresh(
       original.refreshToken,
       'integration-rotation-key-0001',
-      {},
+      {
+        ipAddress: '198.51.100.21',
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0',
+      },
     );
     const retried = await authSessionService.refresh(
       original.refreshToken,
@@ -117,6 +214,18 @@ describe('authentication session database integration', () => {
     await expect(prisma!.authRefreshToken.count({
       where: { sessionId },
     })).resolves.toBe(2);
+    await expect(prisma!.authSession.findUnique({
+      where: { id: sessionId },
+      select: {
+        browserDescription: true,
+        operatingSystemDescription: true,
+        clientIpHash: true,
+      },
+    })).resolves.toEqual({
+      browserDescription: 'Chrome 142',
+      operatingSystemDescription: 'Windows',
+      clientIpHash: authCrypto.hashValue('session-ip', '198.51.100.21'),
+    });
   }, DATABASE_TEST_TIMEOUT_MS);
 
   it('detects refresh-token reuse, revokes the session and rejects its access token', async () => {
@@ -148,6 +257,35 @@ describe('authentication session database integration', () => {
     await expectAccessTokenRejected(rotated.accessToken);
   }, DATABASE_TEST_TIMEOUT_MS);
 
+  it('serializes concurrent refresh attempts and revokes the session after token reuse', async () => {
+    const user = await createActiveUser();
+    const original = await createSession(user);
+    const results = await Promise.allSettled([
+      authSessionService.refresh(
+        original.refreshToken,
+        'integration-concurrent-refresh-key-0001',
+        {},
+      ),
+      authSessionService.refresh(
+        original.refreshToken,
+        'integration-concurrent-refresh-key-0002',
+        {},
+      ),
+    ]);
+
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter(({ status }) => status === 'rejected')).toHaveLength(1);
+    const sessionId = (await jwtService.verifyAsync<{ sid: string }>(original.accessToken)).sid;
+    await expect(prisma!.authSession.findUnique({
+      where: { id: sessionId },
+      select: { revokedAt: true, revokedReason: true },
+    })).resolves.toMatchObject({
+      revokedAt: expect.any(Date),
+      revokedReason: 'refresh_token_reuse',
+    });
+    await expectAccessTokenRejected(original.accessToken);
+  }, DATABASE_TEST_TIMEOUT_MS);
+
   it('revokes a logged-out session, its refresh token, and its access token', async () => {
     const user = await createActiveUser();
     const created = await createSession(user);
@@ -167,6 +305,169 @@ describe('authentication session database integration', () => {
       where: { sessionId, revokedAt: { not: null } },
     })).resolves.toBe(1);
     await expectAccessTokenRejected(created.accessToken);
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  it('revokes an individually selected session and rejects its credentials', async () => {
+    const user = await createActiveUser();
+    const target = await createSession(user);
+    const other = await createSession(user);
+    const targetSessionId = (await jwtService.verifyAsync<{ sid: string }>(
+      target.accessToken,
+    )).sid;
+
+    await expect(authSessionService.revokeSession(
+      targetSessionId,
+      user.id,
+      'user_terminated_session',
+    )).resolves.toEqual({ revoked: true });
+
+    await expect(prisma!.authRefreshToken.count({
+      where: { sessionId: targetSessionId, revokedAt: { not: null } },
+    })).resolves.toBe(1);
+    await expectAccessTokenRejected(target.accessToken);
+    await expect(authSessionService.refresh(
+      target.refreshToken,
+      'integration-individual-revoke-key',
+      {},
+    )).rejects.toThrow('Invalid or expired session');
+    const otherSessionId = (await jwtService.verifyAsync<{ sid: string }>(
+      other.accessToken,
+    )).sid;
+    await expect(prisma!.authSession.findUnique({
+      where: { id: otherSessionId },
+      select: { revokedAt: true },
+    })).resolves.toEqual({ revokedAt: null });
+    await expect(new JwtAuthGuard(jwtService, prisma!).canActivate(
+      createGuardContext(other.accessToken),
+    )).resolves.toBe(true);
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  it('password change revokes all persisted sessions and refresh tokens atomically', async () => {
+    const currentPassword = 'integration-current-password';
+    const user = await createActiveUser(await hashPassword(currentPassword));
+    const first = await authSessionService.createSession(user, {
+      ipAddress: '198.51.100.22',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/142.0.0.0',
+    });
+    const second = await createSession(user);
+    const sessionIds = [
+      (await jwtService.verifyAsync<{ sid: string }>(first.accessToken)).sid,
+      (await jwtService.verifyAsync<{ sid: string }>(second.accessToken)).sid,
+    ];
+    const stepUp = await mfaService.issueStepUp(
+      user.id,
+      sessionIds[0],
+      'password.change',
+      currentPassword,
+      undefined,
+      {},
+    );
+
+    await expect(identityService.changePassword(
+      user.id,
+      currentPassword,
+      'integration-new-password',
+      sessionIds[0],
+      stepUp.assertion,
+    )).resolves.toEqual({ changed: true });
+
+    await expect(prisma!.authSession.count({
+      where: {
+        id: { in: sessionIds },
+        revokedAt: { not: null },
+        revokedReason: 'password_changed',
+      },
+    })).resolves.toBe(2);
+    await expect(prisma!.authRefreshToken.count({
+      where: { sessionId: { in: sessionIds }, revokedAt: { not: null } },
+    })).resolves.toBe(2);
+    await expect(authSessionService.refresh(
+      first.refreshToken,
+      'integration-password-change-refresh-key',
+      {},
+    )).rejects.toThrow('Invalid or expired session');
+    await expectAccessTokenRejected(first.accessToken);
+    await expectAccessTokenRejected(second.accessToken);
+
+    const auditEvents = await prisma!.authAuditEvent.findMany({
+      where: { userId: user.id, eventType: 'password_change' },
+      select: { id: true, reason: true, outcome: true },
+    });
+    expect(auditEvents).toEqual([
+      expect.objectContaining({ reason: 'sessions_revoked', outcome: 'success' }),
+    ]);
+    fixtureAuditEventIds.push(...auditEvents.map(({ id }) => id));
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  it('rejects password changes without step-up and leaves the current session active', async () => {
+    const currentPassword = 'integration-current-password';
+    const passwordHash = await hashPassword(currentPassword);
+    const user = await createActiveUser(passwordHash);
+    const session = await createSession(user);
+    const claims = await jwtService.verifyAsync<{ sid: string }>(session.accessToken);
+
+    await expect(identityService.changePassword(
+      user.id,
+      currentPassword,
+      'integration-new-password',
+      claims.sid,
+      undefined,
+    )).rejects.toMatchObject({ status: 403 });
+
+    await expect(prisma!.user.findUnique({
+      where: { id: user.id },
+      select: { passwordHash: true },
+    })).resolves.toEqual({ passwordHash });
+    await expect(prisma!.authSession.findUnique({
+      where: { id: claims.sid },
+      select: { revokedAt: true },
+    })).resolves.toEqual({ revokedAt: null });
+  }, DATABASE_TEST_TIMEOUT_MS);
+
+  it('does not make a consumed step-up assertion reusable when password mutation fails', async () => {
+    const currentPassword = 'integration-current-password';
+    const passwordHash = await hashPassword(currentPassword);
+    const user = await createActiveUser(passwordHash);
+    const session = await createSession(user);
+    const claims = await jwtService.verifyAsync<{ sid: string }>(session.accessToken);
+    const stepUp = await mfaService.issueStepUp(
+      user.id,
+      claims.sid,
+      'password.change',
+      currentPassword,
+      undefined,
+      {},
+    );
+    const revokeSpy = jest.spyOn(authSessionService, 'revokeUserSessionsWithinTransaction')
+      .mockRejectedValueOnce(new Error('Injected mutation failure.'));
+
+    try {
+      await expect(identityService.changePassword(
+        user.id,
+        currentPassword,
+        'integration-new-password',
+        claims.sid,
+        stepUp.assertion,
+      )).rejects.toThrow('Injected mutation failure.');
+    } finally {
+      revokeSpy.mockRestore();
+    }
+
+    await expect(prisma!.stepUpAssertionUse.findFirst({
+      where: { userId: user.id },
+      select: { consumedAt: true },
+    })).resolves.toEqual({ consumedAt: expect.any(Date) });
+    await expect(prisma!.user.findUnique({
+      where: { id: user.id },
+      select: { passwordHash: true },
+    })).resolves.toEqual({ passwordHash });
+    await expect(identityService.changePassword(
+      user.id,
+      currentPassword,
+      'integration-new-password',
+      claims.sid,
+      stepUp.assertion,
+    )).rejects.toMatchObject({ status: 403 });
   }, DATABASE_TEST_TIMEOUT_MS);
 
   it('rejects expired sessions for refresh and access-token use', async () => {
@@ -200,7 +501,10 @@ describe('authentication session database integration', () => {
 
   it('lists multiple device sessions and revokes other sessions and their refresh tokens', async () => {
     const user = await createActiveUser();
-    const first = await createSession(user);
+    const first = await authSessionService.createSession(user, {
+      ipAddress: '198.51.100.22',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/142.0.0.0',
+    });
     const current = await createSession(user);
     const third = await createSession(user);
     const firstSessionId = (await jwtService.verifyAsync<{ sid: string }>(first.accessToken)).sid;
@@ -211,6 +515,35 @@ describe('authentication session database integration', () => {
     expect(listed).toHaveLength(3);
     expect(listed.filter(({ current: isCurrent }) => isCurrent)).toHaveLength(1);
     expect(listed.find(({ id }) => id === currentSessionId)?.current).toBe(true);
+    expect(listed.find(({ id }) => id === firstSessionId)).toMatchObject({
+      browserDescription: 'Chrome 142',
+      operatingSystemDescription: 'macOS',
+      ipHint: authCrypto.hashValue('session-ip', '198.51.100.22').slice(-8),
+    });
+
+    await expect(authSessionService.updateSessionLabel(
+      user.id,
+      currentSessionId,
+      'Work laptop',
+    )).resolves.toEqual({ updated: true });
+    await expect(authSessionService.listSessions(user.id, currentSessionId))
+      .resolves.toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: currentSessionId, deviceLabel: 'Work laptop' }),
+      ]));
+    const otherUser = await createActiveUser();
+    const otherSession = await createSession(otherUser);
+    const otherSessionId = (await jwtService.verifyAsync<{ sid: string }>(
+      otherSession.accessToken,
+    )).sid;
+    await expect(authSessionService.updateSessionLabel(
+      user.id,
+      otherSessionId,
+      'Not mine',
+    )).rejects.toThrow('Session was not found.');
+    await expect(prisma!.authSession.findUnique({
+      where: { id: otherSessionId },
+      select: { deviceLabel: true },
+    })).resolves.toEqual({ deviceLabel: null });
 
     await expect(authSessionService.revokeOtherSessions(user.id, currentSessionId))
       .resolves.toEqual({ revokedCount: 2 });
@@ -319,35 +652,44 @@ describe('authentication session database integration', () => {
     DATABASE_TEST_TIMEOUT_MS,
   );
 
-  it('deletes only audit events older than 180 days', async () => {
-    const now = Date.now();
-    const withinRetentionId = randomUUID();
-    const expiredId = randomUUID();
-    fixtureAuditEventIds.push(withinRetentionId, expiredId);
-
-    await prisma!.authAuditEvent.createMany({
-      data: [
-        {
-          id: withinRetentionId,
-          eventType: 'retention_test',
-          outcome: 'success',
-          createdAt: new Date(now - 179 * 24 * 60 * 60 * 1000),
-        },
-        {
-          id: expiredId,
-          eventType: 'retention_test',
-          outcome: 'success',
-          createdAt: new Date(now - 181 * 24 * 60 * 60 * 1000),
-        },
-      ],
+  it('does not deliver private notifications to a session revoked in the database', async () => {
+    const user = await createActiveUser();
+    await prisma!.policyAcceptance.createMany({
+      data: REQUIRED_POLICIES.map(({ policyId, version }) => ({
+        userId: user.id,
+        policyId,
+        version,
+      })),
     });
+    const created = await createSession(user);
+    const sessionId = (await jwtService.verifyAsync<{ sid: string }>(
+      created.accessToken,
+    )).sid;
+    const disconnected: unknown[][] = [];
+    const deliveredRooms: string[] = [];
+    const socket = {
+      id: randomUUID(),
+      handshake: { auth: { token: created.accessToken } },
+      use: () => undefined,
+      join: async () => undefined,
+      once: () => undefined,
+      disconnect: (...args: unknown[]) => disconnected.push(args),
+    };
+    const gateway = new PostsGateway(jwtService, prisma!);
+    gateway.server = {
+      emit: () => undefined,
+      to: (room: string) => {
+        deliveredRooms.push(room);
+        return { emit: () => undefined };
+      },
+    } as never;
 
-    await auditRetentionService.handleAuditCleanup();
+    await gateway.handleConnection(socket as never);
+    await authSessionService.revokeSession(sessionId, user.id, 'password_changed');
+    await gateway.emitNotification(user.id, { id: 'private-notification' });
 
-    const remaining = await prisma!.authAuditEvent.findMany({
-      where: { id: { in: [withinRetentionId, expiredId] } },
-      select: { id: true },
-    });
-    expect(remaining).toEqual([{ id: withinRetentionId }]);
+    expect(disconnected).toContainEqual([true]);
+    expect(deliveredRooms).toEqual([]);
   }, DATABASE_TEST_TIMEOUT_MS);
+
 });

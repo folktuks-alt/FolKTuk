@@ -60,6 +60,34 @@ export class AuthCryptoService {
     ]).toString('utf8');
   }
 
+  encryptRecoveryPayload(payload: string): EncryptedValue {
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.deriveKey('recovery-payload-v1'), nonce);
+    const ciphertext = Buffer.concat([cipher.update(payload, 'utf8'), cipher.final()]);
+    return {
+      ciphertext: ciphertext.toString('base64url'),
+      nonce: nonce.toString('base64url'),
+      authTag: cipher.getAuthTag().toString('base64url'),
+      keyVersion: 'v1',
+    };
+  }
+
+  decryptRecoveryPayload(value: EncryptedValue) {
+    if (value.keyVersion !== 'v1') {
+      throw new Error('Unsupported recovery payload key version.');
+    }
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      this.deriveKey('recovery-payload-v1'),
+      Buffer.from(value.nonce, 'base64url'),
+    );
+    decipher.setAuthTag(Buffer.from(value.authTag, 'base64url'));
+    return Buffer.concat([
+      decipher.update(Buffer.from(value.ciphertext, 'base64url')),
+      decipher.final(),
+    ]).toString('utf8');
+  }
+
   private deriveKey(purpose: string) {
     return Buffer.from(
       hkdfSync(

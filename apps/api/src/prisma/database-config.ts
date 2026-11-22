@@ -1,30 +1,33 @@
-export type AppEnvironment = 'development' | 'test' | 'production';
+﻿export type AppEnvironment = 'development' | 'test' | 'production';
 
 type Environment = Record<string, string | undefined>;
 
 const SCHEMA_ONLY_DATABASE_URL =
   'postgresql://schema-only:schema-only@127.0.0.1:5432/folktuk_schema_only?schema=public';
 
-export function getAppEnvironment(environment: Environment = process.env): AppEnvironment {
-  const configured = environment.APP_ENV;
-  const inferred = environment.NODE_ENV === 'test'
-    ? 'test'
-    : environment.NODE_ENV === 'production'
-      ? 'production'
-      : 'development';
-  const appEnvironment = configured ?? inferred;
+const VALID_ENVIRONMENTS = new Set<AppEnvironment>(['development', 'test', 'production']);
 
-  if (!['development', 'test', 'production'].includes(appEnvironment)) {
+export function getAppEnvironment(environment: Environment = process.env): AppEnvironment {
+  const configured = environment.APP_ENV?.trim();
+  const nodeEnv = environment.NODE_ENV?.trim();
+
+  if (configured !== undefined && !VALID_ENVIRONMENTS.has(configured as AppEnvironment)) {
     throw new Error('APP_ENV must be development, test, or production.');
   }
-  if (environment.NODE_ENV === 'test' && appEnvironment !== 'test') {
-    throw new Error('Tests must use APP_ENV=test.');
-  }
-  if (environment.NODE_ENV === 'production' && appEnvironment === 'test') {
-    throw new Error('Production processes cannot use APP_ENV=test.');
+
+  if (nodeEnv !== undefined && nodeEnv !== '') {
+    if (!VALID_ENVIRONMENTS.has(nodeEnv as AppEnvironment)) {
+      throw new Error('NODE_ENV must be development, test, or production.');
+    }
+    if (configured !== undefined && configured !== nodeEnv) {
+      throw new Error(
+        `APP_ENV (${configured}) must match NODE_ENV (${nodeEnv}).`,
+      );
+    }
+    return nodeEnv as AppEnvironment;
   }
 
-  return appEnvironment as AppEnvironment;
+  return (configured as AppEnvironment) ?? 'development';
 }
 
 export function getEnvironmentFileName(
@@ -47,10 +50,16 @@ function parseNeonUrl(value: string | undefined, variable: string): URL {
 
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
-    !url.hostname.endsWith('.neon.tech')
+    !url.hostname.toLowerCase().endsWith('.neon.tech')
   ) {
     throw new Error(`${variable} must target a Neon PostgreSQL endpoint.`);
   }
+
+  const sslMode = url.searchParams.get('sslmode');
+  if (sslMode !== 'require' && sslMode !== 'verify-full') {
+    throw new Error(`${variable} must enforce sslmode=require or sslmode=verify-full.`);
+  }
+
   return url;
 }
 
@@ -114,10 +123,13 @@ export function getPrismaDatasourceUrl(
     DATABASE_ADMIN_COMMANDS.has(argument),
   );
 
-  if (appEnvironment === 'production' && args.includes('migrate')) {
-    throw new Error(
-      'Production migrations are disabled until a protected deployment workflow with human approval is configured.',
-    );
+  if (appEnvironment === 'production') {
+    if (isDatabaseAdminCommand) {
+      throw new Error(
+        'Production database administration commands are disabled until a protected deployment workflow with human approval is configured.',
+      );
+    }
+    return SCHEMA_ONLY_DATABASE_URL;
   }
 
   if (isDatabaseAdminCommand) {

@@ -58,7 +58,11 @@ export class JwtAuthGuard implements CanActivate {
         revokedAt: null,
         idleExpiresAt: { gt: now },
         absoluteExpiresAt: { gt: now },
-        user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+        user: {
+          status: 'ACTIVE',
+          emailVerifiedAt: { not: null },
+          recoveryRestrictedAt: null,
+        },
       },
       select: { id: true },
     });
@@ -68,7 +72,13 @@ export class JwtAuthGuard implements CanActivate {
 
     const path = request.url.split('?')[0];
     if (
-      !['/identity/me', '/identity/policies', '/identity/policies/accept', '/identity/marketing-consent']
+      ![
+        '/identity/me',
+        '/identity/policies',
+        '/identity/policies/accept',
+        '/identity/marketing-consent',
+        '/identity/verification-status',
+      ]
         .includes(path) &&
       !path.startsWith('/identity/sessions')
     ) {
