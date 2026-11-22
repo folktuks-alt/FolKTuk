@@ -187,6 +187,21 @@ transaction; the user must sign in again. Completion notices are attempted for
 both addresses, and delivery status is returned without rolling back a
 completed address change.
 
+## Optional phone-verification delivery
+
+`PHONE_VERIFICATION_WEBHOOK_URL` and `PHONE_VERIFICATION_WEBHOOK_SECRET`
+configure the optional phone-verification webhook adapter. The Development,
+Testing, and Production environment examples include both placeholders. Configure
+them together in the matching ignored environment file or deployment secret
+manager; do not commit a webhook URL or bearer secret.
+
+The API returns provider unavailable when optional phone verification is not
+configured or delivery is rejected. The generic webhook payload includes the
+phone number, `purpose: "phone-verification"`, a generated six-digit code, and
+expiry. Live provider selection, delivery, credential provisioning and provider
+recovery remain deployment conditions; no provider is selected by the
+repository.
+
 ## Component 3 migration and deployment
 
 The prepared migration is
