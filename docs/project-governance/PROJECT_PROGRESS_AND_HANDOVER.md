@@ -74,6 +74,7 @@ Git and Neon are independent records. The handover must not describe a committed
 - M1-083 is **PARTIALLY SATISFIED**: repository test scripts and CI cover API unit tests, Prisma validation/generation, build/type-check and Playwright browser suites. Component documents and the progress record preserve dated unit, guarded-Neon integration and browser evidence.
 - The exact remaining evidence gap is not missing test infrastructure or absent historical records. It is stale aggregate totals and incomplete post-remediation integration/browser reconciliation. The latest full run remains non-green, while focused reruns pass only the specifically rerun suites.
 - A current all-suite green result is not established. Completing the remaining authorized reruns and replacing stale totals with reconciled evidence is required before M1-083 can be recorded as fully verified.
+- On 2026-11-22, the guarded Neon integration runner preflight passed and verified the pinned `Test folktuk` branch. This was a target check only: no migration and no database test suite was executed.
 
 ## M1-056–M1-059 acceptance reconciliation
 
