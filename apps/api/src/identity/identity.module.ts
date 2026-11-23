@@ -21,6 +21,9 @@ import { MfaCryptoService } from './mfa-crypto.service';
 import { MfaService } from './mfa.service';
 import { StepUpService } from './step-up.service';
 import { PersonalDataExportService } from './personal-data-export.service';
+import { ReviewerAdministrationController } from './reviewer-administration.controller';
+import { ReviewerAdministrationService } from './reviewer-administration.service';
+import { ReviewerAdministratorGuard } from './reviewer-administrator.guard';
 import {
   PHONE_VERIFICATION_PROVIDER,
   PhoneVerificationService,
@@ -37,7 +40,12 @@ import {
         jwtModuleOptions(configService.getOrThrow<string>('JWT_SECRET')),
     }),
   ],
-  controllers: [IdentityController, RecoveryReviewController, AccountLegalHoldController],
+  controllers: [
+    IdentityController,
+    RecoveryReviewController,
+    AccountLegalHoldController,
+    ReviewerAdministrationController,
+  ],
   providers: [
     IdentityService,
     AuthCryptoService,
@@ -55,6 +63,8 @@ import {
     MfaService,
     StepUpService,
     PersonalDataExportService,
+    ReviewerAdministrationService,
+    ReviewerAdministratorGuard,
     PhoneVerificationService,
     WebhookPhoneVerificationProvider,
     {

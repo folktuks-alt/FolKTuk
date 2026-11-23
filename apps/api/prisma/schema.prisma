@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -100,6 +101,19 @@ enum RecoveryReviewerRole {
   EVIDENCE_REVIEWER
   APPEAL_REVIEWER
   LEGAL_PRIVACY_OFFICER
+  REVIEWER_ADMINISTRATOR
+}
+
+enum ReviewerAdministratorChangeAction {
+  GRANT
+  REVOKE
+}
+
+enum ReviewerAdministratorChangeStatus {
+  PENDING
+  APPROVED
+  EXPIRED
+  CANCELLED
 }
 
 enum AccountLegalHoldReason {
@@ -179,6 +193,11 @@ model User {
   accountRecoveryCases     AccountRecoveryCase[] @relation("RecoveryTargetUser")
   recoveryReviewerGrants   RecoveryReviewerGrant[]
   grantedRecoveryReviewerGrants RecoveryReviewerGrant[] @relation("RecoveryReviewerGrantor")
+  revokedRecoveryReviewerGrants RecoveryReviewerGrant[] @relation("RecoveryReviewerRevokeActor")
+  reviewerAdministratorChangesRequested ReviewerAdministratorChangeRequest[] @relation("ReviewerAdministratorRequester")
+  reviewerAdministratorChangesApproved ReviewerAdministratorChangeRequest[] @relation("ReviewerAdministratorApprover")
+  reviewerAdministratorChangesReceived ReviewerAdministratorChangeRequest[] @relation("ReviewerAdministratorRecipient")
+  recoveryAuditEventsReceived RecoveryAuditEvent[] @relation("RecoveryAuditRecipient")
   recoveryAssignedCases   AccountRecoveryCase[] @relation("RecoveryAssignedReviewer")
   recoveryDecidedCases    AccountRecoveryCase[] @relation("RecoveryDecisionReviewer")
   recoveryAuditEvents     RecoveryAuditEvent[]
@@ -454,13 +473,37 @@ model RecoveryReviewerGrant {
   userId      String
   role        RecoveryReviewerRole
   grantedById String?
+  revokedById String?
+  revokedReason String?           @db.VarChar(96)
   grantedAt   DateTime            @default(now())
   revokedAt   DateTime?
   user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   grantedBy   User?               @relation("RecoveryReviewerGrantor", fields: [grantedById], references: [id], onDelete: SetNull)
+  revokedBy   User?               @relation("RecoveryReviewerRevokeActor", fields: [revokedById], references: [id], onDelete: SetNull)
 
   @@unique([userId, role])
   @@index([role, revokedAt])
+}
+
+model ReviewerAdministratorChangeRequest {
+  id            String                          @id @default(cuid())
+  recipientUserId String
+  requesterUserId String
+  approverUserId String?
+  action        ReviewerAdministratorChangeAction
+  reason        String                          @db.VarChar(96)
+  status        ReviewerAdministratorChangeStatus @default(PENDING)
+  createdAt     DateTime                        @default(now())
+  expiresAt     DateTime
+  resolvedAt    DateTime?
+  recipient     User                            @relation("ReviewerAdministratorRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  requester     User                            @relation("ReviewerAdministratorRequester", fields: [requesterUserId], references: [id], onDelete: Cascade)
+  approver      User?                           @relation("ReviewerAdministratorApprover", fields: [approverUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, expiresAt])
+  @@index([recipientUserId, status])
+  @@index([requesterUserId, status])
+  @@unique([recipientUserId, action], map: "ReviewerAdminChange_one_pending_recipient_action_key", where: raw("\"status\" = 'PENDING'"))
 }
 
 model AccountRecoveryAppeal {
@@ -508,6 +551,9 @@ model RecoveryAuditEvent {
   id          String   @id @default(cuid())
   caseId      String?
   actorUserId String?
+  recipientUserId String?
+  role        String?  @db.VarChar(48)
+  action      String?  @db.VarChar(24)
   eventType   String   @db.VarChar(48)
   outcome     String   @db.VarChar(24)
   reason      String?  @db.VarChar(96)
@@ -515,9 +561,11 @@ model RecoveryAuditEvent {
   createdAt   DateTime @default(now())
   recoveryCase AccountRecoveryCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
   actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  recipient   User?    @relation("RecoveryAuditRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
 
   @@index([caseId, createdAt])
   @@index([actorUserId, createdAt])
+  @@index([recipientUserId, createdAt])
   @@index([sourceHash, createdAt])
   @@index([createdAt])
 }

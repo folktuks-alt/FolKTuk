@@ -92,6 +92,14 @@ Git and Neon are independent records. The handover must not describe a committed
 
 The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** for the approved technical acceptance conditions. Migration and dedicated export evidence are preserved. Live production/deployment evidence remains separate.
 
+## M1-063 and M1-064 reviewer-administrator reconciliation
+
+- M1-063 is implemented and verified at repository authorization level: `REVIEWER_ADMINISTRATOR` is separate from community `ADMIN` and ordinary recovery roles, ordinary reviewer grants are restricted to active reviewer administrators, administrator grant/revoke requests require a distinct second approver, self-change is prohibited and last-administrator removal is blocked. Pending-request uniqueness is declared in Prisma and enforced by the partial unique index; serializable request creation transitions expired requests before replacement.
+- M1-064 is implemented and verified at repository audit level: the existing `RecoveryAuditEvent` infrastructure records privilege-management actor, recipient, role, action, outcome and reason. Successful grant/state and audit changes are transactional; failed/rejected attempts do not change grant state, and failure-audit persistence errors are surfaced rather than silently ignored. Expired approval transitions and their failure audits are transactional.
+- Focused verification: Prisma schema validation passed; 3 suites / 17 tests passed for reviewer-administration service, guard and controller behavior, including replay, rollback, failure-audit persistence, expired replacement/approval, concurrent duplicate protection and concurrent terminal-state audit consistency.
+- Source includes a migration file for the role/model/audit schema changes, but no migration was executed and no live database state was changed.
+- Initial reviewer-administrator provisioning and emergency recovery remain owner-approved protected infrastructure procedures. The future Admin Frontend is not implemented.
+
 ## Outstanding work
 
 1. M1-062 migration and guarded Test persistence verification are complete. Continue other Module 1 readiness work outside M1-062.
