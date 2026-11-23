@@ -2,7 +2,7 @@
 
 **Status:** CURRENT PROJECT RECORD
 **Version:** 1.1
-**Last updated:** 2026-11-22
+**Last updated:** 2026-11-23
 
 ## Required handover fields
 
@@ -99,6 +99,16 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused verification: Prisma schema validation passed; 3 suites / 17 tests passed for reviewer-administration service, guard and controller behavior, including replay, rollback, failure-audit persistence, expired replacement/approval, concurrent duplicate protection and concurrent terminal-state audit consistency.
 - Source includes a migration file for the role/model/audit schema changes, but no migration was executed and no live database state was changed.
 - Initial reviewer-administrator provisioning and emergency recovery remain owner-approved protected infrastructure procedures. The future Admin Frontend is not implemented.
+
+## M1-065 Reviewer Administrator API catalog reconciliation
+
+- Reviewer Administrator implementation commit: `8329c8552fb0db8e7f83c2b683a3c5ef6a1735d9` (`feat: implement reviewer administrator governance`).
+- Migration `20261123043000_add_reviewer_administrator_governance` is committed as source; it has **not** been applied.
+- No database environment was accessed and no Neon operation was performed for this reconciliation.
+- `IDENTITY_AUTHENTICATION_API.md` now inventories the four implemented Reviewer Administrator routes with their HTTP methods, paths, authentication and authorization guards, purpose, DTO request fields and successful response fields. Those entries were checked against the controller, guards, DTOs and service return values. Existing catalog entries were preserved.
+- Repository-only controller-to-catalog consistency check completed. No tests, database checks or migrations were run; previously recorded Reviewer Administrator evidence remains 17/17 focused tests, Prisma schema validation and API type-check.
+- M1-065 remains **implemented, not fully verified**: live frontend/API consistency and remaining browser/database evidence are outstanding. API versioning and OpenAPI conventions remain open owner decisions.
+- Applying the migration and provisioning an initial reviewer administrator remain separate protected operational tasks. No account was provisioned; production migration requires explicit user authorization.
 
 ## Outstanding work
 

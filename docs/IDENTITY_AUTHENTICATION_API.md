@@ -128,6 +128,42 @@ All routes below require `JwtAuthGuard` and `RecoveryReviewerGuard`.
 | POST | `/identity/account-management/:userId/legal-hold` | LEGAL_PRIVACY_OFFICER | Apply a lifecycle legal hold |
 | POST | `/identity/account-management/:userId/legal-hold/release` | LEGAL_PRIVACY_OFFICER | Release a lifecycle legal hold |
 
+## Reviewer administrator routes
+
+All routes below require `JwtAuthGuard` and `ReviewerAdministratorGuard`.
+The JWT guard requires a valid bearer token, active session and current policy
+acceptance. The reviewer-administrator guard requires an active, verified,
+non-recovery-restricted account with an active platform `REVIEWER_ADMINISTRATOR` grant.
+Community `ADMIN` and ordinary recovery-reviewer grants do not provide this
+authority.
+
+| Method | Path | Authorization | Purpose |
+|---|---|---|---|
+| POST | `/identity/reviewer-administration/ordinary-grants` | JWT + `ReviewerAdministratorGuard` | Grant an ordinary recovery reviewer role |
+| DELETE | `/identity/reviewer-administration/ordinary-grants/:recipientUserId/:role` | JWT + `ReviewerAdministratorGuard` | Revoke an ordinary recovery reviewer role |
+| POST | `/identity/reviewer-administration/administrator-change-requests` | JWT + `ReviewerAdministratorGuard` | Request a reviewer-administrator grant or revocation for separate approval |
+| POST | `/identity/reviewer-administration/administrator-change-requests/:changeId/approve` | JWT + `ReviewerAdministratorGuard` | Approve a pending reviewer-administrator change request |
+
+Request bodies and successful response fields are defined by the controller's
+DTOs and service results:
+
+| Operation | Request | Successful response fields |
+|---|---|---|
+| Grant ordinary role | JSON: `recipientUserId` (1–128 characters), `role` (`INVESTIGATOR`, `DECISION_MAKER`, `EVIDENCE_REVIEWER`, `APPEAL_REVIEWER` or `LEGAL_PRIVACY_OFFICER`), and non-whitespace `reason` (12–96 characters) | `granted`, `recipientUserId`, `role` |
+| Revoke ordinary role | Path: `recipientUserId`, `role` (`INVESTIGATOR`, `DECISION_MAKER`, `EVIDENCE_REVIEWER`, `APPEAL_REVIEWER` or `LEGAL_PRIVACY_OFFICER`); JSON: non-whitespace `reason` (12–96 characters) | `revoked`, `recipientUserId`, `role` |
+| Request administrator change | JSON: `recipientUserId` (1–128 characters), `action` (`GRANT` or `REVOKE`), and non-whitespace `reason` (12–96 characters) | `requestId`, `status`, `expiresAt` |
+| Approve administrator change | Path: `changeId`; no request body | `approved`, `recipientUserId`, `action` |
+
+The ordinary-role grant and revoke routes do not accept
+`REVIEWER_ADMINISTRATOR`; that role uses the separate change-request flow.
+An administrator-change request does not itself change a grant. A distinct
+eligible reviewer administrator must approve it; self-change and approval by
+the requester or recipient are prohibited. Requests expire after 24 hours and
+expired requests cannot be approved.
+For all three operations accepting a `reason`, the 12–96-character constraint
+applies before the controller trims the value; the input must contain at least
+one non-whitespace character.
+
 ## Request validation
 
 The global validation pipe enables whitelist and forbidden-unknown-property

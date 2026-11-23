@@ -2,7 +2,7 @@
 
 **Status:** PROPOSED — PENDING USER APPROVAL
 **Version:** v1.2
-**Last updated:** 22 November 2026
+**Last updated:** 23 November 2026
 
 ## 1. Purpose and authority
 
@@ -161,7 +161,7 @@ Implementation status meanings follow the approved baseline:
 
 | ID | Exact approved requirement | Owner / classification | Status | Repository evidence | Outstanding work or conditions |
 |---|---|---|---|---|---|
-| M1-065 | Identity operations are consistently exposed through the approved API. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Identity controller exposes registration, login, MFA, recovery, verification and lifecycle endpoints; the owner update routes share one DTO and service implementation. | Live frontend/API consistency and remaining browser/database evidence require verification. The baseline does not require OpenAPI as a separate contract format. |
+| M1-065 | Identity operations are consistently exposed through the approved API. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Identity controller exposes registration, login, MFA, recovery, verification and lifecycle endpoints; the owner update routes share one DTO and service implementation. The four Reviewer Administrator routes are reconciled in `IDENTITY_AUTHENTICATION_API.md` against controller methods, DTOs, service results, `JwtAuthGuard` and `ReviewerAdministratorGuard`; repository-only route-to-catalog consistency was checked. | Live frontend/API consistency and remaining browser/database evidence require verification. The baseline does not require OpenAPI as a separate contract format. |
 | M1-066 | Frontend authentication and account-management experiences work with the API. | Shared frontend/API/database integration — shared | Partially implemented | Shared `lib/api.ts`, auth context and component/browser journeys exist; some recorded full browser runs had failures outside or at the component boundaries. | Remaining browser consistency failures and deployed-origin verification require review. |
 | M1-067 | Account and identity relationships maintain integrity. | Shared frontend/API/database integration — shared | Implemented, not fully verified | Prisma relations, unique constraints and transactional services maintain users, profiles, sessions and verifications. | Database integration coverage remains outstanding for every post-remediation flow. |
 | M1-068 | Other first-release modules consume identity and authorization capabilities consistently. | Shared frontend/API/database integration — shared | Partially implemented | App module integrates identity with posts, comments, reactions, communities, users, notifications and search; guards are reused. | Cross-module authorization and contract consistency lacks a central documented matrix. |
@@ -283,6 +283,7 @@ The following requirements are not fully supported by repository evidence:
 - M1-056–M1-059: personal-data export implementation/dedicated evidence is reconciled and verified for technical acceptance conditions; deployment evidence remains separate.
 - M1-062: explicit individual/organization representation is implemented and verified; migration and persisted Test verification are complete.
 - M1-063–M1-064: reviewer-administrator authorization and privileged-action accountability are implemented at repository level; live provisioning and database/audit persistence remain external verification.
+- M1-065: Reviewer Administrator routes are reconciled and repository route-to-catalog consistency is verified; broader live frontend/API consistency and browser/database evidence remain outstanding.
 - M1-066–M1-069: remaining frontend/API consistency and integration contract evidence.
 - M1-071–M1-073: general audit access, data inventory and live secret operations.
 - M1-078: authorized-deployment monitoring/alerting/dashboard evidence remains outstanding.

@@ -2,7 +2,7 @@
 
 **Status:** APPROVED
 **Version:** 1.0
-**Last updated:** 22 November 2026
+**Last updated:** 23 November 2026
 **Approved:** 20 November 2026
 
 ## Purpose
@@ -216,7 +216,7 @@ Reconciliation outcome: M1-056–M1-059 are collectively **IMPLEMENTED AND VERIF
 
 | ID | Requirement | Implementation status | Evidence | Gap/release condition |
 |---|---|---|---|---|
-| M1-065 | Identity operations consistently exposed through API. | Implemented, not fully verified | Identity controller and component routes. | Verify endpoint coverage and consistency. The baseline does not prescribe OpenAPI or a particular API-contract format. |
+| M1-065 | Identity operations consistently exposed through API. | Implemented, not fully verified | The four Reviewer Administrator routes are documented in `IDENTITY_AUTHENTICATION_API.md` with controller-verified methods, paths, guards, request fields and successful response fields; repository-only controller-to-catalog consistency was checked. | Live frontend/API consistency and remaining browser/database evidence require verification. API versioning and OpenAPI conventions remain open; the baseline does not prescribe OpenAPI or a particular API-contract format. |
 | M1-066 | Frontend authentication/account-management works with API. | Implemented, not fully verified | Shared `lib/api.ts`, auth context and component/browser journeys; component records include browser failures. | Resolve the recorded browser inconsistencies and verify deployed-origin behavior; no unimplemented frontend feature is inferred solely from an unverified journey. |
 | M1-067 | Account/identity database relationships maintain integrity. | Implemented, not fully verified | Prisma relations, unique constraints and transactions. | Post-remediation database coverage remains incomplete. |
 | M1-068 | Other modules consume identity/authorization consistently. | Implemented, not fully verified | App module integrates identity with feature modules and guards. | Cross-module consistency needs verification; the baseline does not require a central authorization/contract matrix. |
@@ -303,7 +303,8 @@ The following table consolidates the remaining non-verified, partial or missing 
 | M1-062 | Implemented and verified in source and guarded Neon Test. Migration is applied; 4/4 focused persistence/backfill checks pass. | Implementation and Test evidence complete | Shared identity/authorization responsibility |
 | M1-063 | Dedicated reviewer-administrator authorization, ordinary reviewer management, two-person administrator changes, last-administrator protection, concurrency-safe pending uniqueness and terminal expiration are implemented in repository source. Initial provisioning/emergency recovery remain protected infrastructure work. | Implemented; external provisioning outstanding | Shared identity/administrative authorization responsibility |
 | M1-064 | Existing audit infrastructure captures privilege-management actor, recipient, role, action, outcome and reason; success and expiration transitions are transactional, rejected attempts do not change privilege state, and audit persistence failures are surfaced. Live database persistence and audit access remain deployment evidence. | Repository implementation verified; live persistence outstanding | Shared identity/audit responsibility |
-| M1-065–M1-069 | Endpoint consistency, browser/API integration, database integrity and broad error privacy need post-remediation and live verification. | First-release verification blocker | Shared frontend/API/database responsibility |
+| M1-065 | The Reviewer Administrator routes are reconciled in the API catalog and repository route-to-catalog consistency was checked. Live frontend/API consistency and remaining browser/database evidence are not established. | Repository catalog evidence reconciled; first-release integration verification remains | Shared frontend/API/database responsibility |
+| M1-066–M1-069 | Browser/API integration, database integrity, cross-module consistency and broad error privacy need post-remediation and live verification. | First-release verification blocker | Shared frontend/API/database responsibility |
 | M1-070–M1-075 | Sensitive audit coverage is substantial, but post-remediation persistence and live scoped-access/security testing remain incomplete. | First-release security/privacy blocker | Shared audit/privacy/security responsibility |
 | M1-076–M1-077 | Failure handling and transaction integrity exist, but live provider/database failure and database-concurrency evidence remain outstanding. | First-release operational blocker | Shared reliability/operational responsibility |
 | M1-078 | Structured logs and privacy-safe liveness/readiness endpoints exist; live alerting and deployment monitoring sufficiency require authorized external/deployment evidence, not a new repository implementation. | Deployment verification blocker | Shared reliability/operational responsibility |
