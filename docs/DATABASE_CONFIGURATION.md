@@ -22,6 +22,13 @@ credential, connection-endpoint or migration status. Existing applied-migration
 evidence is recorded for Test only; no migration status is inferred for
 Development, Production or Staging.
 
+The owner confirmed that the Staging branch `br-gentle-heart-zaxgxkkr` maps to
+database `neondb` at direct host
+`ep-autumn-dew-zat0182t.c-2.eu-west-2.aws.neon.tech` and pooled host
+`ep-autumn-dew-zat0182t-pooler.c-2.eu-west-2.aws.neon.tech`. The application
+accepts only these exact Staging hosts and database name. This source update did
+not independently verify the mapping with Neon.
+
 Git and Neon migration state are separate records:
 
 - Git records source code, tests, migration files and governance changes.
@@ -33,7 +40,7 @@ Git and Neon migration state are separate records:
 - Keep Production, Development, Test and Staging configuration and credentials
   isolated even though their branches share one Neon project.
 - Production migration requires explicit user authorization. Ordinary CI,
-  development work and test work must not access Production credentials.
+  Development, Test and Staging work must not access Production credentials.
 - Secrets and credentials must never be committed to Git or written into
   project documentation. Use ignored environment files or an approved secret
   manager.
@@ -44,13 +51,8 @@ Use the matching API template as a starting point:
 
 - Development: [`apps/api/.env.development.example`](../apps/api/.env.development.example)
 - Testing: [`apps/api/.env.test.example`](../apps/api/.env.test.example)
+- Staging: [`apps/api/.env.staging.example`](../apps/api/.env.staging.example)
 - Production: [`apps/api/.env.production.example`](../apps/api/.env.production.example)
-
-There is no Staging environment example. The API currently supports only
-`development`, `test` and `production` as `APP_ENV` values; it does not yet
-load Staging configuration. Staging application support is a separate
-outstanding repository implementation gap. The existing Staging Neon branch
-does not establish that the application can safely select or use it.
 
 Templates contain placeholders only. Keep real values in ignored environment
 files or the environment's secret manager. Create the corresponding ignored
@@ -58,11 +60,16 @@ local file (for example, copy `.env.development.example` to
 `apps/api/.env.development`) and replace its placeholders with values from the
 matching Neon environment. Do not copy values between environments.
 
-`APP_ENV` selects `development`, `test`, or `production`. The API and Prisma
-load only the matching `apps/api/.env.<environment>` file (or the matching
-`.env.<environment>` file when run from the API directory). Neither falls back
-to a generic `.env` file. In particular, test commands cannot inherit a
-development URL from a generic file, and missing test URLs fail closed.
+`APP_ENV` selects `development`, `test`, `staging`, or `production`. Staging
+must set `APP_ENV=staging` in the launcher/deployment environment before API or
+Prisma configuration selects `.env.staging`; an `APP_ENV` entry inside that
+file cannot select the file by itself. The API and Prisma load only the matching
+`apps/api/.env.<environment>` file (or the matching `.env.<environment>` file
+when run from the API directory). Neither falls back to a generic `.env` file.
+Staging accepts `NODE_ENV=production` for the optimized container runtime while
+retaining `APP_ENV=staging` for environment identity. Staging-specific
+variables without `APP_ENV=staging` fail closed. Missing Test and Staging URLs
+never fall back to `DATABASE_URL`.
 
 ## Runtime and Prisma connections
 
@@ -72,18 +79,29 @@ development URL from a generic file, and missing test URLs fail closed.
   `NODE_ENV=test`. It is mandatory in test mode and must point to a different
   Neon endpoint/branch from any configured development or production URL. Tests
   fail closed rather than falling back to `DATABASE_URL`.
+- `STAGING_DATABASE_URL` is required for Staging runtime and must use the
+  owner-confirmed Staging pooled hostname and database `neondb`. Staging rejects
+  any nonempty generic, Test, or Production database URL and never falls back
+  to another environment.
 - `DIRECT_URL` is the development or production direct endpoint used for
   migrations and other Prisma database operations.
 - `TEST_DIRECT_URL` is the direct endpoint for the separate testing branch.
   The Prisma configuration checks that its branch matches
   `TEST_DATABASE_URL`.
+- `STAGING_DIRECT_URL` is required only for the controlled Staging migration
+  workflow. It must use the owner-confirmed Staging direct hostname and
+  database `neondb`, matching the pooled URL; it is not passed to the Staging
+  API runtime. Staging runtime startup fails if this direct URL is present.
 
 For Development, configure `APP_ENV=development`, `DATABASE_URL` and
 `DIRECT_URL` in the ignored `apps/api/.env.development`. For Testing, configure
 `APP_ENV=test`, `TEST_DATABASE_URL` and `TEST_DIRECT_URL` in
-`apps/api/.env.test`. Development uses only `DATABASE_URL` at runtime and
-`DIRECT_URL` for Prisma database operations; testing uses only the corresponding
-`TEST_` variables.
+`apps/api/.env.test`. For Staging, configure `APP_ENV=staging` and
+`STAGING_DATABASE_URL` for runtime in `apps/api/.env.staging`;
+`STAGING_DIRECT_URL` belongs only in the protected migration environment.
+Development uses only `DATABASE_URL` at runtime and `DIRECT_URL` for Prisma
+database operations; Testing and Staging use only their corresponding
+environment-specific variables.
 
 The Prisma 7 schema intentionally contains no datasource URL and does not use
 the removed `directUrl` schema property. [`prisma.config.ts`](../apps/api/prisma.config.ts)
@@ -93,20 +111,39 @@ Those commands fail if the environment's direct URL is missing or pooled.
 connection variable is present, Prisma receives a loopback-only placeholder.
 
 Development migrations use `npm run prisma:migrate --workspace @folktuk/api`
-with `APP_ENV=development` and `DIRECT_URL`. Test migrations use the testing
-branch's `TEST_DIRECT_URL` and matching `TEST_DATABASE_URL`. Production
-migrations are currently blocked by the Prisma configuration. The repository
-has no production migration workflow; do not bypass the block. Before enabling
-production migrations, add a separate deployment workflow bound to a protected
-GitHub environment with required human approval, and expose production direct
-credentials only to that approved job. No migration runs as part of tests,
-builds, or ordinary CI.
+with `APP_ENV=development` and `DIRECT_URL`. Test migration selection remains
+bound to `TEST_DIRECT_URL` and matching `TEST_DATABASE_URL`; the existing
+Test-only branch guard remains unchanged.
+
+Staging permits only `prisma migrate deploy` through
+[`.github/workflows/staging-migrate.yml`](../.github/workflows/staging-migrate.yml).
+The workflow is manually dispatched, has a repository-code check limiting the
+job to `main`, and references the GitHub `staging` environment. That reference
+does not configure or prove environment protection. Before any run, an owner
+must configure and verify required reviewers, a `main`-only environment
+deployment-branch rule, and isolated `STAGING_DATABASE_URL` and
+`STAGING_DIRECT_URL` environment secrets (not repository- or organization-level
+secrets). Manual dispatch and workflow environment variables are not approval.
+The code restricts Staging Prisma administration to `migrate deploy` in the
+expected workflow context, pins both URLs to the owner-confirmed Staging hosts
+and database, and rejects other environment database URLs. Do not run Staging
+migrations until all GitHub protections and secrets are provisioned and
+verified.
+
+Production migrations remain blocked by the Prisma configuration. The
+repository has no Production migration workflow; do not bypass the block.
+Before enabling Production migrations, add a separate deployment workflow
+bound to a protected GitHub environment with required human approval, and expose
+Production direct credentials only to that approved job. No migration runs as
+part of tests, builds, or ordinary CI.
 
 Prisma selects the environment-specific file from `APP_ENV` (or `NODE_ENV`
-when `APP_ENV` is unset). Run commands from `apps/api`, or use the workspace
-scripts so the API package is the working directory. The test profile must
-contain only the separately provisioned test branch's credentials. Never put
-development or production credentials in a test profile.
+when `APP_ENV` is unset for the existing Development, Test and Production
+profiles). Staging must set `APP_ENV` before Prisma starts. Run commands from
+`apps/api`, or use the workspace scripts so the API package is the working
+directory. The test profile must contain only the separately provisioned test
+branch's credentials. Never put other environment credentials in a test
+profile.
 
 The guarded integration runner also requires `TEST_NEON_PROJECT_ID`,
 `TEST_NEON_BRANCH_ID`, and a Test-scoped `TEST_NEON_API_KEY`. The key is used
@@ -119,8 +156,9 @@ browser E2E, or ordinary CI.
 
 ## TOTP encryption-key configuration
 
-Production configuration requires `MFA_TOTP_ACTIVE_KEY_VERSION` and
-`MFA_TOTP_KEYRING_JSON`. The key ring is a JSON object mapping version labels
+Production and Staging configuration require `MFA_TOTP_ACTIVE_KEY_VERSION`
+and `MFA_TOTP_KEYRING_JSON`. Staging must use independent key material and must
+never reuse Production keys. The key ring is a JSON object mapping version labels
 to canonical base64url-encoded 32-byte keys; the active version must be
 present in that object. Provision independent key material through the
 environment's secret manager. The API rejects malformed, duplicate, or
@@ -131,10 +169,10 @@ For rotation, add a new version while retaining old versions for decryption,
 make the new version active, re-encrypt stored TOTP secrets, verify every
 record uses the active version, and only then retire the old key. New
 ciphertexts use the active version; persisted version metadata selects the
-decryption key. Production fails startup when the key ring is missing or
-invalid. Non-production may start without it, but TOTP encryption/decryption
-fails closed. The integration runner generates a fresh, process-only Test key
-ring; it is not a substitute for deployment key provisioning.
+decryption key. Production and Staging fail startup when the key ring is missing or invalid.
+Development and Test may start without it, but TOTP encryption/decryption fails
+closed. The integration runner generates a fresh, process-only Test key ring;
+it is not a substitute for deployment key provisioning.
 
 If the active key or a required retained decryption key is unavailable, keep
 MFA encryption/decryption unavailable rather than disabling the factor or
@@ -257,3 +295,13 @@ Supply the intended Neon pooled runtime URL and application secret through the
 selected environment file, for example
 `docker compose --env-file apps/api/.env.development up --build`. Direct
 database URLs are not passed to the runtime API container.
+
+Use the standalone
+[`docker-compose.staging.yml`](../docker-compose.staging.yml) for the Staging
+API service:
+`docker compose --env-file apps/api/.env.staging -f docker-compose.staging.yml up --build`.
+It passes only `STAGING_DATABASE_URL` for database access, not
+`DATABASE_URL`, Test/Production URLs or `STAGING_DIRECT_URL`. The general
+`docker-compose.yml` remains for non-Staging use; if Staging is started with
+nonempty generic, Test or Production database URLs, application configuration
+fails closed.

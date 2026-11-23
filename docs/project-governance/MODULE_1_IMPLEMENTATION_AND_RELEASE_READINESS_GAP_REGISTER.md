@@ -259,7 +259,7 @@ Reconciliation outcome: M1-056–M1-059 are collectively **IMPLEMENTED AND VERIF
 2. M1-003 global scope is approved (2026-11-22); minimum age 15 remains unchanged. Applicable laws, sanctions/service restrictions and operational capability remain legal verification dependencies.
 3. M1-081 is reconciled by `IDENTITY_AUTHENTICATION_API.md`; M1-078 repository implementation is reconciled, with only authorized-deployment monitoring evidence remaining.
 4. M1-034 and M1-039–M1-043 now have implementation, guarded Test database and mocked-browser evidence. Their remaining gaps are broader live verification and deployment evidence, not implementation of a separate discoverability or permission framework.
-5. Staging application support is a separate repository implementation gap: the existing owner-verified Neon branch is not yet selectable because `APP_ENV` supports only Development, Test and Production and no Staging environment example exists. This does not reopen M1-080 or change any component approval.
+5. Staging application support is implemented as a separate environment capability and pins the owner-confirmed branch host/database identity. Protected deployment provisioning, reviewer configuration and live database verification remain external dependencies. This does not reopen M1-080 or change any component approval.
 
 ## Consolidated verification gaps
 
@@ -318,7 +318,7 @@ The following table consolidates the remaining non-verified, partial or missing 
 
 - Protected production migration workflow with human approval.
 - Development/Test/Staging/Production credential isolation.
-- Staging application configuration is not implemented; the existing Staging branch does not establish application support.
+- Staging application support is implemented and pins the owner-confirmed endpoint/database identity; configure protected environment reviewers and verify deployment secrets before any migration.
 - Separate Neon Test branch and pinned Test project guard.
 - Production HTTPS/TLS, origins and secure cookies.
 - Email and notification provider configuration.

@@ -11,7 +11,7 @@ in this repository.
 
 ## General safeguards
 
-- Keep Development, Test and Production credentials isolated.
+- Keep Development, Test, Staging and Production credentials isolated.
 - Do not commit secrets, TOTP key material, provider tokens or database URLs.
 - Use the environment-specific ignored configuration file or an approved secret
   manager.
@@ -25,15 +25,26 @@ in this repository.
 
 ## Migration and rollback procedure
 
-1. Confirm the target environment and obtain explicit human authorization.
-   Production migrations require a protected deployment workflow and approval.
-   Ordinary CI and Test work must not receive Production credentials.
+1. Confirm the target environment and obtain explicit human authorization for
+   each migration operation. Production migrations remain blocked pending a
+   separate protected workflow. Staging migrations may use only the manual
+   [Staging migration workflow](../.github/workflows/staging-migrate.yml), with
+   the GitHub `staging` environment externally configured and verified to
+   require human reviewers for every run, restrict deployments to `main`, and
+   hold isolated Staging secrets. The workflow reference and its environment
+   variables do not prove that these protections exist. Ordinary CI and
+   Development, Test and Staging work must not receive Production credentials.
 2. Review the migration file and confirm that it is the sole intended schema
    change. Check for pre-existing duplicate or incompatible data required by
    the migration, including the documented case-insensitive email check before
    applying an email uniqueness migration.
-3. Record the source commit and migration identifier. Apply the migration only
-   through an environment-approved direct Neon connection.
+3. Record the source commit and migration identifier. Apply Staging migrations
+   only with `prisma migrate deploy` through the approved workflow and
+   `STAGING_DIRECT_URL`; verify its host and database match the owner-confirmed
+   Staging identity. Do not provide the direct URL to the API runtime.
+   Staging reset, schema push, Studio, introspection and other administrative
+   commands are blocked. Apply Production migrations only through a separately
+   approved protected workflow.
 4. Run migration status and focused post-migration verification in the approved
    environment. Do not infer database application from a committed migration
    file or a successful build.

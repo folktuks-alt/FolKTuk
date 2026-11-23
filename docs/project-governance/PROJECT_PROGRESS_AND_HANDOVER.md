@@ -101,7 +101,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 5. M1-083 totals are reconciled and no named rerun is justified: the historical 7-suite/55-test non-green report is preserved, while focused post-remediation passes remain separately recorded.
 6. M1-080 environment isolation is implemented and verified; no remaining isolation gap is identified. The protected, human-approved Production migration workflow is a separate deployment authorization.
 7. Complete M1-079 authorized provider-outage/recovery and deployed-environment interruption drills. M1-084 repository procedures are reconciled in [`OPERATIONAL_PROCEDURES.md`](../OPERATIONAL_PROCEDURES.md); live operator rehearsal, key backup/recovery execution, provider/backup verification and incident evidence remain deployment-only.
-8. Implement and verify Staging application configuration as a separate repository gap. The existing Staging Neon branch is owner-verified, but the application currently supports only Development, Test and Production; do not infer Staging support or migration status.
+8. Staging application support pins the pooled/direct hosts and database name to the owner-confirmed Staging branch identity. Provision the Staging runtime and protected GitHub `staging` environment, configure and verify required reviewers, main-only deployment restrictions and isolated environment secrets before any migration. No Staging migration or live database verification is claimed.
 
 ## M1-085 outstanding-conditions reconciliation
 
