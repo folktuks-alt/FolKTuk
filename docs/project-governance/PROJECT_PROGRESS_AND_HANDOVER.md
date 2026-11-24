@@ -159,6 +159,12 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - API integration test-source type-check passed; `git diff --check` passed. No migration was run. Only the approved Neon Test target was accessed; Development, Staging and Production were not accessed.
 - M1-070 is **implemented and verified** in repository source and guarded Test evidence. Production rollout and operational audit access remain deployment conditions; Component 6's conditional approval is unchanged.
 
+## M1-071 sensitive-record access reconciliation
+
+- M1-071 is **implemented and verified at the application level**. `JwtAuthGuard` requires an active, verified, unrestricted account session and current policy acceptance; recovery-review and account-hold routes additionally require authenticated role-shaped reviewer grants; Reviewer Administrator routes require JWT plus an active reviewer-administrator grant; public profile projections omit email and expose legal name only to the profile owner.
+- Focused reconciliation verification passed 5/5 suites and 25/25 tests: recovery-review controller role metadata, recovery-reviewer guard, Reviewer Administrator controller guards, Reviewer Administrator guard, and public/private profile privacy projections.
+- Deployed authorization configuration and live database/browser verification remain external deployment evidence. No migration or database/provider operation was performed for this reconciliation.
+
 ## Outstanding work
 
 1. M1-068 and M1-069 repository work and M1-070 Test verification are complete. Proceed to M1-071 while retaining the documented external conditions.
