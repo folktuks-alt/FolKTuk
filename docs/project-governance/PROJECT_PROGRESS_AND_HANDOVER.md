@@ -259,6 +259,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-083 evidence-ledger reconciliation
 
+- M1-083 reconciliation commit: `4122c41` (`docs: reconcile M1-083 evidence ledger`).
 - Fresh 2026-11-24 evidence is recorded separately:
   - API unit suite: 41 suites / 319 tests passed.
   - Focused account-security/account-recovery Playwright: 12/12 passed.
