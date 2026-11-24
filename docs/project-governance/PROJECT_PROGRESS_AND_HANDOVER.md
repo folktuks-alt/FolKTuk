@@ -129,9 +129,18 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - No Development, Staging or Production database environment was accessed. No migration was applied outside Neon Test.
 - Live rollout to other environments and deployment verification remain external.
 
+## M1-068 shared identity and authorization integration
+
+- M1-068 requires other first-release modules to consume identity and authorization capabilities consistently; the baseline does not require a central authorization matrix.
+- Inspection found that `OptionalJwtAuthGuard` attached viewer identity after checking session and account activity, but did not enforce the recovery-restriction condition or current policy acceptance used by `JwtAuthGuard`.
+- The optional guard now checks for an active, verified, unrestricted account session and current required policy acceptance before attaching viewer identity. Anonymous access remains allowed; invalid or ineligible supplied credentials do not receive viewer context.
+- The focused `optional-jwt-auth.guard.spec.ts` passed 7/7, covering anonymous access, eligible viewer hydration, recovery-restricted session rejection, missing policy acceptance, invalid/expired tokens and malformed authorization headers. `git diff --check` passed.
+- No database environment was accessed; no migration or provider operation was needed or performed.
+- M1-068 is **implemented, not fully verified**. Broader cross-module and deployed integration evidence remains outstanding; no central authorization matrix was introduced.
+
 ## Outstanding work
 
-1. M1-062 migration and guarded Test persistence verification are complete. Continue other Module 1 readiness work outside M1-062.
+1. M1-068 repository correction and focused guard verification are complete; proceed to M1-069 in the approved sequence. Broader deployed integration evidence remains separate.
 2. M1-003 global scope is approved (2026-11-22). Worldwide availability is subject to applicable laws, sanctions/service restrictions and operational capability. Preserve minimum age 15; do not add geographic registration fields or invented exclusion lists.
 3. M1-051 external backup/moderation-retention evidence is DEFERRED to deployment readiness. In-repository lifecycle, legal-hold and audit-retention behavior remains partially implemented and tested; no moderation model or backup integration was introduced.
 4. M1-078 repository monitoring and diagnostics are reconciled: privacy-safe liveness/readiness endpoints and Docker readiness integration are implemented, with preserved focused 3/3 health-controller evidence. No additional in-repository implementation gap is identified. The exact remaining release blocker is deployment-only: live alerting, operational dashboards, production diagnostics and monitoring-sufficiency evidence require an authorized deployed environment and operator-provisioned monitoring target. No external service or infrastructure was introduced.

@@ -12,7 +12,9 @@ Module 1 requirements or component completion records.
 
 - `Public`: no JWT is required.
 - `JWT`: `JwtAuthGuard` requires a valid active session and current policy acceptance.
-- `Optional JWT`: `OptionalJwtAuthGuard` adds viewer identity when present.
+- `Optional JWT`: `OptionalJwtAuthGuard` allows anonymous access; when a bearer
+  token is supplied, it adds viewer identity only for an active, verified,
+  unrestricted session with current policy acceptance.
 - `Reviewer`: requires `JwtAuthGuard`, `RecoveryReviewerGuard`, and the listed role.
 - Unknown or invalid state must be handled by the API's privacy-safe error responses.
 - Verification tokens are not accepted or returned as API query parameters.
