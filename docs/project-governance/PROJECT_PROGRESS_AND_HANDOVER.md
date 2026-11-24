@@ -205,6 +205,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-076 failure-handling reconciliation
 
+- M1-076 reconciliation commit: `5ffe53b` (`docs: reconcile M1-076 failure handling`).
 - M1-076 repository handling is reconciled. Verification/recovery delivery fails closed to privacy-safe unavailable responses; notification dispatch retries boundedly, requeues interrupted sending work and exposes only bounded failure codes; database readiness returns a non-sensitive unavailable state.
 - Focused reconciliation verification passed 3/3 suites and 15/15 tests across verification-email provider failures, recovery notification retry/final-failure behavior and health readiness/liveness behavior.
 - Live provider outage, database outage and authentication-service interruption drills remain deployment-only. No live provider or database failure was induced.
