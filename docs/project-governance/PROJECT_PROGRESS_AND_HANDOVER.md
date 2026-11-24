@@ -251,6 +251,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-082 configuration-documentation reconciliation
 
+- M1-082 reconciliation commit: `0d21071` (`docs: reconcile M1-082 configuration documentation`).
 - M1-082 is **implemented and verified** for repository configuration documentation.
 - `DATABASE_CONFIGURATION.md` reconciles environment-specific runtime/Prisma URLs, Neon branch isolation, Test and Staging host guards, TOTP key provisioning and Production migration blocking.
 - Development, Test, Staging and Production environment examples contain placeholders only. Staging migration/direct-host and production key/origin fields preserve the protected deployment boundaries.
