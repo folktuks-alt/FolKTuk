@@ -236,6 +236,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-080 environment-isolation reconciliation
 
+- M1-080 reconciliation commit: `981c2bc` (`docs: reconcile M1-080 environment isolation`).
 - M1-080 is **implemented and verified**.
 - Environment-specific configuration, strict APP_ENV/NODE_ENV parity, separate Neon Test branch guards and Production database-administration blocking are implemented. Ordinary CI receives no database credentials.
 - Focused reconciliation verification passed 2/2 suites and 51/51 tests across database environment selection and guarded Test branch identity.
