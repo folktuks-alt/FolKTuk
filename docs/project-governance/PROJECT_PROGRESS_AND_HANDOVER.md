@@ -275,6 +275,13 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Historical evidence remains separately classified: guarded Neon integration reruns, 2026-11-20 unit/browser totals, and the non-green 7-suite/55-test full integration report.
 - No totals are combined across runs or represented as an all-suite green result. The unresolved historical full browser failures and remaining post-remediation database/browser reconciliation remain M1-083 gaps.
 
+## M1-084 operational-procedure reconciliation
+
+- M1-084 is **implemented; live execution remains outstanding**.
+- `OPERATIONAL_PROCEDURES.md` consolidates migration/rollback, TOTP provisioning/rotation/lost-key recovery, reviewer operations, notification/provider/scheduled-job failure handling, account deletion/backup lifecycle and incident evidence.
+- The procedures explicitly require target authorization and prohibit migration, Production access, provider actions or backup changes as repository actions by themselves.
+- Live operator rehearsal, key backup/recovery execution, provider/backup verification and incident evidence remain deployment-only. The document establishes procedure coverage, not that procedures were executed.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
