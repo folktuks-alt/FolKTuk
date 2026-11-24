@@ -188,6 +188,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-074 input-validation reconciliation
 
+- M1-074 reconciliation commit: `a11d2ed` (`docs: reconcile M1-074 input validation`).
 - M1-074 reconciliation commit and verification: the Nest bootstrap uses a global `ValidationPipe` with `whitelist`, `forbidNonWhitelisted` and `transform`.
 - DTO validation is implemented across registration, profile/privacy, recovery and other route surfaces, with class-validator constraints and class-transformer normalization for bounded strings, enums, arrays and query values.
 - Focused reconciliation verification passed 3/3 suites and 17/17 tests for registration fields, profile privacy/represented identity and recovery-review decisions/evidence.
