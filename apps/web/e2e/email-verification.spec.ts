@@ -36,6 +36,9 @@ async function mockVerificationSettings(page: import('@playwright/test').Page, i
   await page.route('**/identity/verification-status', async (route) =>
     route.fulfill({ json: initialStatus }),
   );
+  await page.route('**/identity/profile/phone', async (route) =>
+    route.fulfill({ json: { phoneNumber: null, verified: false, verifiedAt: null } }),
+  );
   await page.route('**/identity/mfa/status', async (route) =>
     route.fulfill({ json: { enabled: false, enrollmentPending: false, activatedAt: null } }),
   );

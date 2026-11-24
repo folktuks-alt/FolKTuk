@@ -401,11 +401,53 @@ describe('email verification database integration', () => {
 
   it('verifies a valid token and returns no token material', async () => {
     const fixture = await createVerificationFixture();
+    const [tokenBefore, userBefore] = await Promise.all([
+      prisma!.emailVerificationToken.findUnique({
+        where: { tokenHash: fixture.tokenHash },
+        select: { purpose: true, expiresAt: true, usedAt: true },
+      }),
+      prisma!.user.findUnique({
+        where: { id: fixture.userId },
+        select: { status: true, emailVerifiedAt: true },
+      }),
+    ]);
+    expect(tokenBefore).toMatchObject({ purpose: 'ACTIVATION', usedAt: null });
+    expect(tokenBefore?.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(userBefore).toEqual({
+      status: 'PENDING_VERIFICATION',
+      emailVerifiedAt: null,
+    });
+
     const response = await request(app!.getHttpServer())
       .post('/identity/verify-email')
       .set('x-forwarded-for', fixture.clientAddress)
-      .send({ token: fixture.rawToken })
-      .expect(201);
+      .send({ token: fixture.rawToken });
+    if (response.status !== 201) {
+      const [tokenAfter, userAfter] = await Promise.all([
+        prisma!.emailVerificationToken.findUnique({
+          where: { tokenHash: fixture.tokenHash },
+          select: { purpose: true, expiresAt: true, usedAt: true },
+        }),
+        prisma!.user.findUnique({
+          where: { id: fixture.userId },
+          select: { status: true, emailVerifiedAt: true },
+        }),
+      ]);
+      const diagnostic = JSON.stringify({
+        response: response.body,
+        tokenBefore: {
+          purpose: tokenBefore?.purpose,
+          expiresAt: tokenBefore?.expiresAt,
+          usedAt: tokenBefore?.usedAt,
+        },
+        tokenAfter,
+        userBefore,
+        userAfter,
+      }).split(fixture.rawToken).join('[redacted]')
+        .split(fixture.tokenHash).join('[redacted]');
+      throw new Error(diagnostic);
+    }
+    expect(response.status).toBe(201);
 
     expect(response.body).toEqual({ verified: true });
     expect(JSON.stringify(response.body)).not.toContain(fixture.rawToken);
