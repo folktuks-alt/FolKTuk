@@ -249,6 +249,13 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused reconciliation verification passed 4/4 suites and 27/27 tests across identity, recovery-review, Reviewer Administrator and user/profile surfaces.
 - Live provider, deployment, cookie/origin and migration evidence remain outside API documentation. The inventory is a route/authorization record, not an OpenAPI generation claim.
 
+## M1-082 configuration-documentation reconciliation
+
+- M1-082 is **implemented and verified** for repository configuration documentation.
+- `DATABASE_CONFIGURATION.md` reconciles environment-specific runtime/Prisma URLs, Neon branch isolation, Test and Staging host guards, TOTP key provisioning and Production migration blocking.
+- Development, Test, Staging and Production environment examples contain placeholders only. Staging migration/direct-host and production key/origin fields preserve the protected deployment boundaries.
+- No real secret or credential was added. Live environment provisioning, secret-manager configuration and deployment verification remain external authorization-dependent work.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
