@@ -244,6 +244,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-081 API-documentation reconciliation
 
+- M1-081 reconciliation commit: `0d36cbc` (`docs: reconcile M1-081 API documentation`).
 - M1-081 reconciliation source review found the supported identity, users, recovery, legal-hold and reviewer-administrator route inventory consistent with current Nest controllers.
 - Focused reconciliation verification passed 4/4 suites and 27/27 tests across identity, recovery-review, Reviewer Administrator and user/profile surfaces.
 - Live provider, deployment, cookie/origin and migration evidence remain outside API documentation. The inventory is a route/authorization record, not an OpenAPI generation claim.
