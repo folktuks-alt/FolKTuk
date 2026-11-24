@@ -203,6 +203,12 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Remaining M1-075 evidence is post-remediation guarded database and browser consistency, including unresolved historical full-browser failures and combined API/database/browser journeys. Database-backed reruns require explicit authorization for the guarded target.
 - No migration or database/provider operation was performed during the 2026-11-24 unit/browser reconciliation.
 
+## M1-076 failure-handling reconciliation
+
+- M1-076 repository handling is reconciled. Verification/recovery delivery fails closed to privacy-safe unavailable responses; notification dispatch retries boundedly, requeues interrupted sending work and exposes only bounded failure codes; database readiness returns a non-sensitive unavailable state.
+- Focused reconciliation verification passed 3/3 suites and 15/15 tests across verification-email provider failures, recovery notification retry/final-failure behavior and health readiness/liveness behavior.
+- Live provider outage, database outage and authentication-service interruption drills remain deployment-only. No live provider or database failure was induced.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
