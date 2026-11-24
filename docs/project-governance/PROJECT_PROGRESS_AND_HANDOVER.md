@@ -177,6 +177,14 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused retention verification is scheduled as repository unit evidence, but no database or deployment cleanup execution was performed.
 - The approved-purpose data inventory, external moderation-record inventory and live backup-retention evidence remain unresolved deployment/legal-operational conditions. This reconciliation does not add or assume an additional collection purpose or an approved geographic rule.
 
+## M1-073 secret protection reconciliation
+
+- M1-073 repository implementation is reconciled. Passwords use scrypt, refresh/recovery values use purpose-separated HKDF/HMAC/AES-GCM paths, and TOTP secrets use independent versioned AES-256-GCM key material bound to user and factor identifiers.
+- JWT configuration rejects missing, short and known placeholder secrets. Production and Staging require HTTPS origins and complete independent TOTP key rings; the keyring rejects missing/duplicate/noncanonical keys, active-version mismatch and JWT/JWT-derived key reuse.
+- Environment and Test guards isolate database credentials and block Production database administration without a protected workflow.
+- Focused reconciliation verification passed 5/5 suites and 78/78 tests across authentication crypto, TOTP crypto/keyring behavior, JWT/environment configuration, Neon database environment selection and the guarded Test database target.
+- Live Production/Staging secret provisioning, key backup/rotation execution, webhook secrets and secret-manager isolation remain deployment-only evidence. No secret was provisioned or changed and no database/provider operation was performed.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
