@@ -212,6 +212,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-077 transaction-integrity reconciliation
 
+- M1-077 reconciliation commit: `8588302` (`docs: reconcile M1-077 transaction integrity`).
 - M1-077 repository transaction integrity is reconciled across registration/identity, email change, password/recovery, MFA, lifecycle and Reviewer Administrator operations.
 - Consequential state changes use Prisma transactions, row locks where required, bounded interactive transaction options, conditional updates and atomic audit/session/token transitions. Unit evidence also covers rollback-style state preservation and duplicate/replay/concurrency rejection.
 - Focused reconciliation verification passed 6/6 suites and 98/98 tests across identity, email-change, recovery, MFA, account-lifecycle and reviewer-administration services.
