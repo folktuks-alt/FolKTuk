@@ -132,6 +132,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 ## M1-068 shared identity and authorization integration
 
 - M1-068 requires other first-release modules to consume identity and authorization capabilities consistently; the baseline does not require a central authorization matrix.
+- Implementation and governance commit: `566ea4e` (`fix: align optional auth with identity policy`).
 - Inspection found that `OptionalJwtAuthGuard` attached viewer identity after checking session and account activity, but did not enforce the recovery-restriction condition or current policy acceptance used by `JwtAuthGuard`.
 - The optional guard now checks for an active, verified, unrestricted account session and current required policy acceptance before attaching viewer identity. Anonymous access remains allowed; invalid or ineligible supplied credentials do not receive viewer context.
 - The focused `optional-jwt-auth.guard.spec.ts` passed 7/7, covering anonymous access, eligible viewer hydration, recovery-restricted session rejection, missing policy acceptance, invalid/expired tokens and malformed authorization headers. `git diff --check` passed.
