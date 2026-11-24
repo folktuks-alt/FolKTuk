@@ -242,6 +242,12 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused reconciliation verification passed 2/2 suites and 51/51 tests across database environment selection and guarded Test branch identity.
 - No migration or database operation was performed. Enabling a protected, human-approved Production migration workflow remains separate explicit authorization and deployment work; it must not be conflated with M1-080 satisfaction.
 
+## M1-081 API-documentation reconciliation
+
+- M1-081 reconciliation source review found the supported identity, users, recovery, legal-hold and reviewer-administrator route inventory consistent with current Nest controllers.
+- Focused reconciliation verification passed 4/4 suites and 27/27 tests across identity, recovery-review, Reviewer Administrator and user/profile surfaces.
+- Live provider, deployment, cookie/origin and migration evidence remain outside API documentation. The inventory is a route/authorization record, not an OpenAPI generation claim.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
