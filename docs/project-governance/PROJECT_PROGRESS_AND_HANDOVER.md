@@ -196,6 +196,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-075 security-testing reconciliation
 
+- M1-075 reconciliation commit: `23c20c7` (`docs: reconcile M1-075 security testing`).
 - M1-075 is **implemented, not fully verified** for production readiness.
 - Fresh repository verification completed on 2026-11-24: the full API unit suite passed 41/41 suites and 319/319 tests. The focused mocked Playwright account-security/account-recovery run passed 12/12 tests across MFA, password/session management, recovery links, lost-email and appeal journeys.
 - Preserved historical evidence remains relevant: guarded Neon integration reruns passed profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4; security reruns passed auth-session 15/15, MFA 4/4, verification 14/14 and recovery 8/8. The historical latest full guarded report remains 29/55 passing and 26/55 failing across 7 suites and must not be represented as green.
