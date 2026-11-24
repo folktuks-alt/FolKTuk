@@ -179,6 +179,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-073 secret protection reconciliation
 
+- M1-073 reconciliation commit: `b608405` (`docs: reconcile M1-073 secret protection`).
 - M1-073 repository implementation is reconciled. Passwords use scrypt, refresh/recovery values use purpose-separated HKDF/HMAC/AES-GCM paths, and TOTP secrets use independent versioned AES-256-GCM key material bound to user and factor identifiers.
 - JWT configuration rejects missing, short and known placeholder secrets. Production and Staging require HTTPS origins and complete independent TOTP key rings; the keyring rejects missing/duplicate/noncanonical keys, active-version mismatch and JWT/JWT-derived key reuse.
 - Environment and Test guards isolate database credentials and block Production database administration without a protected workflow.
