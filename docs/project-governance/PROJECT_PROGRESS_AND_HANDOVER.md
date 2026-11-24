@@ -296,7 +296,10 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-085 outstanding-conditions reconciliation
 
+- M1-085 reconciliation commit and final repository handover will be recorded in the same reconciliation commit.
 - M1-085 is **IMPLEMENTED AND VERIFIED** as a governance requirement: unresolved limitations and dependencies are recorded in the baseline, ownership, gap, component, database and handover records.
+- Serial reconciliation completed M1-071–M1-084 repository evidence. M1-071–M1-074, M1-076–M1-081 and M1-080 environment isolation have focused handovers; M1-075 remains not fully production-verified; M1-083 is partial; M1-084 live execution remains outstanding.
+- The latest repository handover remains not ready for Production. It is not an approval to migrate, provision privileged accounts, deploy Staging/Production or access external providers/databases.
 - **Resolved and verified:** M1-062 migration/persistence evidence; M1-080 environment isolation; M1-081 API documentation; M1-082 configuration documentation; M1-084 repository operational procedures.
 - **Implemented, awaiting external verification:** M1-078 monitoring evidence, M1-079 recovery drills, provider delivery, deployed TLS/cookie/origin behavior, TOTP provisioning and backup/moderation retention evidence.
 - **Partially satisfied:** M1-083 test evidence remains incomplete until stale totals and outstanding post-remediation integration/browser reconciliation are completed.
