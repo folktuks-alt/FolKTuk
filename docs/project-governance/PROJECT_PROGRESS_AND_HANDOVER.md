@@ -149,9 +149,18 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - No database environment or provider operation was accessed or performed.
 - M1-069 remains **implemented, not fully verified**. Real production-provider failures and deployed error-response behavior remain external verification conditions; no repository implementation deficiency was identified.
 
+## M1-070 audit record verification
+
+- M1-070 requires recording relevant sensitive and consequential operations. Repository writers and unit coverage already existed; the remaining deficiency was missing post-remediation database evidence for selected audit paths.
+- Added focused persistence assertions to the existing guarded integration specs for service-generated reviewer-administration events, MFA events and personal-data-export events. The reviewer-administration test verifies successful ordinary grant/revoke, a failed duplicate grant, two-person administrator request/approval, and expiration/replacement audit records. MFA checks include step-up, enrollment, activation, backup-code, successful verification and rejected-proof events. Export checks cover request, archive readiness and download events.
+- Guarded Neon Test verification completed on 2026-11-24: the three selected audit scenarios passed 3/3 in three specs. After adding failed-attempt assertions, the two affected selected cases passed 2/2 in two specs. No full integration suites were rerun.
+- Reused existing post-remediation guarded Test evidence rather than repeating it: auth-session 15/15, recovery 8/8, verification/email-change 14/14 and account-lifecycle 4/4 from 2026-11-22 include persisted audit assertions. The earlier 17/17 reviewer-administration unit tests continue to cover transaction and audit-failure behavior.
+- API integration test-source type-check passed; `git diff --check` passed. No migration was run. Only the approved Neon Test target was accessed; Development, Staging and Production were not accessed.
+- M1-070 is **implemented and verified** in repository source and guarded Test evidence. Production rollout and operational audit access remain deployment conditions; Component 6's conditional approval is unchanged.
+
 ## Outstanding work
 
-1. M1-068 repository correction and focused guard verification are complete. M1-069 repository error-response review is complete; proceed to M1-070 while retaining M1-068 broader integration and M1-069 external verification conditions.
+1. M1-068 and M1-069 repository work and M1-070 Test verification are complete. Proceed to M1-071 while retaining the documented external conditions.
 2. M1-003 global scope is approved (2026-11-22). Worldwide availability is subject to applicable laws, sanctions/service restrictions and operational capability. Preserve minimum age 15; do not add geographic registration fields or invented exclusion lists.
 3. M1-051 external backup/moderation-retention evidence is DEFERRED to deployment readiness. In-repository lifecycle, legal-hold and audit-retention behavior remains partially implemented and tested; no moderation model or backup integration was introduced.
 4. M1-078 repository monitoring and diagnostics are reconciled: privacy-safe liveness/readiness endpoints and Docker readiness integration are implemented, with preserved focused 3/3 health-controller evidence. No additional in-repository implementation gap is identified. The exact remaining release blocker is deployment-only: live alerting, operational dashboards, production diagnostics and monitoring-sufficiency evidence require an authorized deployed environment and operator-provisioned monitoring target. No external service or infrastructure was introduced.

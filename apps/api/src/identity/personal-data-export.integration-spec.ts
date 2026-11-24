@@ -226,6 +226,37 @@ describe('personal data export database integration', () => {
     const archive = await exportService.getDownload(owner.id, result.id);
     expect(Buffer.isBuffer(archive)).toBe(true);
 
+    const auditEvents = await prisma!.authAuditEvent.findMany({
+      where: {
+        userId: owner.id,
+        eventType: {
+          in: [
+            'personal_data_export_requested',
+            'personal_data_export_ready',
+            'personal_data_export_downloaded',
+          ],
+        },
+      },
+      select: { eventType: true, outcome: true, reason: true },
+    });
+    expect(auditEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        eventType: 'personal_data_export_requested',
+        outcome: 'success',
+        reason: 'owner_request',
+      }),
+      expect.objectContaining({
+        eventType: 'personal_data_export_ready',
+        outcome: 'success',
+        reason: 'archive_ready',
+      }),
+      expect.objectContaining({
+        eventType: 'personal_data_export_downloaded',
+        outcome: 'success',
+        reason: 'owner_download',
+      }),
+    ]));
+
     const files = unzipSync(archive);
     expect(Object.keys(files).sort()).toEqual([
       'README.txt',

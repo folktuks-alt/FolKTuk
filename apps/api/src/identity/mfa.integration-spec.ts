@@ -223,6 +223,80 @@ describe('MFA database integration', () => {
     expect(await prisma.mfaBackupCode.count({
       where: { userId, consumedAt: { not: null } },
     })).toBe(1);
+
+    const auditEvents = await prisma.authAuditEvent.findMany({
+      where: {
+        userId,
+        eventType: {
+          in: [
+            'step_up',
+            'mfa_enrollment',
+            'mfa_activation',
+            'mfa_backup_codes',
+            'mfa_verification',
+          ],
+        },
+      },
+      select: { eventType: true, outcome: true, reason: true },
+    });
+    expect(auditEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        eventType: 'step_up',
+        outcome: 'success',
+      }),
+      expect.objectContaining({
+        eventType: 'mfa_enrollment',
+        outcome: 'pending',
+      }),
+      expect.objectContaining({
+        eventType: 'mfa_activation',
+        outcome: 'success',
+      }),
+      expect.objectContaining({
+        eventType: 'mfa_backup_codes',
+        outcome: 'success',
+        reason: 'generated',
+      }),
+      expect.objectContaining({
+        eventType: 'mfa_verification',
+        outcome: 'success',
+        reason: 'backup_code',
+      }),
+    ]));
+  }, 30_000);
+
+  it('persists the audit event for a rejected MFA proof', async () => {
+    if (!prisma || !userId) throw new Error('MFA integration fixture was not initialized.');
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true },
+    });
+    const login = await identityService.login(
+      { identifier: user.email, password: TEST_PASSWORD },
+      TEST_IP_ADDRESS,
+    );
+    if (!login.mfaRequired) {
+      throw new Error('Password-only login incorrectly bypassed MFA.');
+    }
+
+    await expect(identityService.verifyMfaLogin(
+      login.challenge,
+      'invalid-proof',
+      TEST_IP_ADDRESS,
+    )).rejects.toMatchObject({ status: 401 });
+
+    await expect(prisma.authAuditEvent.findFirst({
+      where: {
+        userId,
+        eventType: 'mfa_verification',
+        outcome: 'failure',
+        reason: 'login_proof_invalid',
+      },
+      select: { id: true, ipHash: true },
+    })).resolves.toEqual({
+      id: expect.any(String),
+      ipHash: authCrypto.hashValue('audit-ip', TEST_IP_ADDRESS),
+    });
   }, 30_000);
 
   it('permits at most one concurrent login using the same TOTP counter', async () => {
