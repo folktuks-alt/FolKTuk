@@ -151,6 +151,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-070 audit record verification
 
+- M1-070 implementation and verification commit: `008a64005d5908a5f64dff2d1e8b052a041f762b` (`test: verify M1-070 audit persistence`).
 - M1-070 requires recording relevant sensitive and consequential operations. Repository writers and unit coverage already existed; the remaining deficiency was missing post-remediation database evidence for selected audit paths.
 - Added focused persistence assertions to the existing guarded integration specs for service-generated reviewer-administration events, MFA events and personal-data-export events. The reviewer-administration test verifies successful ordinary grant/revoke, a failed duplicate grant, two-person administrator request/approval, and expiration/replacement audit records. MFA checks include step-up, enrollment, activation, backup-code, successful verification and rejected-proof events. Export checks cover request, archive readiness and download events.
 - Guarded Neon Test verification completed on 2026-11-24: the three selected audit scenarios passed 3/3 in three specs. After adding failed-attempt assertions, the two affected selected cases passed 2/2 in two specs. No full integration suites were rerun.
