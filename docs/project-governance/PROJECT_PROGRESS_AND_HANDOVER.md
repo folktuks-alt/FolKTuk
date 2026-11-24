@@ -139,9 +139,18 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - No database environment was accessed; no migration or provider operation was needed or performed.
 - M1-068 is **implemented, not fully verified**. Broader cross-module and deployed integration evidence remains outstanding; no central authorization matrix was introduced.
 
+## M1-069 error privacy reconciliation
+
+- M1-069 requires that errors do not expose passwords, tokens, private information or internal implementation details.
+- Repository-only source review covered the Nest bootstrap/validation pipeline and API exception paths. No custom global exception filter returns unknown exception messages; Nest's default handling is used. Reviewed API exceptions use fixed, user-facing messages rather than interpolated credentials, tokens, private data or raw provider errors.
+- Authentication and recovery use generic responses for unknown identities and invalid credentials/links. The email webhook maps rejected requests to a generic unavailable response; the phone-verification path returns a generic unavailable response; personal-data export and readiness failures also return generic unavailable responses.
+- Reused recorded evidence rather than repeating tests: focused identity unit tests passed 34/34 and recovery unit tests passed 20/20 on 2026-11-22; the focused recovery browser journey passed 3/3 on 2026-11-22. Existing tests also cover the email-provider unavailable response and privacy-safe export/readiness failures; no suites were rerun for this reconciliation.
+- No database environment or provider operation was accessed or performed.
+- M1-069 remains **implemented, not fully verified**. Real production-provider failures and deployed error-response behavior remain external verification conditions; no repository implementation deficiency was identified.
+
 ## Outstanding work
 
-1. M1-068 repository correction and focused guard verification are complete; proceed to M1-069 in the approved sequence. Broader deployed integration evidence remains separate.
+1. M1-068 repository correction and focused guard verification are complete. M1-069 repository error-response review is complete; proceed to M1-070 while retaining M1-068 broader integration and M1-069 external verification conditions.
 2. M1-003 global scope is approved (2026-11-22). Worldwide availability is subject to applicable laws, sanctions/service restrictions and operational capability. Preserve minimum age 15; do not add geographic registration fields or invented exclusion lists.
 3. M1-051 external backup/moderation-retention evidence is DEFERRED to deployment readiness. In-repository lifecycle, legal-hold and audit-retention behavior remains partially implemented and tested; no moderation model or backup integration was introduced.
 4. M1-078 repository monitoring and diagnostics are reconciled: privacy-safe liveness/readiness endpoints and Docker readiness integration are implemented, with preserved focused 3/3 health-controller evidence. No additional in-repository implementation gap is identified. The exact remaining release blocker is deployment-only: live alerting, operational dashboards, production diagnostics and monitoring-sufficiency evidence require an authorized deployed environment and operator-provisioned monitoring target. No external service or infrastructure was introduced.
