@@ -2,7 +2,7 @@
 
 **Status:** CURRENT PROJECT RECORD
 **Version:** 1.1
-**Last updated:** 2026-11-23
+**Last updated:** 2026-11-24
 
 ## Required handover fields
 
@@ -109,6 +109,15 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Repository-only controller-to-catalog consistency check completed. No tests, database checks or migrations were run; previously recorded Reviewer Administrator evidence remains 17/17 focused tests, Prisma schema validation and API type-check.
 - M1-065 remains **implemented, not fully verified**: live frontend/API consistency and remaining browser/database evidence are outstanding. API versioning and OpenAPI conventions remain open owner decisions.
 - Applying the migration and provisioning an initial reviewer administrator remain separate protected operational tasks. No account was provisioned; production migration requires explicit user authorization.
+
+## M1-066 frontend integration reconciliation
+
+- M1-066 scope is frontend authentication and account-management experiences working with the API, not construction of the separately planned Admin Frontend.
+- Repository implementation is established through `apps/web/lib/api.ts`, `apps/web/components/auth-context.tsx`, the authentication/account-security/account-management components, and route-aligned mocked Playwright journeys.
+- Reused focused browser evidence: auth-refresh 4/4, account-security 3/3, account-management 3/3, and user journeys 8/8 passed. These totals are preserved separately; no historical aggregate is combined from the different recorded runs.
+- Account-management and Component 2/6 evidence cover login/session hydration, refresh/401 handling, MFA and password/session flows, lifecycle deactivation/reactivation/deletion feedback, and policy acceptance at the frontend/API contract boundary.
+- Historical broader browser runs contain separately recorded failures and component-boundary inconsistencies. They do not establish a reproducible additional implementation defect where the focused route and lifecycle journeys pass; no completed test or audit is repeated for this reconciliation.
+- M1-066 status is **implemented, not fully verified**. Live deployed HTTPS origin, CORS/trusted-origin, secure refresh-cookie and production browser behavior remain external deployment evidence. No database environment was accessed and no migration or provider operation was performed.
 
 ## Outstanding work
 
