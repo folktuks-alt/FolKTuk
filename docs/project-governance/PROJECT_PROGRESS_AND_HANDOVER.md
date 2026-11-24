@@ -103,7 +103,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 ## M1-065 Reviewer Administrator API catalog reconciliation
 
 - Reviewer Administrator implementation commit: `8329c8552fb0db8e7f83c2b683a3c5ef6a1735d9` (`feat: implement reviewer administrator governance`).
-- Migration `20261123043000_add_reviewer_administrator_governance` is committed as source; it has **not** been applied.
+- Migration `20261123043000_add_reviewer_administrator_governance` was committed as source and was unapplied in the earlier pre-M1-067 handover. M1-067 later applied it to guarded Neon Test on 2026-11-24.
 - No database environment was accessed and no Neon operation was performed for this reconciliation.
 - `IDENTITY_AUTHENTICATION_API.md` now inventories the four implemented Reviewer Administrator routes with their HTTP methods, paths, authentication and authorization guards, purpose, DTO request fields and successful response fields. Those entries were checked against the controller, guards, DTOs and service return values. Existing catalog entries were preserved.
 - Repository-only controller-to-catalog consistency check completed. No tests, database checks or migrations were run; previously recorded Reviewer Administrator evidence remains 17/17 focused tests, Prisma schema validation and API type-check.
@@ -118,6 +118,15 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Account-management and Component 2/6 evidence cover login/session hydration, refresh/401 handling, MFA and password/session flows, lifecycle deactivation/reactivation/deletion feedback, and policy acceptance at the frontend/API contract boundary.
 - Historical broader browser runs contain separately recorded failures and component-boundary inconsistencies. They do not establish a reproducible additional implementation defect where the focused route and lifecycle journeys pass; no completed test or audit is repeated for this reconciliation.
 - M1-066 status is **implemented, not fully verified**. Live deployed HTTPS origin, CORS/trusted-origin, secure refresh-cookie and production browser behavior remain external deployment evidence. No database environment was accessed and no migration or provider operation was performed.
+
+## M1-067 database consistency reconciliation
+
+- M1-067 scope is preservation of account and identity relationship integrity through Prisma relations, uniqueness constraints and transactional persistence.
+- The exact pending migration was identified, its Test target was guarded and verified, and migration `20261123043000_add_reviewer_administrator_governance` was applied to the Neon Test branch on 2026-11-24. Subsequent migration status reports all 27 migrations applied.
+- Focused guarded Test verification passed 3/3: migration recording, reviewer grant and administrator-change relations (including revoked-by and audit recipient links), invalid foreign-key rejection, and pending-request uniqueness with replacement after terminal expiration.
+- Prisma schema validation and API type-check passed.
+- No Development, Staging or Production database environment was accessed. No migration was applied outside Neon Test.
+- Live rollout to other environments and deployment verification remain external.
 
 ## Outstanding work
 
