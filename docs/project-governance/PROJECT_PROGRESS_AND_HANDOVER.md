@@ -121,6 +121,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-067 database consistency reconciliation
 
+- M1-067 verification and governance commit: `ef5f1b11c05c6aa79fd2e912cf10c3812cfaf8d5` (`test: verify M1-067 database consistency`).
 - M1-067 scope is preservation of account and identity relationship integrity through Prisma relations, uniqueness constraints and transactional persistence.
 - The exact pending migration was identified, its Test target was guarded and verified, and migration `20261123043000_add_reviewer_administrator_governance` was applied to the Neon Test branch on 2026-11-24. Subsequent migration status reports all 27 migrations applied.
 - Focused guarded Test verification passed 3/3: migration recording, reviewer grant and administrator-change relations (including revoked-by and audit recipient links), invalid foreign-key rejection, and pending-request uniqueness with replacement after terminal expiration.
