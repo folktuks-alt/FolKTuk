@@ -168,10 +168,12 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-072 repository data-minimization reconciliation
 
+- M1-072 reconciliation commit: `20dd26b` (`docs: reconcile M1-072 data minimization`).
 - M1-072 repository implementation and evidence are reconciled.
 - Authentication, verification and audit records use bounded fields; raw passwords, tokens, cookies, authorization headers and raw IP addresses are not stored. Sessions and audits use sanitized device descriptions and purpose-separated keyed IP/identifier hashes where correlation is required.
 - Recovery and MFA data use purpose-separated hashes or application-layer encryption with expiry and bounded retention. Recovery evidence and sensitive case fields are redacted or deleted by terminal-state retention, and legal holds exclude deletion/redaction.
 - Authentication and verification audit events have an established 180-day cutoff. Recovery evidence, notifications, requests, rate limits, MFA challenges and assertions have scoped retention cleanup. Account lifecycle cleanup has a 30-day grace and 180-day lifecycle/hold evidence policy.
+- Focused reconciliation verification passed 4/4 suites and 22/22 tests across audit retention, recovery retention, personal-data export and privacy projections.
 - Focused retention verification is scheduled as repository unit evidence, but no database or deployment cleanup execution was performed.
 - The approved-purpose data inventory, external moderation-record inventory and live backup-retention evidence remain unresolved deployment/legal-operational conditions. This reconciliation does not add or assume an additional collection purpose or an approved geographic rule.
 
