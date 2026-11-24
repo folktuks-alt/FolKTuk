@@ -234,6 +234,13 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused reconciliation verification passed 3/3 suites and 19/19 tests across auth-session retry/same-key behavior, recovery notification retry/interruption behavior and refresh/recovery encryption.
 - Live provider-outage, database interruption and deployed recovery drills remain authorized operational evidence. No live outage or database/provider operation was performed.
 
+## M1-080 environment-isolation reconciliation
+
+- M1-080 is **implemented and verified**.
+- Environment-specific configuration, strict APP_ENV/NODE_ENV parity, separate Neon Test branch guards and Production database-administration blocking are implemented. Ordinary CI receives no database credentials.
+- Focused reconciliation verification passed 2/2 suites and 51/51 tests across database environment selection and guarded Test branch identity.
+- No migration or database operation was performed. Enabling a protected, human-approved Production migration workflow remains separate explicit authorization and deployment work; it must not be conflated with M1-080 satisfaction.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
