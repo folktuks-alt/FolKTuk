@@ -194,6 +194,14 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused reconciliation verification passed 3/3 suites and 17/17 tests for registration fields, profile privacy/represented identity and recovery-review decisions/evidence.
 - No implementation defect was identified. Remaining browser/server edge consistency is included in M1-075 and subsequent live browser/deployment verification; no migration or database/provider operation was performed.
 
+## M1-075 security-testing reconciliation
+
+- M1-075 is **implemented, not fully verified** for production readiness.
+- Fresh repository verification completed on 2026-11-24: the full API unit suite passed 41/41 suites and 319/319 tests. The focused mocked Playwright account-security/account-recovery run passed 12/12 tests across MFA, password/session management, recovery links, lost-email and appeal journeys.
+- Preserved historical evidence remains relevant: guarded Neon integration reruns passed profile/privacy 7/7, recovery 8/8, email verification 14/14 and account lifecycle 4/4; security reruns passed auth-session 15/15, MFA 4/4, verification 14/14 and recovery 8/8. The historical latest full guarded report remains 29/55 passing and 26/55 failing across 7 suites and must not be represented as green.
+- Remaining M1-075 evidence is post-remediation guarded database and browser consistency, including unresolved historical full-browser failures and combined API/database/browser journeys. Database-backed reruns require explicit authorization for the guarded target.
+- No migration or database/provider operation was performed during the 2026-11-24 unit/browser reconciliation.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
