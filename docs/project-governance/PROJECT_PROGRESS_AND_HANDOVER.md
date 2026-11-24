@@ -228,6 +228,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-079 retry and interruption reconciliation
 
+- M1-079 reconciliation commit: `64ade58` (`docs: reconcile M1-079 retry recovery`).
 - M1-079 repository recovery behavior is reconciled. Refresh rotation preserves an encrypted successor for a bounded same-key retry and uses row locks plus replay/reuse prevention. Consequential recovery and token operations remain transactional.
 - Recovery notification dispatch claims pending work atomically, retries boundedly, requeues interrupted `SENDING` work and marks terminal interrupted/failed deliveries with bounded failure codes.
 - Focused reconciliation verification passed 3/3 suites and 19/19 tests across auth-session retry/same-key behavior, recovery notification retry/interruption behavior and refresh/recovery encryption.
