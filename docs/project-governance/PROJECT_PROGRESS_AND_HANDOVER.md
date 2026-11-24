@@ -210,6 +210,13 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused reconciliation verification passed 3/3 suites and 15/15 tests across verification-email provider failures, recovery notification retry/final-failure behavior and health readiness/liveness behavior.
 - Live provider outage, database outage and authentication-service interruption drills remain deployment-only. No live provider or database failure was induced.
 
+## M1-077 transaction-integrity reconciliation
+
+- M1-077 repository transaction integrity is reconciled across registration/identity, email change, password/recovery, MFA, lifecycle and Reviewer Administrator operations.
+- Consequential state changes use Prisma transactions, row locks where required, bounded interactive transaction options, conditional updates and atomic audit/session/token transitions. Unit evidence also covers rollback-style state preservation and duplicate/replay/concurrency rejection.
+- Focused reconciliation verification passed 6/6 suites and 98/98 tests across identity, email-change, recovery, MFA, account-lifecycle and reviewer-administration services.
+- Live guarded-database concurrency and post-remediation database consistency remain verification conditions requiring explicit Test authorization. No database environment or migration was accessed.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
