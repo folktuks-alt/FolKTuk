@@ -161,13 +161,14 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-071 sensitive-record access reconciliation
 
+- M1-071 reconciliation commit: `4c2e112` (`docs: reconcile M1-071 access restrictions`).
 - M1-071 is **implemented and verified at the application level**. `JwtAuthGuard` requires an active, verified, unrestricted account session and current policy acceptance; recovery-review and account-hold routes additionally require authenticated role-shaped reviewer grants; Reviewer Administrator routes require JWT plus an active reviewer-administrator grant; public profile projections omit email and expose legal name only to the profile owner.
 - Focused reconciliation verification passed 5/5 suites and 25/25 tests: recovery-review controller role metadata, recovery-reviewer guard, Reviewer Administrator controller guards, Reviewer Administrator guard, and public/private profile privacy projections.
 - Deployed authorization configuration and live database/browser verification remain external deployment evidence. No migration or database/provider operation was performed for this reconciliation.
 
 ## Outstanding work
 
-1. M1-068 and M1-069 repository work and M1-070 Test verification are complete. Proceed to M1-071 while retaining the documented external conditions.
+1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
 2. M1-003 global scope is approved (2026-11-22). Worldwide availability is subject to applicable laws, sanctions/service restrictions and operational capability. Preserve minimum age 15; do not add geographic registration fields or invented exclusion lists.
 3. M1-051 external backup/moderation-retention evidence is DEFERRED to deployment readiness. In-repository lifecycle, legal-hold and audit-retention behavior remains partially implemented and tested; no moderation model or backup integration was introduced.
 4. M1-078 repository monitoring and diagnostics are reconciled: privacy-safe liveness/readiness endpoints and Docker readiness integration are implemented, with preserved focused 3/3 health-controller evidence. No additional in-repository implementation gap is identified. The exact remaining release blocker is deployment-only: live alerting, operational dashboards, production diagnostics and monitoring-sufficiency evidence require an authorized deployed environment and operator-provisioned monitoring target. No external service or infrastructure was introduced.
