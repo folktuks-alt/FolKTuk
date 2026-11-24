@@ -546,13 +546,18 @@ export class IdentityController {
   }
 
   private refreshCookieName() {
-    return this.configService.get<string>('APP_ENV') === 'production'
+    return this.isSecureEnvironment()
       ? '__Host-folktuk_refresh'
       : 'folktuk_refresh';
   }
 
+  private isSecureEnvironment() {
+    const appEnvironment = this.configService.get<string>('APP_ENV');
+    return appEnvironment === 'production' || appEnvironment === 'staging';
+  }
+
   private cookieOptions() {
-    const secure = this.configService.get<string>('APP_ENV') === 'production';
+    const secure = this.isSecureEnvironment();
     return {
       httpOnly: true,
       secure,

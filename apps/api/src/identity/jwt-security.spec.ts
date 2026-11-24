@@ -60,6 +60,37 @@ describe('JWT security configuration', () => {
     }).WEB_APP_URL).toBe('https://app.example.com');
   });
 
+  it('requires a valid HTTPS web origin and independent TOTP key ring in Staging', () => {
+    const stagingConfig = {
+      JWT_SECRET: validSecret,
+      APP_ENV: 'staging',
+      NODE_ENV: 'production',
+      WEB_APP_URL: 'https://staging.example.com',
+    };
+    const stagingTotpConfiguration = {
+      MFA_TOTP_ACTIVE_KEY_VERSION: 'staging-v1',
+      MFA_TOTP_KEYRING_JSON: JSON.stringify({
+        'staging-v1': Buffer.alloc(32, 0x32).toString('base64url'),
+      }),
+    };
+
+    expect(() => validateEnvironment({
+      JWT_SECRET: validSecret,
+      APP_ENV: 'staging',
+    })).toThrow('WEB_APP_URL must be configured for staging.');
+    expect(() => validateEnvironment({
+      ...stagingConfig,
+      WEB_APP_URL: 'http://staging.example.com',
+      ...stagingTotpConfiguration,
+    })).toThrow('HTTPS origin');
+    expect(() => validateEnvironment(stagingConfig))
+      .toThrow('MFA_TOTP_KEYRING_JSON must contain');
+    expect(validateEnvironment({
+      ...stagingConfig,
+      ...stagingTotpConfiguration,
+    }).WEB_APP_URL).toBe('https://staging.example.com');
+  });
+
   it('requires an independent versioned TOTP key ring in production', () => {
     const productionConfig = {
       JWT_SECRET: validSecret,

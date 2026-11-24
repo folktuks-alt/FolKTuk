@@ -42,8 +42,11 @@ export function validateEnvironment(config: Record<string, unknown>) {
   const webAppUrl = typeof config.WEB_APP_URL === 'string'
     ? config.WEB_APP_URL.trim()
     : '';
-  if (config.APP_ENV === 'production' && !webAppUrl) {
-    throw new Error('WEB_APP_URL must be configured for production.');
+  if (
+    (config.APP_ENV === 'production' || config.APP_ENV === 'staging') &&
+    !webAppUrl
+  ) {
+    throw new Error(`WEB_APP_URL must be configured for ${config.APP_ENV}.`);
   }
   if (webAppUrl) {
     let parsedWebAppUrl: URL;

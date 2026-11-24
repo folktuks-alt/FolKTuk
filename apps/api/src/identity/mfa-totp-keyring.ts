@@ -82,12 +82,14 @@ export function validateMfaTotpKeyConfiguration(
 ): void {
   const keyRing = config.MFA_TOTP_KEYRING_JSON;
   const activeKeyVersion = config.MFA_TOTP_ACTIVE_KEY_VERSION;
-  const isProduction =
-    config.APP_ENV === 'production' || config.NODE_ENV === 'production';
+  const requiresKeyRing =
+    config.APP_ENV === 'production' ||
+    config.APP_ENV === 'staging' ||
+    config.NODE_ENV === 'production';
   const isPartiallyConfigured =
     keyRing !== undefined || activeKeyVersion !== undefined;
 
-  if (!isProduction && !isPartiallyConfigured) return;
+  if (!requiresKeyRing && !isPartiallyConfigured) return;
   parseMfaTotpKeyRing(keyRing, activeKeyVersion, jwtSecret);
 }
 

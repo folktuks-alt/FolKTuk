@@ -243,35 +243,40 @@ describe('IdentityController authentication cookies and refresh origin', () => {
     )).toContain(JwtAuthGuard);
   });
 
-  it('sets production refresh cookies as HttpOnly, Secure, and SameSite=None', async () => {
-    const { controller, identityService } = createController({ APP_ENV: 'production' });
-    const response = createCookieResponse();
+  it.each(['production', 'staging'])(
+    'sets %s refresh cookies as HttpOnly, Secure, and SameSite=None',
+    async (appEnvironment) => {
+      const { controller, identityService } = createController({
+        APP_ENV: appEnvironment,
+      });
+      const response = createCookieResponse();
 
-    await expect(controller.login(
-      { identifier: 'person@example.test', password: 'password' } as never,
-      { ip: '127.0.0.1', headers: { 'user-agent': 'Chrome/142 Windows NT 10.0' } },
-      response,
-    )).resolves.toEqual({
-      accessToken: 'access-token',
-      user: { id: 'user-1' },
-    });
+      await expect(controller.login(
+        { identifier: 'person@example.test', password: 'password' } as never,
+        { ip: '127.0.0.1', headers: { 'user-agent': 'Chrome/142 Windows NT 10.0' } },
+        response,
+      )).resolves.toEqual({
+        accessToken: 'access-token',
+        user: { id: 'user-1' },
+      });
 
-    expect(response.cookie).toHaveBeenCalledWith(
-      '__Host-folktuk_refresh',
-      'refresh-token',
-      expect.objectContaining({
-        httpOnly: true,
-        secure: true,
-        sameSite: 'none',
-        path: '/',
-      }),
-    );
-    expect(identityService.login).toHaveBeenCalledWith(
-      { identifier: 'person@example.test', password: 'password' },
-      '127.0.0.1',
-      'Chrome/142 Windows NT 10.0',
-    );
-  });
+      expect(response.cookie).toHaveBeenCalledWith(
+        '__Host-folktuk_refresh',
+        'refresh-token',
+        expect.objectContaining({
+          httpOnly: true,
+          secure: true,
+          sameSite: 'none',
+          path: '/',
+        }),
+      );
+      expect(identityService.login).toHaveBeenCalledWith(
+        { identifier: 'person@example.test', password: 'password' },
+        '127.0.0.1',
+        'Chrome/142 Windows NT 10.0',
+      );
+    },
+  );
 
   it('sets a local refresh cookie as HttpOnly and SameSite=Lax', async () => {
     const { controller } = createController({ APP_ENV: 'development' });
