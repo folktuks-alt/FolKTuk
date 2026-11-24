@@ -277,6 +277,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 
 ## M1-084 operational-procedure reconciliation
 
+- M1-084 reconciliation commit: `f23d030` (`docs: reconcile M1-084 operational procedures`).
 - M1-084 is **implemented; live execution remains outstanding**.
 - `OPERATIONAL_PROCEDURES.md` consolidates migration/rollback, TOTP provisioning/rotation/lost-key recovery, reviewer operations, notification/provider/scheduled-job failure handling, account deletion/backup lifecycle and incident evidence.
 - The procedures explicitly require target authorization and prohibit migration, Production access, provider actions or backup changes as repository actions by themselves.
