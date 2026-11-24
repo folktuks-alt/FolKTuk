@@ -218,6 +218,13 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused reconciliation verification passed 6/6 suites and 98/98 tests across identity, email-change, recovery, MFA, account-lifecycle and reviewer-administration services.
 - Live guarded-database concurrency and post-remediation database consistency remain verification conditions requiring explicit Test authorization. No database environment or migration was accessed.
 
+## M1-078 monitoring reconciliation
+
+- M1-078 repository monitoring/diagnostics are reconciled; no in-repository implementation gap was identified.
+- `/health/live` reports process liveness without infrastructure details, `/health/ready` checks database readiness and returns privacy-safe HTTP 503 data, and Docker Compose configurations use `/health/ready` as the API healthcheck.
+- Existing logging and failure paths avoid sensitive payload logging. The focus is privacy-safe availability and operational diagnostics, not an invented metrics or dashboard product.
+- Live alerting, dashboards, production diagnostics, monitoring-sufficiency checks and the selected operator/monitoring target remain authorized-deployment evidence.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
