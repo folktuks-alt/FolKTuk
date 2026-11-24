@@ -257,6 +257,23 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Development, Test, Staging and Production environment examples contain placeholders only. Staging migration/direct-host and production key/origin fields preserve the protected deployment boundaries.
 - No real secret or credential was added. Live environment provisioning, secret-manager configuration and deployment verification remain external authorization-dependent work.
 
+## M1-083 evidence-ledger reconciliation
+
+- Fresh 2026-11-24 evidence is recorded separately:
+  - API unit suite: 41 suites / 319 tests passed.
+  - Focused account-security/account-recovery Playwright: 12/12 passed.
+  - M1-071: 5 suites / 25 tests passed.
+  - M1-072: 4 suites / 22 tests passed.
+  - M1-073: 5 suites / 78 tests passed.
+  - M1-074: 3 suites / 17 tests passed.
+  - M1-076: 3 suites / 15 tests passed.
+  - M1-077: 6 suites / 98 tests passed.
+  - M1-079: 3 suites / 19 tests passed.
+  - M1-080: 2 suites / 51 tests passed.
+  - M1-081: 4 suites / 27 tests passed.
+- Historical evidence remains separately classified: guarded Neon integration reruns, 2026-11-20 unit/browser totals, and the non-green 7-suite/55-test full integration report.
+- No totals are combined across runs or represented as an all-suite green result. The unresolved historical full browser failures and remaining post-remediation database/browser reconciliation remain M1-083 gaps.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
