@@ -197,6 +197,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 ## M1-075 security-testing reconciliation
 
 - M1-075 reconciliation commit: `23c20c7` (`docs: reconcile M1-075 security testing`).
+- Follow-up M1-075 verification commit: `f730aca7b00765c85eebf81089ec0ba50d4e62bd` (`test: reconcile M1-075 verification evidence`). The exact guarded Test verification integration spec passed 14/14 after the diagnostic helper correction; no migration ran and no non-Test environment was accessed.
 - M1-075 is **implemented, not fully verified** for production readiness.
 - Fresh repository verification completed on 2026-11-24: the full API unit suite passed 41/41 suites and 319/319 tests. The focused mocked Playwright account-security/account-recovery run passed 12/12 tests across MFA, password/session management, recovery links, lost-email and appeal journeys.
 - Additional database-free checks on 2026-11-24 passed API identity-controller/JWT configuration tests 27/27 and API type-check. The mocked email-verification browser spec initially passed 8/10; its two failures were caused by a missing mock for the optional phone-status request. After adding that mock, the spec passed 10/10. This verifies mocked browser behavior, not live API/database consistency.
