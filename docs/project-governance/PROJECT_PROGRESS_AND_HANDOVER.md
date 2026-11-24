@@ -186,6 +186,13 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused reconciliation verification passed 5/5 suites and 78/78 tests across authentication crypto, TOTP crypto/keyring behavior, JWT/environment configuration, Neon database environment selection and the guarded Test database target.
 - Live Production/Staging secret provisioning, key backup/rotation execution, webhook secrets and secret-manager isolation remain deployment-only evidence. No secret was provisioned or changed and no database/provider operation was performed.
 
+## M1-074 input-validation reconciliation
+
+- M1-074 reconciliation commit and verification: the Nest bootstrap uses a global `ValidationPipe` with `whitelist`, `forbidNonWhitelisted` and `transform`.
+- DTO validation is implemented across registration, profile/privacy, recovery and other route surfaces, with class-validator constraints and class-transformer normalization for bounded strings, enums, arrays and query values.
+- Focused reconciliation verification passed 3/3 suites and 17/17 tests for registration fields, profile privacy/represented identity and recovery-review decisions/evidence.
+- No implementation defect was identified. Remaining browser/server edge consistency is included in M1-075 and subsequent live browser/deployment verification; no migration or database/provider operation was performed.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
