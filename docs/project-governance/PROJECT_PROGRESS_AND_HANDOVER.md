@@ -166,6 +166,15 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 - Focused reconciliation verification passed 5/5 suites and 25/25 tests: recovery-review controller role metadata, recovery-reviewer guard, Reviewer Administrator controller guards, Reviewer Administrator guard, and public/private profile privacy projections.
 - Deployed authorization configuration and live database/browser verification remain external deployment evidence. No migration or database/provider operation was performed for this reconciliation.
 
+## M1-072 repository data-minimization reconciliation
+
+- M1-072 repository implementation and evidence are reconciled.
+- Authentication, verification and audit records use bounded fields; raw passwords, tokens, cookies, authorization headers and raw IP addresses are not stored. Sessions and audits use sanitized device descriptions and purpose-separated keyed IP/identifier hashes where correlation is required.
+- Recovery and MFA data use purpose-separated hashes or application-layer encryption with expiry and bounded retention. Recovery evidence and sensitive case fields are redacted or deleted by terminal-state retention, and legal holds exclude deletion/redaction.
+- Authentication and verification audit events have an established 180-day cutoff. Recovery evidence, notifications, requests, rate limits, MFA challenges and assertions have scoped retention cleanup. Account lifecycle cleanup has a 30-day grace and 180-day lifecycle/hold evidence policy.
+- Focused retention verification is scheduled as repository unit evidence, but no database or deployment cleanup execution was performed.
+- The approved-purpose data inventory, external moderation-record inventory and live backup-retention evidence remain unresolved deployment/legal-operational conditions. This reconciliation does not add or assume an additional collection purpose or an approved geographic rule.
+
 ## Outstanding work
 
 1. M1-068 through M1-071 repository work is reconciled. Proceed to M1-072 while retaining the documented external deployment and verification conditions.
