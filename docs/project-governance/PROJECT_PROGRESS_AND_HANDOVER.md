@@ -142,6 +142,7 @@ The reconciliation outcome is **M1-056–M1-059 are IMPLEMENTED AND VERIFIED** f
 ## M1-069 error privacy reconciliation
 
 - M1-069 requires that errors do not expose passwords, tokens, private information or internal implementation details.
+- Governance reconciliation commit: `62c17fc` (`docs: reconcile M1-069 error privacy evidence`).
 - Repository-only source review covered the Nest bootstrap/validation pipeline and API exception paths. No custom global exception filter returns unknown exception messages; Nest's default handling is used. Reviewed API exceptions use fixed, user-facing messages rather than interpolated credentials, tokens, private data or raw provider errors.
 - Authentication and recovery use generic responses for unknown identities and invalid credentials/links. The email webhook maps rejected requests to a generic unavailable response; the phone-verification path returns a generic unavailable response; personal-data export and readiness failures also return generic unavailable responses.
 - Reused recorded evidence rather than repeating tests: focused identity unit tests passed 34/34 and recovery unit tests passed 20/20 on 2026-11-22; the focused recovery browser journey passed 3/3 on 2026-11-22. Existing tests also cover the email-provider unavailable response and privacy-safe export/readiness failures; no suites were rerun for this reconciliation.
