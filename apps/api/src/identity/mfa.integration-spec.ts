@@ -317,6 +317,9 @@ describe('MFA database integration', () => {
       ? factor.lastAcceptedCounter + 1n
       : currentCounter;
     const code = generateTotpAtCounter(totpSecret, counter);
+    const activeSessionsBefore = await prisma.authSession.count({
+      where: { userId, revokedAt: null },
+    });
     const results = await Promise.allSettled([
       identityService.verifyMfaLogin(firstLogin.challenge, code, TEST_IP_ADDRESS),
       identityService.verifyMfaLogin(secondLogin.challenge, code, TEST_IP_ADDRESS),
@@ -326,7 +329,7 @@ describe('MFA database integration', () => {
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
     expect(await prisma.authSession.count({
       where: { userId, revokedAt: null },
-    })).toBe(2);
+    })).toBe(activeSessionsBefore + 1);
   }, 30_000);
 
   it('rejects every MFA mutation without a single-use step-up assertion', async () => {

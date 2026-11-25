@@ -131,6 +131,66 @@ const validInput = {
 };
 const testClientAddress = '203.0.113.10';
 
+describe('IdentityService authenticated current user', () => {
+  it('returns the current active user with the profile fields used by the web client', async () => {
+    const { service, prisma } = createService();
+    const currentUser = {
+      id: 'u1',
+      email: validInput.email,
+      emailVerifiedAt: new Date(),
+      status: 'ACTIVE',
+      createdAt: new Date(),
+      profile: {
+        username: validInput.folkId,
+        displayName: validInput.displayName,
+        bio: 'A profile bio',
+        avatarUrl: null,
+        bannerUrl: null,
+        interests: ['music'],
+        visibility: 'PUBLIC',
+      },
+    };
+    prisma.user.findFirst.mockResolvedValue(currentUser as never);
+
+    await expect(service.getAuthenticatedUser('u1')).resolves.toEqual(currentUser);
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'u1',
+        status: 'ACTIVE',
+        emailVerifiedAt: { not: null },
+        recoveryRestrictedAt: null,
+      },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+        status: true,
+        createdAt: true,
+        profile: {
+          select: {
+            username: true,
+            displayName: true,
+            bio: true,
+            avatarUrl: true,
+            bannerUrl: true,
+            interests: true,
+            visibility: true,
+          },
+        },
+      },
+    });
+  });
+
+  it('rejects if the user is no longer active when identity is loaded', async () => {
+    const { service, prisma } = createService();
+    prisma.user.findFirst.mockResolvedValue(null as never);
+
+    await expect(service.getAuthenticatedUser('u1')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+});
+
 describe('IdentityService registration', () => {
   it('rejects login before email verification activates the account', async () => {
     const { service, prisma } = createService();

@@ -52,11 +52,32 @@ export async function refreshSession() {
   return refreshInProgress;
 }
 
+async function sendWithSessionRefresh(
+  send: (token: string | null) => Promise<Response>,
+  refreshAllowed = true,
+) {
+  const sentToken = accessToken;
+  const response = await send(sentToken);
+  if (
+    response.status !== 401 ||
+    !refreshAllowed ||
+    !accessToken
+  ) {
+    return response;
+  }
+
+  if (sentToken !== accessToken) {
+    return send(accessToken);
+  }
+  if (await refreshSession()) return send(accessToken);
+  return response;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const send = () => {
+  const send = (token: string | null) => {
     const headers = new Headers(init.headers);
     if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    if (token) headers.set('Authorization', `Bearer ${token}`);
     return fetch(`${API_URL}${path}`, {
       ...init,
       credentials: 'include',
@@ -64,15 +85,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     });
   };
 
-  let response = await send();
-  if (
-    response.status === 401 &&
-    accessToken &&
+  const response = await sendWithSessionRefresh(
+    send,
     !path.startsWith('/identity/login') &&
-    !path.startsWith('/identity/refresh')
-  ) {
-    if (await refreshSession()) response = await send();
-  }
+      !path.startsWith('/identity/refresh'),
+  );
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -89,9 +106,9 @@ export const patch = <T>(path: string, body: unknown) =>
 export const remove = <T>(path: string) => api<T>(path, { method: 'DELETE' });
 
 export async function downloadBlob(path: string, filename: string): Promise<void> {
-  const send = () => {
+  const send = (token: string | null) => {
     const headers = new Headers();
-    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    if (token) headers.set('Authorization', `Bearer ${token}`);
     return fetch(`${API_URL}${path}`, {
       method: 'GET',
       credentials: 'include',
@@ -99,10 +116,7 @@ export async function downloadBlob(path: string, filename: string): Promise<void
     });
   };
 
-  let response = await send();
-  if (response.status === 401 && accessToken) {
-    if (await refreshSession()) response = await send();
-  }
+  const response = await sendWithSessionRefresh(send);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(body?.message ?? 'Unable to download personal data export.');

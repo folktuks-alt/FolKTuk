@@ -113,6 +113,10 @@ test.describe('authentication session refresh', () => {
     const refreshGate = new Promise<void>((resolve) => {
       finishRefresh = resolve;
     });
+    let finishStaleUnauthorizedResponses!: () => void;
+    const staleUnauthorizedResponses = new Promise<void>((resolve) => {
+      finishStaleUnauthorizedResponses = resolve;
+    });
     let refreshRequests = 0;
     let unauthorizedRequests = 0;
     let retriedRequests = 0;
@@ -138,6 +142,7 @@ test.describe('authentication session refresh', () => {
     await page.route('**/notifications', async (route) => {
       if (!route.request().headers()['authorization']?.includes('in-memory-token-refreshed')) {
         unauthorizedRequests += 1;
+        await staleUnauthorizedResponses;
         await route.fulfill({ status: 401, json: { message: 'Session expired' } });
         return;
       }
@@ -150,6 +155,8 @@ test.describe('authentication session refresh', () => {
     await expect.poll(() => unauthorizedRequests).toBeGreaterThanOrEqual(2);
     await expect.poll(() => refreshRequests).toBe(2);
     finishRefresh();
+    await expect.poll(() => retriedRequests).toBeGreaterThanOrEqual(1);
+    finishStaleUnauthorizedResponses();
     await expect.poll(() => retriedRequests).toBeGreaterThanOrEqual(2);
     expect(refreshRequests).toBe(2);
   });

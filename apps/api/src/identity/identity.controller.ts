@@ -456,7 +456,7 @@ export class IdentityController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   getMe(@Req() request: AuthenticatedRequest) {
-    return request.user;
+    return this.identityService.getAuthenticatedUser(request.user.userId);
   }
 
   @Post('data-export/request')

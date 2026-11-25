@@ -17,6 +17,12 @@ function createController(config: Record<string, unknown> = {}) {
       refreshToken: 'mfa-refresh-token',
       user: { id: 'user-1' },
     }),
+    getAuthenticatedUser: jest.fn().mockResolvedValue({
+      id: 'user-1',
+      email: 'person@example.test',
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      profile: { username: 'f@person', displayName: 'Person' },
+    }),
     changePassword: jest.fn().mockResolvedValue({ changed: true }),
     getVerificationStatus: jest.fn().mockResolvedValue({
       email: { verified: true, verifiedAt: new Date() },
@@ -102,6 +108,21 @@ function createCookieResponse() {
 }
 
 describe('IdentityController authentication cookies and refresh origin', () => {
+  it('returns the authenticated user profile from the identity service', async () => {
+    const { controller, identityService } = createController();
+    const request = {
+      user: { userId: 'user-1', sid: 'session-1', email: 'person@example.test' },
+    };
+
+    await expect(controller.getMe(request as never)).resolves.toMatchObject({
+      id: 'user-1',
+      profile: { username: 'f@person', displayName: 'Person' },
+    });
+    expect(identityService.getAuthenticatedUser).toHaveBeenCalledWith('user-1');
+    expect(Reflect.getMetadata(GUARDS_METADATA, IdentityController.prototype.getMe))
+      .toContain(JwtAuthGuard);
+  });
+
   it('protects personal data export with the authenticated owner route', async () => {
     const { controller, personalDataExportService } = createController();
     const request = {

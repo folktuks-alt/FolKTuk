@@ -23,10 +23,19 @@ function getEnvironmentFiles() {
   ];
 }
 
+const guardedLiveTest = process.env.FOLKTUK_GUARDED_LIVE_E2E === 'true';
+if (
+  guardedLiveTest &&
+  (process.env.APP_ENV !== 'test' || process.env.NODE_ENV !== 'test')
+) {
+  throw new Error('The guarded live E2E runtime requires APP_ENV=test and NODE_ENV=test.');
+}
+
 @Module({
   imports: [
     ConfigModule.forRoot({
       envFilePath: getEnvironmentFiles(),
+      ignoreEnvFile: guardedLiveTest,
       validate: validateEnvironment,
     }),
     ScheduleModule.forRoot(),

@@ -1307,6 +1307,41 @@ export class IdentityService {
     };
   }
 
+  async getAuthenticatedUser(userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        id: userId,
+        status: 'ACTIVE',
+        emailVerifiedAt: { not: null },
+        recoveryRestrictedAt: null,
+      },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+        status: true,
+        createdAt: true,
+        profile: {
+          select: {
+            username: true,
+            displayName: true,
+            bio: true,
+            avatarUrl: true,
+            bannerUrl: true,
+            interests: true,
+            visibility: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('Invalid or expired session');
+    }
+
+    return user;
+  }
+
   async verifyMfaLogin(
     challenge: string,
     code: string,
