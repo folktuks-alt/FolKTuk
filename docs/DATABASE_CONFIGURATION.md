@@ -99,6 +99,8 @@ For Development, configure `APP_ENV=development`, `DATABASE_URL` and
 `apps/api/.env.test`. For Staging, configure `APP_ENV=staging` and
 `STAGING_DATABASE_URL` for runtime in `apps/api/.env.staging`;
 `STAGING_DIRECT_URL` belongs only in the protected migration environment.
+`NEXT_PUBLIC_API_URL` belongs in the Staging web build as the deployed API
+origin. `WEB_APP_URL` is the API CORS and application-origin value.
 Development uses only `DATABASE_URL` at runtime and `DIRECT_URL` for Prisma
 database operations; Testing and Staging use only their corresponding
 environment-specific variables.
@@ -110,10 +112,17 @@ Those commands fail if the environment's direct URL is missing or pooled.
 `prisma generate` and schema validation do not connect to a database; if no
 connection variable is present, Prisma receives a loopback-only placeholder.
 
-Development migrations use `npm run prisma:migrate --workspace @folktuk/api`
-with `APP_ENV=development` and `DIRECT_URL`. Test migration selection remains
-bound to `TEST_DIRECT_URL` and matching `TEST_DATABASE_URL`; the existing
-Test-only branch guard remains unchanged.
+Development migration creation uses the API workspace script
+`npm run prisma:migrate --workspace @folktuk/api` (`prisma migrate dev`) with
+`APP_ENV=development` and `DIRECT_URL`. For an explicitly authorized batch of
+already-committed migrations, `npm run prisma:migrate:deploy --workspace
+@folktuk/api` (`prisma migrate deploy`) applies every pending migration in
+order without creating a migration or resetting the database. It cannot be
+used to select only a later migration; authorize the complete pending batch and
+verify the target before running it. Stop if schema drift or unexpected state
+is reported. Test migration selection remains bound to `TEST_DIRECT_URL` and
+matching `TEST_DATABASE_URL`; the existing Test-only branch guard remains
+unchanged.
 
 Staging permits only `prisma migrate deploy` through
 [`.github/workflows/staging-migrate.yml`](../.github/workflows/staging-migrate.yml).
@@ -249,6 +258,11 @@ transaction. Completion updates the email and revokes all sessions in that
 transaction; the user must sign in again. Completion notices are attempted for
 both addresses, and delivery status is returned without rolling back a
 completed address change.
+
+For the local Development Resend integration, see
+[`DEVELOPMENT_EMAIL_DELIVERY.md`](./DEVELOPMENT_EMAIL_DELIVERY.md). It uses the
+existing webhook URL/secret variables plus a Development sender identity; it
+does not configure Test, Staging or Production.
 
 ## Optional phone-verification delivery
 

@@ -19,6 +19,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Verify protected Staging migration inputs
+        shell: bash
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          STAGING_DIRECT_URL: ${{ secrets.STAGING_DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$STAGING_DATABASE_URL" || {
+            echo "::error::STAGING_DATABASE_URL is not configured in the protected GitHub staging environment."
+            exit 1
+          }
+          test -n "$STAGING_DIRECT_URL" || {
+            echo "::error::STAGING_DIRECT_URL is not configured in the protected GitHub staging environment."
+            exit 1
+          }
       - name: Apply Staging migrations
         run: npm run prisma:migrate:deploy --workspace @folktuk/api
         env:
