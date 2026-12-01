@@ -81,6 +81,30 @@ describe('Staging database configuration', () => {
     ).toContain('folktuk_schema_only');
   });
 
+  it('uses a non-connecting schema URL for offline commands with CI placeholders', () => {
+    const ciEnvironment = {
+      CI: 'true',
+      DATABASE_URL: 'postgresql://folktuk:folktuk@localhost:5432/folktuk',
+    };
+
+    expect(
+      getPrismaDatasourceUrl(['node', 'prisma', 'generate'], ciEnvironment),
+    ).toContain('folktuk_schema_only');
+    expect(
+      getPrismaDatasourceUrl(['node', 'prisma', 'validate'], ciEnvironment),
+    ).toContain('folktuk_schema_only');
+  });
+
+  it('does not expose the Staging direct URL to schema-only commands', () => {
+    expect(() =>
+      getPrismaDatasourceUrl(['node', 'prisma', 'generate'], {
+        APP_ENV: 'staging',
+        NODE_ENV: 'production',
+        STAGING_DIRECT_URL: stagingDirectUrl,
+      }),
+    ).toThrow('STAGING_DIRECT_URL is restricted to the migration workflow.');
+  });
+
   it('allows only protected main-branch migrate deploy in the Staging workflow', () => {
     const args = ['node', 'prisma', 'migrate', 'deploy'];
     const workflowEnvironment = {

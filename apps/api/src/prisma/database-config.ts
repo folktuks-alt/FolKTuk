@@ -20,6 +20,7 @@ const NON_STAGING_DATABASE_URLS = [
   'PRODUCTION_DIRECT_URL',
 ] as const;
 const DATABASE_ADMIN_COMMANDS = new Set(['migrate', 'db', 'studio', 'introspect']);
+const SCHEMA_ONLY_PRISMA_COMMANDS = new Set(['generate', 'validate']);
 
 function isAppEnvironment(value: string): value is AppEnvironment {
   return ['development', 'test', 'staging', 'production'].includes(value);
@@ -244,6 +245,16 @@ function isMigrateDeployCommand(args: string[]): boolean {
   );
 }
 
+function isSchemaOnlyPrismaCommand(args: string[]): boolean {
+  const schemaOnlyCommands = args.filter((argument) =>
+    SCHEMA_ONLY_PRISMA_COMMANDS.has(argument),
+  );
+  const adminCommands = args.filter((argument) =>
+    DATABASE_ADMIN_COMMANDS.has(argument),
+  );
+  return schemaOnlyCommands.length === 1 && adminCommands.length === 0;
+}
+
 function assertStagingMigrationWorkflow(environment: Environment): void {
   if (
     environment.GITHUB_ACTIONS !== 'true' ||
@@ -262,6 +273,16 @@ export function getPrismaDatasourceUrl(
   environment: Environment = process.env,
 ): string {
   const appEnvironment = getAppEnvironment(environment);
+  if (isSchemaOnlyPrismaCommand(args)) {
+    if (
+      appEnvironment === 'staging' &&
+      environment.STAGING_DIRECT_URL?.trim()
+    ) {
+      throw new Error('STAGING_DIRECT_URL is restricted to the migration workflow.');
+    }
+    return SCHEMA_ONLY_DATABASE_URL;
+  }
+
   const isDatabaseAdminCommand = args.some((argument) =>
     DATABASE_ADMIN_COMMANDS.has(argument),
   );
