@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!apps/api/.env.staging.example
 
 node_modules/
 .next/

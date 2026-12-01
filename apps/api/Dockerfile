@@ -1,6 +1,5 @@
 FROM node:22-bookworm-slim AS build
 
-ENV DATABASE_URL=postgresql://folktuk:folktuk@localhost:5432/folktuk
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json

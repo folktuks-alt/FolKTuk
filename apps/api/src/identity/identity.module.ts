@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { IdentityService } from './identity.service';
 import { IdentityController } from './identity.controller';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { jwtModuleOptions } from './jwt-config';
 
 @Module({
   imports: [
@@ -11,11 +12,8 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        secret:
-          configService.get<string>('JWT_SECRET') ||
-          'folktuk-dev-secret-key-2026',
-      }),
+      useFactory: (configService: ConfigService) =>
+        jwtModuleOptions(configService.getOrThrow<string>('JWT_SECRET')),
     }),
   ],
   controllers: [IdentityController],

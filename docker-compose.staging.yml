@@ -1,0 +1,33 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      APP_ENV: staging
+      STAGING_DATABASE_URL: ${STAGING_DATABASE_URL:?STAGING_DATABASE_URL must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      MFA_TOTP_ACTIVE_KEY_VERSION: ${MFA_TOTP_ACTIVE_KEY_VERSION:?MFA_TOTP_ACTIVE_KEY_VERSION must be set}
+      MFA_TOTP_KEYRING_JSON: ${MFA_TOTP_KEYRING_JSON:?MFA_TOTP_KEYRING_JSON must be set}
+      WEB_APP_URL: ${WEB_APP_URL:?WEB_APP_URL must be set}
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL must be set}
+    environment:
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      api:
+        condition: service_healthy

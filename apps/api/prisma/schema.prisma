@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -8,6 +9,7 @@ datasource db {
 
 enum AccountStatus {
   ACTIVE
+  PENDING_VERIFICATION
   DEACTIVATED
   PENDING_DELETION
   DELETED
@@ -19,9 +21,19 @@ enum ProfileVisibility {
   PRIVATE
 }
 
+enum ProfileRepresentationType {
+  INDIVIDUAL
+  ORGANIZATION
+}
+
 enum CommunityMemberRole {
   ADMIN
   MEMBER
+}
+
+enum CommunityVisibility {
+  PUBLIC
+  PRIVATE
 }
 
 enum NotificationType {
@@ -30,9 +42,105 @@ enum NotificationType {
   FOLLOW
 }
 
+enum PersonalDataExportStatus {
+  PENDING
+  READY
+  EXPIRED
+  FAILED
+}
+
 enum ReactionType {
   LIKE
   DISLIKE
+}
+
+enum VerificationPurpose {
+  ACTIVATION
+  EMAIL_CHANGE
+}
+
+enum EmailChangeSide {
+  CURRENT
+  PROPOSED
+}
+
+enum EmailChangeStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  REPLACED
+  REJECTED
+}
+
+enum RecoveryTokenPurpose {
+  PASSWORD_RESET
+  LOST_EMAIL_CONFIRMATION
+  CASE_ACCESS
+}
+
+enum AccountRecoveryCaseType {
+  LOST_EMAIL
+  COMPROMISED_ACCOUNT
+}
+
+enum AccountRecoveryCaseStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  RESTRICTED
+  APPROVED
+  DENIED
+  RESTORED
+  APPEALED
+  CLOSED
+}
+
+enum RecoveryReviewerRole {
+  INVESTIGATOR
+  DECISION_MAKER
+  EVIDENCE_REVIEWER
+  APPEAL_REVIEWER
+  LEGAL_PRIVACY_OFFICER
+  REVIEWER_ADMINISTRATOR
+  PLATFORM_OWNER
+}
+
+enum ReviewerAdministratorChangeAction {
+  GRANT
+  REVOKE
+}
+
+enum ReviewerAdministratorChangeStatus {
+  PENDING
+  APPROVED
+  EXPIRED
+  CANCELLED
+}
+
+enum AccountLegalHoldReason {
+  LEGAL_PROCESS
+  REGULATORY_REQUIREMENT
+  SAFETY_INVESTIGATION
+  PRIVACY_OBLIGATION
+}
+
+enum RecoveryAppealStatus {
+  SUBMITTED
+  APPROVED
+  DENIED
+  CLOSED
+}
+
+enum RecoveryNotificationStatus {
+  PENDING
+  SENDING
+  DELIVERED
+  FAILED
+}
+
+enum MfaFactorStatus {
+  PENDING
+  ACTIVE
 }
 
 model User {
@@ -41,9 +149,22 @@ model User {
   emailVerifiedAt   DateTime?
   passwordHash      String?
   status            AccountStatus  @default(ACTIVE)
+  recoveryRestrictedAt DateTime?
+  recoveryRestrictionReason String? @db.VarChar(96)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
   deletedAt         DateTime?
+  deactivatedAt     DateTime?
+  deletionRequestedAt DateTime?
+  deletionScheduledAt DateTime?
+  deletionCancelledAt DateTime?
+  dateOfBirth       DateTime?
+  termsAcceptedAt   DateTime?
+  termsVersion      String?
+  privacyAcceptedAt DateTime?
+  privacyVersion    String?
+  marketingConsent  Boolean        @default(false)
+  marketingConsentAt DateTime?
 
   profile           Profile?
   posts             Post[]
@@ -57,6 +178,532 @@ model User {
   sentNotifications     Notification[] @relation("NotificationActor")
   followers             Follow[] @relation("UserFollowers")
   following             Follow[] @relation("UserFollowing")
+  policyAcceptances     PolicyAcceptance[]
+  marketingConsents     MarketingConsentRecord[]
+  verificationTokens    EmailVerificationToken[]
+  emailChangeRequests   EmailChangeRequest[]
+  verificationAudits    VerificationAuditEvent[]
+  authSessions          AuthSession[]
+  authAuditEvents       AuthAuditEvent[]
+  mfaFactor             MfaFactor?
+  mfaBackupCodes        MfaBackupCode[]
+  mfaLoginChallenges    MfaLoginChallenge[]
+  stepUpAssertionUses   StepUpAssertionUse[]
+  passwordRecoveryRequests PasswordRecoveryRequest[]
+  recoveryTokens           RecoveryToken[]
+  accountRecoveryCases     AccountRecoveryCase[] @relation("RecoveryTargetUser")
+  recoveryReviewerGrants   RecoveryReviewerGrant[]
+  grantedRecoveryReviewerGrants RecoveryReviewerGrant[] @relation("RecoveryReviewerGrantor")
+  revokedRecoveryReviewerGrants RecoveryReviewerGrant[] @relation("RecoveryReviewerRevokeActor")
+  reviewerAdministratorChangesRequested ReviewerAdministratorChangeRequest[] @relation("ReviewerAdministratorRequester")
+  reviewerAdministratorChangesApproved ReviewerAdministratorChangeRequest[] @relation("ReviewerAdministratorApprover")
+  reviewerAdministratorChangesReceived ReviewerAdministratorChangeRequest[] @relation("ReviewerAdministratorRecipient")
+  recoveryAuditEventsReceived RecoveryAuditEvent[] @relation("RecoveryAuditRecipient")
+  recoveryAssignedCases   AccountRecoveryCase[] @relation("RecoveryAssignedReviewer")
+  recoveryDecidedCases    AccountRecoveryCase[] @relation("RecoveryDecisionReviewer")
+  recoveryAuditEvents     RecoveryAuditEvent[]
+  recoveryEvidence        AccountRecoveryEvidence[]
+  reviewedRecoveryEvidence AccountRecoveryEvidence[] @relation("RecoveryEvidenceReviewer")
+  recoveryDecisions       RecoveryDecisionRecord[]
+  recoveryAppeals         AccountRecoveryAppeal[]
+  reviewedRecoveryAppeals AccountRecoveryAppeal[] @relation("RecoveryAppealReviewer")
+  accountLegalHolds       AccountLegalHold[] @relation("AccountLegalHoldSubject")
+  appliedAccountLegalHolds AccountLegalHold[] @relation("AccountLegalHoldAppliedBy")
+  releasedAccountLegalHolds AccountLegalHold[] @relation("AccountLegalHoldReleasedBy")
+  accountLifecycleEvents  AccountLifecycleAuditEvent[] @relation("AccountLifecycleSubject")
+  actorLifecycleEvents    AccountLifecycleAuditEvent[] @relation("AccountLifecycleActor")
+  dataExports             PersonalDataExport[]
+
+  @@index([status, deletionScheduledAt])
+}
+
+model PersonalDataExport {
+  id           String                  @id @default(cuid())
+  userId       String
+  status       PersonalDataExportStatus @default(PENDING)
+  expiresAt    DateTime
+  completedAt  DateTime?
+  downloadedAt DateTime?
+  failureReason String?                @db.VarChar(64)
+  createdAt    DateTime                @default(now())
+
+  user         User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, expiresAt])
+}
+
+model AccountLegalHold {
+  id              String                  @id @default(cuid())
+  userId          String
+  reason          AccountLegalHoldReason
+  appliedByUserId String?
+  createdAt       DateTime                @default(now())
+  releasedAt      DateTime?
+  releasedByUserId String?
+  user            User                    @relation("AccountLegalHoldSubject", fields: [userId], references: [id], onDelete: Restrict)
+  appliedBy       User?                   @relation("AccountLegalHoldAppliedBy", fields: [appliedByUserId], references: [id], onDelete: SetNull)
+  releasedBy      User?                   @relation("AccountLegalHoldReleasedBy", fields: [releasedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([userId], map: "AccountLegalHold_one_active_per_user_idx", where: raw("\"releasedAt\" IS NULL"))
+  @@index([userId, releasedAt])
+}
+
+model AccountLifecycleAuditEvent {
+  id            String   @id @default(cuid())
+  subjectUserId String?
+  actorUserId   String?
+  eventType     String   @db.VarChar(48)
+  outcome       String   @db.VarChar(24)
+  reason        String?  @db.VarChar(64)
+  createdAt     DateTime @default(now())
+  subject       User?    @relation("AccountLifecycleSubject", fields: [subjectUserId], references: [id], onDelete: SetNull)
+  actor         User?    @relation("AccountLifecycleActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([subjectUserId, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
+model PolicyAcceptance {
+  id         String   @id @default(cuid())
+  userId     String
+  policyId   String
+  version    String
+  acceptedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, policyId, version])
+}
+
+model MarketingConsentRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  granted     Boolean
+  version     String?
+  grantedAt   DateTime?
+  withdrawnAt DateTime?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model EmailVerificationToken {
+  id                    String               @id @default(cuid())
+  userId                String
+  tokenHash             String               @unique
+  expiresAt             DateTime
+  usedAt                DateTime?
+  createdAt             DateTime             @default(now())
+  purpose               VerificationPurpose  @default(ACTIVATION)
+  emailChangeRequestId  String?
+  emailChangeSide       EmailChangeSide?
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailChangeRequest    EmailChangeRequest?  @relation(fields: [emailChangeRequestId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([purpose, expiresAt])
+  @@index([emailChangeRequestId, emailChangeSide])
+}
+
+model EmailChangeRequest {
+  id                    String                    @id @default(cuid())
+  userId                String
+  proposedEmail         String?
+  status                EmailChangeStatus         @default(PENDING)
+  requestedAt           DateTime                  @default(now())
+  expiresAt             DateTime
+  currentConfirmedAt    DateTime?
+  proposedConfirmedAt   DateTime?
+  completedAt           DateTime?
+  cancelledAt           DateTime?
+  user                  User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenges            EmailVerificationToken[]
+  verificationAudits    VerificationAuditEvent[]
+
+  @@unique([userId], map: "EmailChangeRequest_one_pending_per_user_key", where: raw("\"status\" = 'PENDING'"))
+  @@index([userId, status])
+  @@index([expiresAt, status])
+}
+
+model VerificationAuditEvent {
+  id          String             @id @default(cuid())
+  createdAt   DateTime           @default(now())
+  userId      String?
+  requestId   String?
+  eventType   String             @db.VarChar(48)
+  outcome     String             @db.VarChar(24)
+  reason      String?            @db.VarChar(64)
+  sourceHash  String?            @db.VarChar(64)
+  user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  request     EmailChangeRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([requestId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+model VerificationRateLimit {
+  id              String   @id @default(cuid())
+  operation       String
+  keyHash         String
+  attempts        Int      @default(0)
+  failureStreak   Int      @default(0)
+  windowStartedAt DateTime
+  blockedUntil    DateTime?
+  updatedAt       DateTime @updatedAt
+
+  @@unique([operation, keyHash])
+  @@index([operation, windowStartedAt])
+}
+
+model PasswordRecoveryRequest {
+  id              String   @id @default(cuid())
+  userId          String?
+  emailHash       String   @db.VarChar(64)
+  sourceHash      String   @db.VarChar(64)
+  createdAt       DateTime @default(now())
+  expiresAt       DateTime
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  tokens          RecoveryToken[]
+  notifications   RecoveryNotification[]
+
+  @@index([emailHash, createdAt])
+  @@index([sourceHash, createdAt])
+  @@index([expiresAt])
+}
+
+model RecoveryToken {
+  id                    String               @id @default(cuid())
+  userId                String?
+  requestId             String?
+  caseId                String?
+  purpose               RecoveryTokenPurpose
+  tokenHash             String               @unique @db.VarChar(64)
+  createdAt             DateTime             @default(now())
+  expiresAt             DateTime
+  consumedAt            DateTime?
+  revokedAt             DateTime?
+  user                  User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  request               PasswordRecoveryRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  recoveryCase          AccountRecoveryCase? @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, expiresAt])
+  @@index([requestId])
+  @@index([caseId, purpose])
+  @@index([expiresAt, consumedAt])
+}
+
+model AccountRecoveryCase {
+  id                       String                    @id @default(cuid())
+  type                     AccountRecoveryCaseType
+  status                   AccountRecoveryCaseStatus @default(SUBMITTED)
+  targetUserId             String?
+  targetIdentifierHash     String                    @db.VarChar(64)
+  contactEmailCiphertext   String?                   @db.Text
+  contactEmailNonce        String?                   @db.VarChar(32)
+  contactEmailAuthTag       String?                   @db.VarChar(32)
+  proposedEmailCiphertext  String?                   @db.Text
+  proposedEmailNonce       String?                   @db.VarChar(32)
+  proposedEmailAuthTag     String?                   @db.VarChar(32)
+  proposedEmailVerifiedAt  DateTime?
+  assignedReviewerId       String?
+  decisionReviewerId       String?
+  createdAt                DateTime                  @default(now())
+  updatedAt                DateTime                  @updatedAt
+  closedAt                 DateTime?
+  sensitiveDataExpiresAt   DateTime?
+  recordExpiresAt          DateTime?
+  legalHold                Boolean                   @default(false)
+  targetUser               User?                     @relation("RecoveryTargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  assignedReviewer         User?                     @relation("RecoveryAssignedReviewer", fields: [assignedReviewerId], references: [id], onDelete: SetNull)
+  decisionReviewer         User?                     @relation("RecoveryDecisionReviewer", fields: [decisionReviewerId], references: [id], onDelete: SetNull)
+  tokens                   RecoveryToken[]
+  evidence                 AccountRecoveryEvidence[]
+  decisions                RecoveryDecisionRecord[]
+  appeals                  AccountRecoveryAppeal[]
+  notifications            RecoveryNotification[]
+  auditEvents              RecoveryAuditEvent[]
+
+  @@index([type, status, createdAt])
+  @@index([targetUserId, createdAt])
+  @@index([assignedReviewerId, status])
+  @@index([recordExpiresAt, legalHold])
+}
+
+model AccountRecoveryEvidence {
+  id                String   @id @default(cuid())
+  caseId            String
+  submittedByUserId String?
+  evidenceType      String   @db.VarChar(48)
+  ciphertext        String   @db.Text
+  nonce             String   @db.VarChar(32)
+  authTag           String   @db.VarChar(32)
+  createdAt         DateTime @default(now())
+  reviewedAt        DateTime?
+  reviewedByUserId  String?
+  reviewOutcome     String?  @db.VarChar(48)
+  reviewNoteCiphertext String? @db.Text
+  reviewNoteNonce   String?  @db.VarChar(32)
+  reviewNoteAuthTag String?  @db.VarChar(32)
+  recoveryCase      AccountRecoveryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  submittedBy       User?    @relation(fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  reviewedBy        User?    @relation("RecoveryEvidenceReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([caseId, createdAt])
+}
+
+model RecoveryDecisionRecord {
+  id               String   @id @default(cuid())
+  caseId           String
+  reviewerUserId   String?
+  decision         String   @db.VarChar(24)
+  reasonCiphertext String   @db.Text
+  reasonNonce      String   @db.VarChar(32)
+  reasonAuthTag    String   @db.VarChar(32)
+  createdAt        DateTime @default(now())
+  recoveryCase     AccountRecoveryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  reviewer         User?    @relation(fields: [reviewerUserId], references: [id], onDelete: SetNull)
+
+  @@index([caseId, createdAt])
+  @@index([reviewerUserId, createdAt])
+}
+
+model RecoveryReviewerGrant {
+  id          String              @id @default(cuid())
+  userId      String
+  role        RecoveryReviewerRole
+  grantedById String?
+  revokedById String?
+  revokedReason String?           @db.VarChar(96)
+  grantedAt   DateTime            @default(now())
+  revokedAt   DateTime?
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy   User?               @relation("RecoveryReviewerGrantor", fields: [grantedById], references: [id], onDelete: SetNull)
+  revokedBy   User?               @relation("RecoveryReviewerRevokeActor", fields: [revokedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, role])
+  @@index([role, revokedAt])
+}
+
+model ReviewerAdministratorChangeRequest {
+  id            String                          @id @default(cuid())
+  recipientUserId String
+  requesterUserId String
+  approverUserId String?
+  action        ReviewerAdministratorChangeAction
+  reason        String                          @db.VarChar(96)
+  status        ReviewerAdministratorChangeStatus @default(PENDING)
+  createdAt     DateTime                        @default(now())
+  expiresAt     DateTime
+  resolvedAt    DateTime?
+  recipient     User                            @relation("ReviewerAdministratorRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  requester     User                            @relation("ReviewerAdministratorRequester", fields: [requesterUserId], references: [id], onDelete: Cascade)
+  approver      User?                           @relation("ReviewerAdministratorApprover", fields: [approverUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, expiresAt])
+  @@index([recipientUserId, status])
+  @@index([requesterUserId, status])
+  @@unique([recipientUserId, action], map: "ReviewerAdminChange_one_pending_recipient_action_key", where: raw("\"status\" = 'PENDING'"))
+}
+
+model AccountRecoveryAppeal {
+  id               String              @id @default(cuid())
+  caseId           String
+  submittedByUserId String?
+  status           RecoveryAppealStatus @default(SUBMITTED)
+  ciphertext       String               @db.Text
+  nonce            String               @db.VarChar(32)
+  authTag           String              @db.VarChar(32)
+  reviewerId        String?
+  createdAt         DateTime             @default(now())
+  decidedAt         DateTime?
+  recoveryCase      AccountRecoveryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  submittedBy       User?                @relation(fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  reviewer          User?                @relation("RecoveryAppealReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([caseId, status, createdAt])
+}
+
+model RecoveryNotification {
+  id              String                    @id @default(cuid())
+  requestId       String?
+  caseId          String?
+  eventType       String                    @db.VarChar(48)
+  recipientHash   String                    @db.VarChar(64)
+  ciphertext      String                    @db.Text
+  nonce           String                    @db.VarChar(32)
+  authTag          String                   @db.VarChar(32)
+  status          RecoveryNotificationStatus @default(PENDING)
+  attempts        Int                       @default(0)
+  availableAt     DateTime                  @default(now())
+  createdAt       DateTime                  @default(now())
+  deliveredAt     DateTime?
+  lastFailureCode String?                   @db.VarChar(48)
+  request         PasswordRecoveryRequest?  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  recoveryCase    AccountRecoveryCase?      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt])
+  @@index([requestId])
+  @@index([caseId])
+}
+
+model RecoveryAuditEvent {
+  id          String   @id @default(cuid())
+  caseId      String?
+  actorUserId String?
+  recipientUserId String?
+  role        String?  @db.VarChar(48)
+  action      String?  @db.VarChar(24)
+  eventType   String   @db.VarChar(48)
+  outcome     String   @db.VarChar(24)
+  reason      String?  @db.VarChar(96)
+  sourceHash  String?  @db.VarChar(64)
+  createdAt   DateTime @default(now())
+  recoveryCase AccountRecoveryCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  recipient   User?    @relation("RecoveryAuditRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+
+  @@index([caseId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([recipientUserId, createdAt])
+  @@index([sourceHash, createdAt])
+  @@index([createdAt])
+}
+
+model MfaFactor {
+  id                    String          @id @default(cuid())
+  userId                String          @unique
+  status                MfaFactorStatus @default(PENDING)
+  secretCiphertext      String          @db.Text
+  secretNonce           String          @db.VarChar(32)
+  secretAuthTag         String          @db.VarChar(32)
+  secretKeyVersion      String          @db.VarChar(32)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  enrollmentExpiresAt   DateTime?
+  activatedAt           DateTime?
+  lastAcceptedCounter  BigInt?
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, enrollmentExpiresAt])
+}
+
+model MfaBackupCode {
+  id            String    @id @default(cuid())
+  userId        String
+  codeHash      String    @db.VarChar(64)
+  createdAt     DateTime  @default(now())
+  consumedAt    DateTime?
+  invalidatedAt DateTime?
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@index([userId, consumedAt, invalidatedAt])
+}
+
+model MfaLoginChallenge {
+  id           String    @id @default(cuid())
+  userId       String
+  challengeHash String   @unique @db.VarChar(64)
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt, consumedAt])
+}
+
+/// Sessions and refresh tokens are removed with their owning user; audit events
+/// detach from deleted users and remain only for their configured retention.
+/// Store only sanitized device descriptions and keyed IP hashes.
+model AuthSession {
+  id               String   @id @default(cuid())
+  userId           String
+  createdAt        DateTime @default(now())
+  lastRefreshedAt  DateTime @default(now())
+  idleExpiresAt    DateTime
+  absoluteExpiresAt DateTime
+  revokedAt        DateTime?
+  revokedReason    String?  @db.VarChar(64)
+  deviceLabel      String?  @db.VarChar(80)
+  browserDescription String? @db.VarChar(96)
+  operatingSystemDescription String? @db.VarChar(96)
+  clientIpHash     String?  @db.VarChar(64)
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens    AuthRefreshToken[]
+  auditEvents      AuthAuditEvent[]
+  stepUpAssertionUses StepUpAssertionUse[]
+
+  @@index([userId, revokedAt, lastRefreshedAt])
+  @@index([idleExpiresAt])
+  @@index([absoluteExpiresAt])
+}
+
+model StepUpAssertionUse {
+  id           String      @id @default(cuid())
+  userId       String
+  sessionId    String
+  tokenIdHash  String      @unique @db.VarChar(64)
+  action       String      @db.VarChar(64)
+  resourceHash String?     @db.VarChar(64)
+  issuedAt     DateTime    @default(now())
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session      AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([sessionId, expiresAt])
+  @@index([expiresAt, consumedAt])
+}
+
+model AuthRefreshToken {
+  id                     String      @id @default(cuid())
+  sessionId              String
+  tokenHash              String      @unique @db.VarChar(64)
+  expiresAt              DateTime
+  createdAt              DateTime    @default(now())
+  consumedAt             DateTime?
+  revokedAt              DateTime?
+  idempotencyKeyHash     String?     @db.VarChar(64)
+  retryUntil             DateTime?
+  /// Encrypted successor token retained only through the short retry window.
+  successorCiphertext    String?     @db.VarChar(256)
+  successorNonce         String?     @db.VarChar(32)
+  successorAuthTag       String?     @db.VarChar(32)
+  successorKeyVersion    String?     @db.VarChar(32)
+  session                AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, idempotencyKeyHash])
+  @@index([sessionId, expiresAt])
+  @@index([sessionId, consumedAt, revokedAt])
+  @@index([retryUntil])
+}
+
+/// Audit records contain sanitized metadata only and are retained independently
+/// of user/session deletion for the configured retention period.
+model AuthAuditEvent {
+  id             String       @id @default(cuid())
+  createdAt      DateTime     @default(now())
+  userId         String?
+  sessionId      String?
+  eventType      String       @db.VarChar(48)
+  outcome        String       @db.VarChar(24)
+  reason         String?      @db.VarChar(64)
+  /// Store purpose-separated keyed HMAC-SHA-256 hex digests, never raw values.
+  ipHash         String?      @db.VarChar(64)
+  identifierHash String?      @db.VarChar(64)
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session        AuthSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([sessionId, createdAt])
+  @@index([eventType, createdAt])
 }
 
 model Profile {
@@ -64,10 +711,20 @@ model Profile {
   userId            String            @unique
   username          String            @unique
   displayName       String
+  representationType ProfileRepresentationType @default(INDIVIDUAL)
+  organizationName  String?           @db.VarChar(200)
+  legalName         String?
   bio               String?
   avatarUrl         String?
   bannerUrl         String?
+  interests         String[]          @default([])
   visibility        ProfileVisibility @default(PUBLIC)
+  phoneNumber       String?           @db.VarChar(32)
+  phoneVerifiedAt   DateTime?
+  phoneVerificationPhoneNumber String? @db.VarChar(32)
+  phoneVerificationCodeHash String? @db.VarChar(64)
+  phoneVerificationExpiresAt DateTime?
+  phoneVerificationAttempts Int @default(0)
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
@@ -193,11 +850,12 @@ model Community {
   rules       String[]          @default([])
   bannerUrl   String?
   avatarUrl   String?
-  creatorId   String
+  creatorId   String?
+  visibility  CommunityVisibility @default(PUBLIC)
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
-  creator     User              @relation("CommunityCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  creator     User?             @relation("CommunityCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   members     CommunityMember[]
   posts       Post[]            @relation("CommunityPosts")
 
