@@ -245,6 +245,7 @@ model AccountLegalHold {
   appliedBy       User?                   @relation("AccountLegalHoldAppliedBy", fields: [appliedByUserId], references: [id], onDelete: SetNull)
   releasedBy      User?                   @relation("AccountLegalHoldReleasedBy", fields: [releasedByUserId], references: [id], onDelete: SetNull)
 
+  @@unique([userId], map: "AccountLegalHold_one_active_per_user_idx", where: raw("\"releasedAt\" IS NULL"))
   @@index([userId, releasedAt])
 }
 
@@ -321,6 +322,7 @@ model EmailChangeRequest {
   challenges            EmailVerificationToken[]
   verificationAudits    VerificationAuditEvent[]
 
+  @@unique([userId], map: "EmailChangeRequest_one_pending_per_user_key", where: raw("\"status\" = 'PENDING'"))
   @@index([userId, status])
   @@index([expiresAt, status])
 }
