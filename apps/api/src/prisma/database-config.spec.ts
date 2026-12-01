@@ -5,13 +5,41 @@ import {
 } from './database-config';
 
 const stagingPooledUrl =
-  'postgresql://staging:secret@ep-autumn-dew-zat0182t-pooler.c-2.eu-west-2.aws.neon.tech/neondb?sslmode=require';
+  'postgresql://staging:secret@ep-autumn-dew-zat0182t-pooler.c-2.eu-west-2.aws.neon.tech/neondb?sslmode=verify-full';
 const stagingDirectUrl =
-  'postgresql://staging:secret@ep-autumn-dew-zat0182t.c-2.eu-west-2.aws.neon.tech/neondb?sslmode=require';
+  'postgresql://staging:secret@ep-autumn-dew-zat0182t.c-2.eu-west-2.aws.neon.tech/neondb?sslmode=verify-full';
 const testPooledUrl =
-  'postgresql://test:secret@ep-test-pooler.region.aws.neon.tech/testdb?sslmode=require';
+  'postgresql://test:secret@ep-test-pooler.region.aws.neon.tech/testdb?sslmode=verify-full';
 
 describe('Staging database configuration', () => {
+  it('requires explicit full certificate and hostname verification', () => {
+    expect(() =>
+      getRuntimeDatabaseUrl({
+        APP_ENV: 'staging',
+        STAGING_DATABASE_URL: stagingPooledUrl.replace(
+          'sslmode=verify-full',
+          'sslmode=require',
+        ),
+      }),
+    ).toThrow('must use sslmode=verify-full for certificate verification');
+
+    expect(() =>
+      getPrismaDatasourceUrl(['node', 'prisma', 'migrate', 'deploy'], {
+        APP_ENV: 'staging',
+        NODE_ENV: 'production',
+        GITHUB_ACTIONS: 'true',
+        GITHUB_WORKFLOW: 'Staging database migration',
+        GITHUB_JOB: 'staging-migrate',
+        GITHUB_REF: 'refs/heads/main',
+        STAGING_DATABASE_URL: stagingPooledUrl,
+        STAGING_DIRECT_URL: stagingDirectUrl.replace(
+          'sslmode=verify-full',
+          'sslmode=require',
+        ),
+      }),
+    ).toThrow('must use sslmode=verify-full for certificate verification');
+  });
+
   it('accepts Staging APP_ENV with production Node runtime', () => {
     expect(
       getAppEnvironment({ APP_ENV: 'staging', NODE_ENV: 'production' }),
@@ -49,7 +77,7 @@ describe('Staging database configuration', () => {
       getRuntimeDatabaseUrl({
         APP_ENV: 'staging',
         STAGING_DATABASE_URL:
-          'postgresql://staging:secret@other.neon.tech/neondb?sslmode=require',
+          'postgresql://staging:secret@other.neon.tech/neondb?sslmode=verify-full',
       }),
     ).toThrow('must target the approved Staging branch');
   });
@@ -134,7 +162,7 @@ describe('Staging database configuration', () => {
       getPrismaDatasourceUrl(args, {
         ...workflowEnvironment,
         STAGING_DIRECT_URL:
-          'postgresql://staging:secret@other.neon.tech/neondb?sslmode=require',
+          'postgresql://staging:secret@other.neon.tech/neondb?sslmode=verify-full',
       }),
     ).toThrow('must target the approved Staging branch');
   });

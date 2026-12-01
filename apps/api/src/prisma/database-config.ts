@@ -110,11 +110,10 @@ function getNeonUrl(value: string | undefined, variable: string): URL {
   if (!url.hostname.toLowerCase().endsWith('.neon.tech')) {
     throw new Error(`${variable} must target a Neon PostgreSQL endpoint.`);
   }
-  if (
-    url.searchParams.get('sslmode') !== 'require' &&
-    url.searchParams.get('sslmode') !== 'verify-full'
-  ) {
-    throw new Error(`${variable} must require TLS.`);
+  if (url.searchParams.get('sslmode') !== 'verify-full') {
+    throw new Error(
+      `${variable} must use sslmode=verify-full for certificate verification.`,
+    );
   }
   return url;
 }

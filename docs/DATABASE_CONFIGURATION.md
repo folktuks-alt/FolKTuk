@@ -77,6 +77,10 @@ never fall back to `DATABASE_URL`.
 
 ## Runtime and Prisma connections
 
+All Neon connection URLs must use `sslmode=verify-full` so the TLS certificate
+and server hostname are verified. Do not use the legacy `sslmode=require`
+alias; its meaning is driver-version-dependent.
+
 - `DATABASE_URL` is the runtime connection and must use the environment's Neon
   pooled endpoint.
 - `TEST_DATABASE_URL` is used only when `APP_ENV=test` or Jest sets
