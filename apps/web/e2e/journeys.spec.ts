@@ -33,7 +33,7 @@ async function authenticate(page: Page) {
 
 test.describe('FolkTuk user journeys', () => {
   test('signs up and stores the JWT token', async ({ page }) => {
-    await page.route('**/identity/signup', async (route) => route.fulfill({ status: 201, json: user }));
+    await page.route('**/identity/register', async (route) => route.fulfill({ status: 201, json: user }));
     await page.route('**/identity/login', async (route) => route.fulfill({ json: { accessToken: 'signup-token', user } }));
     await page.goto('/register');
     await page.getByPlaceholder('Display name').fill('Alex');
@@ -79,28 +79,41 @@ test.describe('FolkTuk user journeys', () => {
     await page.getByPlaceholder('Add a comment...').fill('Great post');
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(page.getByText('Great post')).toBeVisible();
-    await page.getByRole('button', { name: /like/i }).click();
+    await page.getByRole('button', { name: /^♡ Like/ }).click();
     await expect(page.getByRole('button', { name: /liked/i })).toBeVisible();
   });
 
   test('updates the profile display name and bio in the header area', async ({ page }) => {
     await authenticate(page);
-    await page.route('**/users/me/activity?*', async (route) => route.fulfill({ json: { ...user, posts: { data: [], total: 0, page: 1, limit: 20 }, comments: [], postLikes: [], commentLikes: [] } }));
-    await page.route('**/users/me', async (route) => route.fulfill({ json: { ...user, profile: { ...user.profile, displayName: 'Updated Alex', bio: 'Updated bio' } } }));
+    let currentUser = user;
+    await page.route('**/users/me/activity?*', async (route) => route.fulfill({ json: { ...currentUser, posts: { data: [], total: 0, page: 1, limit: 20 }, comments: [], postLikes: [], commentLikes: [] } }));
+    await page.route('**/users/me', async (route) => {
+      currentUser = { ...currentUser, profile: { ...currentUser.profile, displayName: 'Updated Alex', bio: 'Updated bio' } };
+      await route.fulfill({ json: currentUser });
+    });
     await page.goto('/profile');
     await page.getByRole('button', { name: /edit profile/i }).click();
     await page.getByLabel(/display name/i).fill('Updated Alex');
-    await page.getByLabel(/^bio$/i).fill('Updated bio');
+    await page.getByRole('dialog').getByRole('textbox', { name: 'Bio' }).fill('Updated bio');
     await page.getByRole('button', { name: /save changes/i }).click();
-    await expect(page.getByText('Updated Alex')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Updated Alex' })).toBeVisible();
     await expect(page.getByText('Updated bio')).toBeVisible();
   });
 
   test('searches and selects a trending tag', async ({ page }) => {
-    await page.route('**/search?*', async (route) => route.fulfill({ json: { query: '#folk', type: 'tags', posts: [], communities: [], users: [], tags: [{ tag: '#folk', count: 3 }] } }));
-    await page.goto('/search?q=%23folk');
+    await page.route('**/search?*', async (route) => {
+      if (route.request().resourceType() === 'document') {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({ json: { query: '#folk', type: 'tags', posts: [], communities: [], users: [], tags: [{ tag: '#folk', count: 3 }] } });
+    });
+    await page.goto('/search');
+    const searchInput = page.getByRole('main').getByPlaceholder('Search posts, communities, and tags...');
+    await searchInput.fill('#folk');
+    await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
     await expect(page.getByText('#folk')).toBeVisible();
-    await page.getByText('#folk').first().click();
-    await expect(page.locator('input').first()).toHaveValue('#folk');
+    await page.getByRole('main').getByRole('button', { name: /#folk/ }).click();
+    await expect(searchInput).toHaveValue('#folk');
   });
 });
