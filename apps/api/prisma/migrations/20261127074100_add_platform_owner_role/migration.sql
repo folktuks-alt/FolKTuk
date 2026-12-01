@@ -1,0 +1,1 @@
+ALTER TYPE "RecoveryReviewerRole" ADD VALUE 'PLATFORM_OWNER';

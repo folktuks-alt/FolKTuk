@@ -8,6 +8,7 @@
     "start:dev": "nest start --watch",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
     "lint": "tsc --noEmit -p tsconfig.build.json"
     ,"test": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config test/jest.config.json --runInBand"
     ,"test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand"

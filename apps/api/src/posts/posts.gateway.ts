@@ -11,7 +11,14 @@ import { JwtService } from '@nestjs/jwt';
 import type { Post } from '@prisma/client';
 import type { Comment } from '@prisma/client';
 
-@WebSocketGateway({ cors: { origin: '*' } })
+@WebSocketGateway({
+  cors: {
+    origin: process.env.WEB_APP_URL
+      ? new URL(process.env.WEB_APP_URL).origin
+      : 'http://localhost:3001',
+    credentials: true,
+  },
+})
 export class PostsGateway implements OnGatewayInit, OnGatewayConnection {
   @WebSocketServer()
   server!: Server;
@@ -32,7 +39,7 @@ export class PostsGateway implements OnGatewayInit, OnGatewayConnection {
     if (!token) return;
     try {
       const payload = await this.jwtService.verifyAsync<{ userId: string }>(token, {
-        secret: this.configService.get<string>('JWT_SECRET') || 'folktuk-dev-secret-key-2026',
+        secret: this.configService.getOrThrow<string>('JWT_SECRET'),
       });
       await socket.join(`user:${payload.userId}`);
     } catch {

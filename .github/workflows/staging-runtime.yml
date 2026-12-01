@@ -1,0 +1,57 @@
+name: Staging runtime build and verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-runtime:
+    if: github.ref == 'refs/heads/main'
+    environment: staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify protected Staging runtime inputs
+        shell: bash
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          MFA_TOTP_ACTIVE_KEY_VERSION: ${{ secrets.MFA_TOTP_ACTIVE_KEY_VERSION }}
+          MFA_TOTP_KEYRING_JSON: ${{ secrets.MFA_TOTP_KEYRING_JSON }}
+          WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+        run: |
+          set -euo pipefail
+          require_value() {
+            local name="$1"
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::$name is not configured in the protected GitHub staging environment."
+              exit 1
+            fi
+          }
+          require_value STAGING_DATABASE_URL
+          require_value JWT_SECRET
+          require_value MFA_TOTP_ACTIVE_KEY_VERSION
+          require_value MFA_TOTP_KEYRING_JSON
+          require_value WEB_APP_URL
+          require_value NEXT_PUBLIC_API_URL
+      - name: Validate Staging Compose configuration
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          MFA_TOTP_ACTIVE_KEY_VERSION: ${{ secrets.MFA_TOTP_ACTIVE_KEY_VERSION }}
+          MFA_TOTP_KEYRING_JSON: ${{ secrets.MFA_TOTP_KEYRING_JSON }}
+          WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+        run: docker compose -f docker-compose.staging.yml config --quiet
+      - name: Build Staging API and web images
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          MFA_TOTP_ACTIVE_KEY_VERSION: ${{ secrets.MFA_TOTP_ACTIVE_KEY_VERSION }}
+          MFA_TOTP_KEYRING_JSON: ${{ secrets.MFA_TOTP_KEYRING_JSON }}
+          WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+        run: docker compose -f docker-compose.staging.yml build
