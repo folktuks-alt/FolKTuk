@@ -55,3 +55,16 @@ jobs:
           WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
         run: docker compose -f docker-compose.staging.yml build
+  staging-publisher-identity:
+    if: github.ref == 'refs/heads/main'
+    needs: staging-runtime
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/staging-publisher.yml
+
+  staging-deployer-identity:
+    if: github.ref == 'refs/heads/main'
+    needs: staging-publisher-identity
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/staging-deployer.yml
