@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { listenForRequests } from './api-listener';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -15,7 +16,7 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  await app.listen(3000);
-  console.log('FolkTuk API is running on http://localhost:3000');
+  const port = await listenForRequests(app);
+  console.log(`FolkTuk API is running on port ${port}`);
 }
 bootstrap();
