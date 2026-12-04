@@ -704,6 +704,118 @@ export class RecoveryService {
     return cases;
   }
 
+  async listReviewQueuePaginated(
+    query: {
+      status?: AccountRecoveryCaseStatus;
+      limit: number;
+      cursor?: string;
+    },
+    reviewerId: string,
+  ) {
+    const eligibilityWhere = query.status
+      ? { status: query.status }
+      : { status: { not: AccountRecoveryCaseStatus.CLOSED } };
+
+    let cursorWhere: Prisma.AccountRecoveryCaseWhereInput = {};
+    if (query.cursor) {
+      let decoded: { createdAt: string; id: string };
+      try {
+        decoded = JSON.parse(
+          Buffer.from(query.cursor, 'base64url').toString('utf8'),
+        ) as { createdAt: string; id: string };
+        if (
+          typeof decoded.createdAt !== 'string' ||
+          typeof decoded.id !== 'string' ||
+          !decoded.id ||
+          !Number.isFinite(Date.parse(decoded.createdAt))
+        ) {
+          throw new Error('Malformed cursor');
+        }
+      } catch {
+        throw new BadRequestException('Invalid recovery queue cursor.');
+      }
+
+      const cursorRecord = await this.prisma.accountRecoveryCase.findFirst({
+        where: {
+          id: decoded.id,
+          createdAt: new Date(decoded.createdAt),
+          ...eligibilityWhere,
+        },
+        select: { id: true },
+      });
+      if (!cursorRecord) {
+        throw new BadRequestException('Invalid recovery queue cursor.');
+      }
+
+      cursorWhere = {
+        OR: [
+          { createdAt: { gt: new Date(decoded.createdAt) } },
+          {
+            createdAt: new Date(decoded.createdAt),
+            id: { gt: decoded.id },
+          },
+        ],
+      };
+    }
+
+    const cases = await this.prisma.accountRecoveryCase.findMany({
+      where: {
+        ...eligibilityWhere,
+        ...cursorWhere,
+      },
+      orderBy: [
+        { createdAt: 'asc' },
+        { id: 'asc' },
+      ],
+      take: query.limit + 1,
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        targetUserId: true,
+        assignedReviewerId: true,
+        createdAt: true,
+        proposedEmailVerifiedAt: true,
+        legalHold: true,
+        evidence: {
+          select: {
+            id: true,
+            evidenceType: true,
+            createdAt: true,
+            reviewedAt: true,
+            reviewOutcome: true,
+          },
+        },
+      },
+    });
+
+    const hasNextPage = cases.length > query.limit;
+    const items = cases.slice(0, query.limit);
+    const nextCursor = hasNextPage
+      ? Buffer.from(
+          JSON.stringify({
+            createdAt: items[items.length - 1].createdAt.toISOString(),
+            id: items[items.length - 1].id,
+          }),
+          'utf8',
+        ).toString('base64url')
+      : null;
+
+    await this.prisma.recoveryAuditEvent.create({
+      data: {
+        actorUserId: reviewerId,
+        eventType: 'review_queue_accessed',
+        outcome: 'success',
+      },
+    });
+
+    return {
+      items,
+      limit: query.limit,
+      nextCursor,
+    };
+  }
+
   async getReviewCase(
     caseId: string,
     reviewerId: string,

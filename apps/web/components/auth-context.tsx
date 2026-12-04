@@ -2,7 +2,25 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, refreshSession, setAccessToken, setOnRefreshFailure } from '../lib/api';
-import type { User } from '../lib/types';
+import type { ReviewerRole, User } from '../lib/types';
+
+type RegistrationInput = {
+  firstName: string;
+  lastName: string;
+  displayName: string;
+  email: string;
+  dateOfBirth: string;
+  password: string;
+  termsAccepted: boolean;
+  privacyAccepted: boolean;
+  marketingConsent: boolean;
+};
+
+type RegistrationResult = {
+  verificationRequired: boolean;
+  verificationDelivery: string;
+  folkId?: string;
+};
 
 type AuthContextValue = {
   user: User | null;
@@ -10,11 +28,15 @@ type AuthContextValue = {
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<LoginResult>;
   completeMfaLogin: (challenge: string, code: string) => Promise<'reactivated' | 'deletion_cancelled' | null>;
-  register: (input: Record<string, string | boolean>) => Promise<{ verificationRequired: boolean; verificationDelivery: string }>;
+  register: (input: RegistrationInput) => Promise<RegistrationResult>;
   logout: () => Promise<void>;
   clearAuthentication: () => void;
   updateUser: (user: User) => void;
   policiesRequireAcceptance: boolean;
+  reviewerRoles: ReviewerRole[];
+  reviewerRolesLoading: boolean;
+  reviewerRolesError: string | null;
+  refreshReviewerRoles: () => Promise<void>;
 };
 
 type LoginResult =
@@ -40,6 +62,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [policiesRequireAcceptance, setPoliciesRequireAcceptance] = useState(false);
+  const [reviewerRoles, setReviewerRoles] = useState<ReviewerRole[]>([]);
+  const [reviewerRolesLoading, setReviewerRolesLoading] = useState(false);
+  const [reviewerRolesError, setReviewerRolesError] = useState<string | null>(null);
+
+  const refreshReviewerRoles = useCallback(async () => {
+    if (!token) {
+      setReviewerRoles([]);
+      setReviewerRolesLoading(false);
+      setReviewerRolesError(null);
+      return;
+    }
+    setReviewerRolesLoading(true);
+    setReviewerRolesError(null);
+    try {
+      const result = await api<{ roles: ReviewerRole[] }>('/identity/me/reviewer-roles');
+      setReviewerRoles(Array.isArray(result.roles) ? result.roles : []);
+    } catch (error) {
+      setReviewerRoles([]);
+      setReviewerRolesError(error instanceof Error ? error.message : 'Unable to load reviewer roles');
+    } finally {
+      setReviewerRolesLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (token) void refreshReviewerRoles();
+    else {
+      setReviewerRoles([]);
+      setReviewerRolesLoading(false);
+      setReviewerRolesError(null);
+    }
+  }, [token, refreshReviewerRoles]);
 
   useEffect(() => {
     let active = true;
@@ -120,8 +174,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return result.accountLifecycleAction ?? null;
   };
 
-  const register = async (input: Record<string, string | boolean>) => {
-    return api<{ verificationRequired: boolean; verificationDelivery: string }>(
+  const register = async (input: RegistrationInput) => {
+    return api<RegistrationResult>(
       '/identity/register',
       { method: 'POST', body: JSON.stringify(input) },
     );
@@ -132,6 +186,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     setUser(null);
     setPoliciesRequireAcceptance(false);
+    setReviewerRoles([]);
+    setReviewerRolesLoading(false);
+    setReviewerRolesError(null);
     setIsLoading(false);
   }, []);
 
@@ -160,6 +217,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         clearAuthentication,
         updateUser,
         policiesRequireAcceptance,
+        reviewerRoles,
+        reviewerRolesLoading,
+        reviewerRolesError,
+        refreshReviewerRoles,
       }}
     >
       {children}

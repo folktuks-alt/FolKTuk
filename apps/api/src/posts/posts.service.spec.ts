@@ -29,7 +29,7 @@ describe('PostsService', () => {
   });
 
   it('creates a post and broadcasts it', async () => {
-    const post = { id: 'p1', title: 'Hello', content: 'World', authorId: 'u1' };
+    const post = { id: 'p1', title: 'Hello', content: 'World', authorId: 'u1', published: true };
     prisma.post.create.mockResolvedValue(post);
 
     await expect(service.create('u1', { title: 'Hello', content: 'World' })).resolves.toEqual(post);
@@ -37,6 +37,15 @@ describe('PostsService', () => {
       data: { title: 'Hello', content: 'World', authorId: 'u1', published: true },
     });
     expect(gateway.emitPostCreated).toHaveBeenCalledWith(post);
+  });
+
+  it('does not broadcast unpublished posts', async () => {
+    const post = { id: 'p1', title: 'Draft', content: 'Not public', authorId: 'u1', published: false };
+    prisma.post.create.mockResolvedValue(post);
+
+    await service.create('u1', { title: 'Draft', content: 'Not public', published: false });
+
+    expect(gateway.emitPostCreated).not.toHaveBeenCalled();
   });
 
   it('returns a paged published feed', async () => {

@@ -78,3 +78,12 @@ export type User = {
   followerCount?: number;
   followingCount?: number;
 };
+
+export type ReviewerRole =
+  | 'INVESTIGATOR'
+  | 'DECISION_MAKER'
+  | 'EVIDENCE_REVIEWER'
+  | 'APPEAL_REVIEWER'
+  | 'LEGAL_PRIVACY_OFFICER'
+  | 'REVIEWER_ADMINISTRATOR'
+  | 'PLATFORM_OWNER';

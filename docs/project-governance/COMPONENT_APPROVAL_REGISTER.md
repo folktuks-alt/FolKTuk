@@ -18,3 +18,5 @@ The repository component document should be reconciled separately. It must not b
 ## Governance rule
 
 Components 1–6 are fixed. No Component 7 or other additional component is established by this register. Completing a cross-component gap does not alter established component boundaries.
+
+The Admin Frontend is an explicitly approved mandatory first-controlled-release deliverable within the existing Components 1–6. It is cross-component, not Component 7, and does not change any component approval status. Implementation must honor existing backend roles and contracts; unresolved capabilities remain dependencies rather than implied permissions or APIs.

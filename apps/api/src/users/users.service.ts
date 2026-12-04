@@ -6,6 +6,7 @@ import { PostsGateway } from '../posts/posts.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 import { IdentityService } from '../identity/identity.service';
 import type { Prisma } from '@prisma/client';
+import { StepUpService } from '../identity/step-up.service';
 
 @Injectable()
 export class UsersService {
@@ -14,6 +15,7 @@ export class UsersService {
     private readonly postsGateway: PostsGateway,
     private readonly notificationsService: NotificationsService,
     private readonly identityService: IdentityService,
+    private readonly stepUpService: StepUpService,
   ) {}
 
   async getPublicProfile(userId: string, query: UserActivityQueryDto, viewerId?: string) {
@@ -292,11 +294,29 @@ export class UsersService {
     if (!user || user.status !== 'ACTIVE') throw new NotFoundException('User not found');
   }
 
-  async updateProfile(userId: string, dto: UpdateProfileDto) {
+  async updateProfile(userId: string, dto: UpdateProfileDto, sessionId: string, assertion?: string) {
+    await this.prisma.$transaction((transaction) =>
+      this.stepUpService.assertActiveInTransaction(
+        transaction,
+        assertion,
+        userId,
+        sessionId,
+        'profile.settings.access',
+      ),
+    );
     return this.identityService.updateProfile(userId, dto);
   }
 
-  async getActivity(userId: string, query: UserActivityQueryDto) {
+  async getActivity(userId: string, query: UserActivityQueryDto, sessionId: string, assertion?: string) {
+    await this.prisma.$transaction((transaction) =>
+      this.stepUpService.assertActiveInTransaction(
+        transaction,
+        assertion,
+        userId,
+        sessionId,
+        'profile.settings.access',
+      ),
+    );
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {

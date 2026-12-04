@@ -2,7 +2,7 @@
 
 **Status:** AUTHORITATIVE REFERENCE — PROJECT FOUNDATION
 **Version:** 1.2
-**Last updated:** 2026-11-22
+**Last updated:** 2026-11-26
 
 ## Purpose
 
@@ -39,6 +39,7 @@ The API and web application run as separate workspace applications. The API modu
 - [`DATABASE_CONFIGURATION.md`](../DATABASE_CONFIGURATION.md) — environment and credential authority
 - [`COMPONENT_APPROVAL_REGISTER.md`](./COMPONENT_APPROVAL_REGISTER.md) — component status authority
 - [`PROJECT_DECISIONS_REGISTER.md`](./PROJECT_DECISIONS_REGISTER.md) — confirmed and superseded decisions
+- [`PLATFORM_PRIVACY_SECURITY_AND_ADMIN_AUTHORITY_POLICY.md`](./PLATFORM_PRIVACY_SECURITY_AND_ADMIN_AUTHORITY_POLICY.md) — approved privacy, security and administrative authority policy
 - [`MODULE_1_FIRST_RELEASE_REQUIREMENTS_BASELINE_v1.0.md`](./MODULE_1_FIRST_RELEASE_REQUIREMENTS_BASELINE_v1.0.md) — approved exact M1-001–M1-085 baseline and 12 acceptance criteria
 - [`MODULE_1_OWNERSHIP_REGISTER.md`](./MODULE_1_OWNERSHIP_REGISTER.md) — proposed implementation traceability
 
@@ -59,6 +60,7 @@ Preserve the existing documents under [`docs/`](../):
 - The exact approved Module 1 baseline must be recovered before requirement wording or acceptance criteria are claimed as verified.
 - No project governance record overrides source code, an approved decision, or an explicit component completion record.
 - Conflicting records must be identified and reconciled; they must not be silently resolved.
+- Apply the approved [Platform Privacy, Security and Administrative Authority Policy](./PLATFORM_PRIVACY_SECURITY_AND_ADMIN_AUTHORITY_POLICY.md) to product and operational decisions. Its authority designations do not by themselves create application roles, backend permissions or APIs; existing authorization controls remain authoritative until explicitly changed and implemented.
 
 ## Formal implementation workflow
 

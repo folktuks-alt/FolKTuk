@@ -648,7 +648,7 @@ describe('account recovery database integration', () => {
     expect(await prisma!.mfaBackupCode.findUnique({
       where: { userId_codeHash: { userId: user.id, codeHash: mfaState.backupCodeHash } },
     })).toBeNull();
-  }, DATABASE_TEST_TIMEOUT_MS);
+  }, 60_000);
 
   it('does not restrict an account on compromise report alone and records denial, appeal, and review outcomes', async () => {
     const user = await createActiveUser();

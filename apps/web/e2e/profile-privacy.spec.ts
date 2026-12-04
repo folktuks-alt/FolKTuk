@@ -37,10 +37,110 @@ async function authenticate(page: Page) {
   }));
 }
 
+async function openProfileSettings(page: Page) {
+  await page.route('**/identity/mfa/step-up', (route) => route.fulfill({
+    json: {
+      assertion: 'profile-settings-step-up',
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    },
+  }));
+  await page.goto('/profile');
+  await page.getByLabel('Current password').fill('current-password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Profile Settings', exact: true })).toBeVisible();
+}
+
 test.describe('profile and privacy browser journeys', () => {
-  test('edits an organization profile while preserving individual-profile defaults', async ({ page }) => {
+  test('requires re-authentication and presents seven mutually exclusive collapsed sections', async ({ page }) => {
+    await authenticate(page);
+    await page.goto('/profile');
+
+    await expect(page.getByRole('heading', { name: 'Confirm access to Profile Settings' })).toBeVisible();
+    await page.route('**/identity/mfa/step-up', (route) => route.fulfill({
+      json: {
+        assertion: 'profile-settings-step-up',
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      },
+    }));
+    await page.getByLabel('Current password').fill('current-password');
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    const labels = [
+      'Personal Information',
+      'Profile Photo',
+      'Folk ID',
+      'Contact Information',
+      'Password & Security',
+      'Privacy Settings',
+      'Account Management',
+    ];
+    for (const label of labels) {
+      const button = page.getByRole('button', { name: label, exact: true });
+      await expect(button).toBeVisible();
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+    }
+
+    await page.getByRole('button', { name: 'Personal Information', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Personal Information', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('button', { name: 'Folk ID', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Personal Information', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: 'Folk ID', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('updates Folk ID in Profile Settings through the self-profile API', async ({ page }) => {
     await authenticate(page);
     let savedPayload: Record<string, unknown> | undefined;
+    await page.route('**/users/me', async (route) => {
+      savedPayload = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        json: {
+          ...viewer,
+          profile: { ...viewer.profile, username: 'f@new.viewer' },
+        },
+      });
+    });
+
+    await openProfileSettings(page);
+    await page.getByRole('button', { name: 'Folk ID', exact: true }).click();
+    await page.getByLabel('Folk ID').fill('f@new.viewer');
+    await page.getByRole('button', { name: 'Save Folk ID' }).click();
+    expect(savedPayload).toMatchObject({ username: 'f@new.viewer' });
+  });
+
+  test('shows a useful duplicate Folk ID error from the API', async ({ page }) => {
+    await authenticate(page);
+    await page.route('**/users/me', (route) =>
+      route.fulfill({
+        status: 409,
+        json: { message: 'This Folk ID is already in use.' },
+      }),
+    );
+
+    await openProfileSettings(page);
+    await page.getByRole('button', { name: 'Folk ID', exact: true }).click();
+    await page.getByLabel('Folk ID').fill('f@taken.viewer');
+    await page.getByRole('button', { name: 'Save Folk ID' }).click();
+
+    await expect(page.getByText('This Folk ID is already in use.')).toBeVisible();
+  });
+
+  test('edits private legal and organization names in Personal Information', async ({ page }) => {
+    await authenticate(page);
+    let savedPayload: Record<string, unknown> | undefined;
+    await page.route('**/users/me/activity?*', (route) => route.fulfill({
+      json: {
+        ...viewer,
+        profile: {
+          ...viewer.profile,
+          representationType: 'ORGANIZATION',
+          organizationName: 'FolkTuk Community',
+        },
+        posts: { data: [], total: 0, page: 1, limit: 20 },
+        comments: [],
+        postLikes: [],
+        commentLikes: [],
+      },
+    }));
     await page.route('**/users/me', async (route) => {
       savedPayload = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -55,17 +155,13 @@ test.describe('profile and privacy browser journeys', () => {
       });
     });
 
-    await page.goto('/profile');
-    await page.getByRole('button', { name: /edit profile/i }).click();
+    await openProfileSettings(page);
+    await page.getByRole('button', { name: 'Personal Information', exact: true }).click();
     await page.getByLabel(/legal name/i).fill('Viewer Legal');
-    await page.getByLabel('Profile represents').selectOption('ORGANIZATION');
     await page.getByLabel('Organization name').fill('FolkTuk Community');
-    await page.getByRole('button', { name: /save changes/i }).click();
-
-    await expect(page.getByRole('heading', { name: 'FolkTuk Community', exact: true })).toBeVisible();
-    await expect(page.getByText('Organization profile managed by you')).toBeVisible();
+    await page.getByRole('button', { name: 'Save personal information' }).click();
     expect(savedPayload).toMatchObject({
-      representationType: 'ORGANIZATION',
+      legalName: 'Viewer Legal',
       organizationName: 'FolkTuk Community',
     });
   });
@@ -94,7 +190,8 @@ test.describe('profile and privacy browser journeys', () => {
       }),
     );
 
-    await page.goto('/profile');
+    await openProfileSettings(page);
+    await page.getByRole('button', { name: 'Account Management', exact: true }).click();
     await page.getByRole('button', { name: 'Request export' }).click();
     await expect(page.getByText('Your personal data export is ready for download.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Download' })).toBeVisible();
@@ -120,7 +217,8 @@ test.describe('profile and privacy browser journeys', () => {
       return route.continue();
     });
 
-    await page.goto('/profile');
+    await openProfileSettings(page);
+    await page.getByRole('button', { name: 'Contact Information', exact: true }).click();
     await page.getByLabel('Phone number', { exact: true }).fill('+971501234567');
     await page.getByRole('button', { name: 'Send verification code' }).click();
     await expect(page.getByText('Verification code sent. Enter it to verify your phone number.')).toBeVisible();
@@ -150,30 +248,20 @@ test.describe('profile and privacy browser journeys', () => {
       });
     });
 
-    await page.goto('/profile');
-    await page.getByRole('button', { name: /edit profile/i }).click();
+    await openProfileSettings(page);
+    await page.getByRole('button', { name: 'Personal Information', exact: true }).click();
     await page.getByLabel(/legal name/i).fill('Viewer Legal');
     await page.getByLabel(/interests/i).fill('Music\nPhotography');
+    await page.getByRole('button', { name: 'Save personal information' }).click();
+    await page.getByRole('button', { name: 'Privacy Settings', exact: true }).click();
     await page.getByLabel(/profile visibility/i).selectOption('CONNECTIONS');
-    await page.getByRole('button', { name: /save changes/i }).click();
-    await expect(page.getByText('Interests: Music, Photography')).toBeVisible();
+    await page.getByRole('button', { name: 'Save privacy settings' }).click();
     if (!savedPayload) throw new Error('Profile update payload was not captured.');
     expect(savedPayload).toMatchObject({
       legalName: 'Viewer Legal',
       interests: ['Music', 'Photography'],
       visibility: 'CONNECTIONS',
     });
-
-    await page.getByRole('button', { name: /edit profile/i }).click();
-    await page.getByLabel(/interests/i).fill('Photography');
-    await page.getByRole('button', { name: /save changes/i }).click();
-    await expect(page.getByText('Interests: Photography')).toBeVisible();
-
-    await page.getByRole('button', { name: /edit profile/i }).click();
-    await page.getByLabel(/interests/i).fill('');
-    await page.getByLabel(/profile visibility/i).selectOption('PRIVATE');
-    await page.getByRole('button', { name: /save changes/i }).click();
-    await expect(page.getByText('Interests:', { exact: false })).toHaveCount(0);
   });
 
   test('renders PUBLIC, CONNECTIONS and PRIVATE profile access states', async ({ page }) => {

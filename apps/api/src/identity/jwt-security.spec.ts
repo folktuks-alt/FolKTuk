@@ -140,6 +140,33 @@ describe('JWT security configuration', () => {
     }).EMAIL_VERIFICATION_WEBHOOK_URL).toBe('https://mailer.example.test/hook');
   });
 
+  it('requires a configured sender and exact Resend API endpoint when using Resend', () => {
+    const config = {
+      APP_ENV: 'development',
+      JWT_SECRET: validSecret,
+      EMAIL_VERIFICATION_WEBHOOK_URL: 'https://api.resend.com/emails',
+      EMAIL_VERIFICATION_WEBHOOK_SECRET: 'test-only-placeholder',
+      WEB_APP_URL: 'http://localhost:3001',
+    };
+
+    expect(() => validateEnvironment(config)).toThrow(
+      'EMAIL_VERIFICATION_FROM must be a valid Resend sender identity.',
+    );
+    expect(validateEnvironment({
+      ...config,
+      EMAIL_VERIFICATION_FROM: 'FolkTuk Development <noreply@example.test>',
+    }).EMAIL_VERIFICATION_WEBHOOK_URL).toBe('https://api.resend.com/emails');
+    expect(() => validateEnvironment({
+      ...config,
+      APP_ENV: 'production',
+    })).toThrow('Resend email delivery is restricted to APP_ENV=development.');
+    expect(() => validateEnvironment({
+      ...config,
+      EMAIL_VERIFICATION_WEBHOOK_URL: 'https://api.resend.com/other',
+      EMAIL_VERIFICATION_FROM: 'noreply@example.test',
+    })).toThrow('must be exactly https://api.resend.com/emails');
+  });
+
   it('configures HS256 for signing and verification', () => {
     expect(jwtModuleOptions(validSecret)).toEqual({
       secret: validSecret,
@@ -160,8 +187,10 @@ describe('JWT security configuration', () => {
       url: '/posts',
       user: undefined,
     };
+    let handshakeMiddleware: ((socket: never, next: (error?: Error) => void) => void) | undefined;
     const socket = {
       id: 'socket-1',
+      data: {},
       handshake: { auth: { token } },
       join: jest.fn(),
       disconnect: jest.fn(),
@@ -177,12 +206,20 @@ describe('JWT security configuration', () => {
         ]),
       },
     };
-    const gateway = new PostsGateway(jwtService, prisma as never);
-    gateway.server = { emit: jest.fn(), to: jest.fn() } as never;
+    const authGuard = new JwtAuthGuard(jwtService, prisma as never);
+    const gateway = new PostsGateway(authGuard);
+    gateway.afterInit({
+      use: (middleware: typeof handshakeMiddleware) => {
+        handshakeMiddleware = middleware;
+      },
+    } as never);
 
-    await expect(new JwtAuthGuard(jwtService, prisma as never).canActivate({
+    await expect(authGuard.canActivate({
       switchToHttp: () => ({ getRequest: () => request }),
     } as never)).resolves.toBe(true);
+    await new Promise<void>((resolve, reject) => {
+      handshakeMiddleware!(socket as never, (error) => error ? reject(error) : resolve());
+    });
     await gateway.handleConnection(socket as never);
 
     expect(request.user).toMatchObject({ userId: 'user-1', email: 'user@example.com' });
@@ -197,27 +234,34 @@ describe('JWT security configuration', () => {
       email: 'user@example.com',
       sid: 'session-1',
     });
+    let handshakeMiddleware: ((socket: never, next: (error?: Error) => void) => void) | undefined;
     const socket = {
       id: 'socket-1',
+      data: {},
       handshake: { auth: { token } },
       join: jest.fn(),
       disconnect: jest.fn(),
       use: jest.fn(),
       once: jest.fn(),
     };
-    const gateway = new PostsGateway(jwtService, {
+    const gateway = new PostsGateway(new JwtAuthGuard(jwtService, {
       authSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }) },
       policyAcceptance: {
         findMany: jest.fn().mockResolvedValue([
           { policyId: 'terms-of-use', version: '0.9' },
         ]),
       },
+    } as never));
+    gateway.afterInit({
+      use: (middleware: typeof handshakeMiddleware) => {
+        handshakeMiddleware = middleware;
+      },
     } as never);
-    gateway.server = { emit: jest.fn(), to: jest.fn() } as never;
+    const error = await new Promise<Error | undefined>((resolve) => {
+      handshakeMiddleware!(socket as never, resolve);
+    });
 
-    await gateway.handleConnection(socket as never);
-
-    expect(socket.disconnect).toHaveBeenCalled();
+    expect(error).toBeInstanceOf(Error);
     expect(socket.join).not.toHaveBeenCalled();
   });
 

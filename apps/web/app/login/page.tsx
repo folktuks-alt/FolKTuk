@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../components/auth-context';
+import { PasswordInput } from '../../components/password-input';
 
 export default function Login() {
   const { login, completeMfaLogin } = useAuth();
@@ -160,9 +161,9 @@ export default function Login() {
           </label>
           <label className="block space-y-2">
             <span>Password</span>
-            <input
+            <PasswordInput
+              label="Password"
               className="field"
-              type="password"
               autoComplete="current-password"
               placeholder="Password"
               value={password}

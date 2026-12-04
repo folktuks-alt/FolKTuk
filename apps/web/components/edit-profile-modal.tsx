@@ -6,6 +6,7 @@ import type { Profile, User } from '../lib/types';
 import { useAuth } from './auth-context';
 
 type ProfileUpdate = {
+  username: string;
   displayName: string;
   legalName: string;
   representationType: 'INDIVIDUAL' | 'ORGANIZATION';
@@ -25,6 +26,7 @@ export function EditProfileModal({ onClose, onSaved, profile: initialProfile }: 
   const { user, updateUser } = useAuth();
   const profile = initialProfile ?? user?.profile;
   const [form, setForm] = useState<ProfileUpdate>({
+    username: profile?.username ?? '',
     displayName: profile?.displayName ?? '',
     legalName: profile?.legalName ?? '',
     representationType: profile?.representationType ?? 'INDIVIDUAL',
@@ -67,6 +69,7 @@ export function EditProfileModal({ onClose, onSaved, profile: initialProfile }: 
       <form className="card max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto" onSubmit={submit}>
         <div className="flex items-center justify-between"><h2 id="edit-profile-title" className="text-2xl font-bold">Edit profile</h2><button type="button" className="text-2xl text-ink/50" onClick={onClose} aria-label="Close">×</button></div>
         {error && <p className="text-sm text-coral">{error}</p>}
+        <label className="block text-sm font-semibold">Folk ID<input className="field mt-1" required minLength={5} maxLength={32} pattern="^f@[a-z0-9]+(?:[._][a-z0-9]+)*$" value={form.username} onChange={(event) => update('username', event.target.value.toLowerCase())} /><span className="mt-1 block text-xs font-normal text-ink/60">You can change this once every 30 days. Changing your display name will not change your Folk ID.</span></label>
         <label className="block text-sm font-semibold">Display name<input className="field mt-1" required value={form.displayName} onChange={(event) => update('displayName', event.target.value)} /></label>
         <label className="block text-sm font-semibold">Profile represents<select className="field mt-1" value={form.representationType} onChange={(event) => setForm((current) => ({
           ...current,

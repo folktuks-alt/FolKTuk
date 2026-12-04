@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, get } from '../lib/api';
 import { useAuth } from './auth-context';
+import { PasswordInput } from './password-input';
 
 type ManagedSession = {
   id: string;
@@ -20,13 +21,15 @@ type ManagedSession = {
 
 type MfaStatus = { enabled: boolean };
 
-export function SecuritySettings() {
+export function SecuritySettings({ requireConfirmation = false }: { requireConfirmation?: boolean }) {
   const router = useRouter();
   const { clearAuthentication } = useAuth();
   const [sessions, setSessions] = useState<ManagedSession[]>([]);
   const [mfaEnabled, setMfaEnabled] = useState(false);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [mfaStatusLoaded, setMfaStatusLoaded] = useState(false);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -37,25 +40,30 @@ export function SecuritySettings() {
   const [notice, setNotice] = useState('');
 
   const loadSecurityData = useCallback(async () => {
-    const [activeSessions, status] = await Promise.all([
-      get<ManagedSession[]>('/identity/sessions'),
-      get<MfaStatus>('/identity/mfa/status'),
-    ]);
-    setSessions(activeSessions);
-    setMfaEnabled(status.enabled);
-    setMfaStatusLoaded(true);
-    setLabels(Object.fromEntries(activeSessions.map((session) => [
-      session.id,
-      session.deviceLabel ?? '',
-    ])));
-    setSessionsLoaded(true);
+    setDataLoading(true);
+    setLoadError('');
+    try {
+      const [activeSessions, status] = await Promise.all([
+        get<ManagedSession[]>('/identity/sessions'),
+        get<MfaStatus>('/identity/mfa/status'),
+      ]);
+      setSessions(activeSessions);
+      setMfaEnabled(status.enabled);
+      setMfaStatusLoaded(true);
+      setLabels(Object.fromEntries(activeSessions.map((session) => [
+        session.id,
+        session.deviceLabel ?? '',
+      ])));
+      setSessionsLoaded(true);
+    } catch (cause) {
+      setLoadError(cause instanceof Error ? cause.message : 'Unable to load account security.');
+    } finally {
+      setDataLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    void loadSecurityData().catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : 'Unable to load account security.');
-      setSessionsLoaded(true);
-    });
+    void loadSecurityData();
   }, [loadSecurityData]);
 
   async function changePassword(event: FormEvent) {
@@ -66,6 +74,10 @@ export function SecuritySettings() {
       setError('The new passwords do not match.');
       return;
     }
+    if (
+      requireConfirmation &&
+      !window.confirm('Change your password and sign out all active sessions?')
+    ) return;
 
     setBusy(true);
     try {
@@ -110,6 +122,10 @@ export function SecuritySettings() {
   }
 
   async function revokeSession(session: ManagedSession) {
+    const message = session.current
+      ? 'Sign out this session? You will need to sign in again.'
+      : 'Revoke this session? The device will need to sign in again.';
+    if (requireConfirmation && !window.confirm(message)) return;
     setError('');
     setNotice('');
     setBusy(true);
@@ -130,6 +146,12 @@ export function SecuritySettings() {
   }
 
   async function revokeOtherSessions() {
+    const otherSessionCount = sessions.filter(({ current }) => !current).length;
+    if (
+      requireConfirmation &&
+      otherSessionCount > 0 &&
+      !window.confirm(`Revoke ${otherSessionCount} other active session${otherSessionCount === 1 ? '' : 's'}?`)
+    ) return;
     setError('');
     setNotice('');
     setBusy(true);
@@ -156,14 +178,27 @@ export function SecuritySettings() {
       </div>
       {error && <p role="alert" className="text-sm text-coral">{error}</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
+      {loadError && (
+        <div className="space-y-2" role="alert">
+          <p className="text-sm text-coral">{loadError}</p>
+          <button
+            type="button"
+            className="button-quiet"
+            disabled={dataLoading}
+            onClick={() => void loadSecurityData()}
+          >
+            Retry security data
+          </button>
+        </div>
+      )}
 
       <form onSubmit={changePassword} className="space-y-3 border-t border-ink/10 pt-5">
         <h3 className="font-bold">Change password</h3>
         <label className="block space-y-2 text-sm">
           <span>Current password</span>
-          <input
+          <PasswordInput
+            label="Current password"
             className="field"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -175,6 +210,7 @@ export function SecuritySettings() {
             <span>Authenticator or backup code</span>
             <input
               className="field"
+              type={requireConfirmation ? 'password' : 'text'}
               autoComplete="one-time-code"
               value={mfaCode}
               onChange={(event) => setMfaCode(event.target.value)}
@@ -184,9 +220,9 @@ export function SecuritySettings() {
         )}
         <label className="block space-y-2 text-sm">
           <span>New password</span>
-          <input
+          <PasswordInput
+            label="New password"
             className="field"
-            type="password"
             autoComplete="new-password"
             minLength={8}
             value={newPassword}
@@ -196,9 +232,9 @@ export function SecuritySettings() {
         </label>
         <label className="block space-y-2 text-sm">
           <span>Confirm new password</span>
-          <input
+          <PasswordInput
+            label="Confirm new password"
             className="field"
-            type="password"
             autoComplete="new-password"
             minLength={8}
             value={confirmPassword}
@@ -227,9 +263,13 @@ export function SecuritySettings() {
             Revoke other sessions
           </button>
         </div>
-        {!sessionsLoaded ? <p>Loading sessions...</p> : sessions.length === 0 ? (
+        {dataLoading && <p role="status">Loading active sessions...</p>}
+        {!dataLoading && !sessionsLoaded && !loadError && (
+          <p role="status">Active sessions are not available.</p>
+        )}
+        {!dataLoading && sessionsLoaded && sessions.length === 0 ? (
           <p className="text-sm text-ink/60">No active sessions found.</p>
-        ) : (
+        ) : !dataLoading && sessionsLoaded ? (
           <ul className="space-y-3">
             {sessions.map((session) => (
               <li key={session.id} className="rounded-xl bg-sand p-4">
@@ -280,7 +320,7 @@ export function SecuritySettings() {
               </li>
             ))}
           </ul>
-        )}
+        ) : null}
       </div>
     </section>
   );

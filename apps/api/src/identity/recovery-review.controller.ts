@@ -23,6 +23,7 @@ import {
 } from './guards/recovery-reviewer.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RecoveryService } from './recovery.service';
+import { RecoveryCaseQueueQueryDto } from './dto/recovery-case-queue-query.dto';
 
 @Controller('identity/recovery-review')
 @UseGuards(JwtAuthGuard, RecoveryReviewerGuard)
@@ -37,6 +38,18 @@ export class RecoveryReviewController {
     status?: AccountRecoveryCaseStatus,
   ) {
     return this.recoveryService.listReviewQueue(status, reviewer.userId);
+  }
+
+  @Get('case-queue')
+  @RecoveryRoles(RecoveryReviewerRole.INVESTIGATOR)
+  listCaseQueue(
+    @RecoveryReviewer() reviewer: AuthenticatedRequest['user'],
+    @Query() query: RecoveryCaseQueueQueryDto,
+  ) {
+    return this.recoveryService.listReviewQueuePaginated(
+      query,
+      reviewer.userId,
+    );
   }
 
   @Get('cases/:caseId')

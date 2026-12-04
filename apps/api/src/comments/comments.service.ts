@@ -70,7 +70,7 @@ export class CommentsService {
     });
     if (post.author.profile?.visibility === 'PUBLIC' &&
         (!post.community || post.community.visibility === 'PUBLIC')) {
-      this.postsGateway.emitPostCommented(comment);
+      await this.postsGateway.emitPostCommented(comment);
     }
     if (post.authorId !== authorId) {
       const notification = await this.notificationsService.create(

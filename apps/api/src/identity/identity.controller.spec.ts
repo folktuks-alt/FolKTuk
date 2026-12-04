@@ -23,6 +23,11 @@ function createController(config: Record<string, unknown> = {}) {
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       profile: { username: 'f@person', displayName: 'Person' },
     }),
+    getReviewerRoles: jest.fn().mockResolvedValue([
+      'INVESTIGATOR',
+      'REVIEWER_ADMINISTRATOR',
+    ]),
+    updateProfileWithStepUp: jest.fn().mockResolvedValue({ id: 'user-1' }),
     changePassword: jest.fn().mockResolvedValue({ changed: true }),
     getVerificationStatus: jest.fn().mockResolvedValue({
       email: { verified: true, verifiedAt: new Date() },
@@ -108,6 +113,22 @@ function createCookieResponse() {
 }
 
 describe('IdentityController authentication cookies and refresh origin', () => {
+  it('returns reviewer roles only from the authenticated server principal', async () => {
+    const { controller, identityService } = createController();
+    const request = {
+      user: { userId: 'user-1', sid: 'session-1', email: 'person@example.test' },
+    };
+
+    await expect(
+      controller.getReviewerRoles(request as never),
+    ).resolves.toEqual({
+      roles: ['INVESTIGATOR', 'REVIEWER_ADMINISTRATOR'],
+    });
+    expect(identityService.getReviewerRoles).toHaveBeenCalledWith('user-1');
+    expect(Reflect.getMetadata(GUARDS_METADATA, IdentityController.prototype.getReviewerRoles))
+      .toContain(JwtAuthGuard);
+  });
+
   it('returns the authenticated user profile from the identity service', async () => {
     const { controller, identityService } = createController();
     const request = {
@@ -211,6 +232,30 @@ describe('IdentityController authentication cookies and refresh origin', () => {
       '203.0.113.12',
     );
     expect(response.clearCookie).toHaveBeenCalled();
+  });
+
+  it('requires the profile step-up assertion on the compatibility profile update route', async () => {
+    const { controller, identityService } = createController();
+    const request = {
+      user: {
+        userId: 'user-1',
+        sid: 'session-1',
+        email: 'person@example.test',
+      },
+    };
+
+    await expect(controller.updateProfile(
+      request as never,
+      { displayName: 'Updated name' },
+      'profile-step-up',
+    )).resolves.toEqual({ id: 'user-1' });
+
+    expect(identityService.updateProfileWithStepUp).toHaveBeenCalledWith(
+      'user-1',
+      'session-1',
+      'profile-step-up',
+      { displayName: 'Updated name' },
+    );
   });
 
   it('exposes password change only through the authenticated route', async () => {

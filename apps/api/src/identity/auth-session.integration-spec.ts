@@ -39,6 +39,24 @@ type SocketPacketMiddleware = (
   next: (error?: Error) => void,
 ) => void;
 
+type SocketHandshakeMiddleware = (
+  socket: never,
+  next: (error?: Error) => void,
+) => void;
+
+function prepareSocketHandshake(gateway: PostsGateway) {
+  let middleware: SocketHandshakeMiddleware | undefined;
+  gateway.afterInit({
+    use: (handler: SocketHandshakeMiddleware) => {
+      middleware = handler;
+    },
+  } as never);
+  return (socket: never) => {
+    if (!middleware) throw new Error('WebSocket handshake middleware is not initialized.');
+    return new Promise<Error | undefined>((resolve) => middleware!(socket, resolve));
+  };
+}
+
 async function createActiveUser(passwordHash?: string) {
   if (!prisma) throw new Error('Integration database is not initialized.');
   const user = await prisma.user.create({
@@ -605,12 +623,14 @@ describe('authentication session database integration', () => {
       const sessionId = (await jwtService.verifyAsync<{ sid: string }>(
         created.accessToken,
       )).sid;
-      const gateway = new PostsGateway(jwtService, prisma!);
+      const gateway = new PostsGateway(new JwtAuthGuard(jwtService, prisma!));
+      const runHandshake = prepareSocketHandshake(gateway);
       let packetMiddleware: SocketPacketMiddleware | undefined;
       let joinedRoom: string | undefined;
       const disconnectCalls: unknown[][] = [];
       const socket = {
         id: randomUUID(),
+        data: {},
         handshake: { auth: { token: created.accessToken } },
         use: (middleware: SocketPacketMiddleware) => {
           packetMiddleware = middleware;
@@ -624,6 +644,7 @@ describe('authentication session database integration', () => {
         },
       };
 
+      await expect(runHandshake(socket as never)).resolves.toBeUndefined();
       await gateway.handleConnection(socket as never);
       expect(joinedRoom).toBe(`session:${sessionId}`);
       expect(packetMiddleware).toEqual(expect.any(Function));
@@ -666,30 +687,27 @@ describe('authentication session database integration', () => {
       created.accessToken,
     )).sid;
     const disconnected: unknown[][] = [];
-    const deliveredRooms: string[] = [];
+    const socketEvents: unknown[][] = [];
     const socket = {
       id: randomUUID(),
+      data: {},
       handshake: { auth: { token: created.accessToken } },
       use: () => undefined,
       join: async () => undefined,
       once: () => undefined,
+      emit: (...args: unknown[]) => socketEvents.push(args),
       disconnect: (...args: unknown[]) => disconnected.push(args),
     };
-    const gateway = new PostsGateway(jwtService, prisma!);
-    gateway.server = {
-      emit: () => undefined,
-      to: (room: string) => {
-        deliveredRooms.push(room);
-        return { emit: () => undefined };
-      },
-    } as never;
+    const gateway = new PostsGateway(new JwtAuthGuard(jwtService, prisma!));
+    const runHandshake = prepareSocketHandshake(gateway);
 
+    await expect(runHandshake(socket as never)).resolves.toBeUndefined();
     await gateway.handleConnection(socket as never);
     await authSessionService.revokeSession(sessionId, user.id, 'password_changed');
     await gateway.emitNotification(user.id, { id: 'private-notification' });
 
     expect(disconnected).toContainEqual([true]);
-    expect(deliveredRooms).toEqual([]);
+    expect(socketEvents).toEqual([]);
   }, DATABASE_TEST_TIMEOUT_MS);
 
 });

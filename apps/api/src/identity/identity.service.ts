@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   HttpException,
   HttpStatus,
@@ -8,7 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma, RecoveryReviewerRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
@@ -20,6 +21,12 @@ import { AuthSessionService } from './auth-session.service';
 import { AccountLifecycleService } from './account-lifecycle.service';
 import { MfaService } from './mfa.service';
 import { RecoveryNotificationService } from './recovery-notification.service';
+import {
+  createFolkIdCandidate,
+  isValidFolkId,
+  normalizeFolkId,
+  normalizeNameForFolkId,
+} from './folk-id';
 
 export const TERMS_VERSION = '1.0';
 export const PRIVACY_VERSION = '1.0';
@@ -35,8 +42,27 @@ const INVALID_VERIFICATION_IP_MAX_ATTEMPTS = 60;
 const RESEND_EMAIL_MAX_ATTEMPTS = 3;
 const EMAIL_CHANGE_MAX_ATTEMPTS = 3;
 const VERIFICATION_SOURCE_MAX_ATTEMPTS = 30;
+const MAX_FOLK_ID_COLLISION_ATTEMPTS = 100;
+const FOLK_ID_CHANGE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const DUMMY_PASSWORD_HASH = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
+
+function isUniqueConstraintFor(error: unknown, field: string) {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    error.code !== 'P2002'
+  ) {
+    return false;
+  }
+
+  const target = error.meta?.target;
+  if (Array.isArray(target)) {
+    return target.some(
+      (value) => typeof value === 'string' && value.includes(field),
+    );
+  }
+  return typeof target === 'string' && target.includes(field);
+}
 
 @Injectable()
 export class IdentityService {
@@ -55,8 +81,15 @@ export class IdentityService {
 
     const email = dto.email.trim().toLowerCase();
     const displayName = dto.displayName.trim();
+    const firstName = normalizeNameForFolkId(dto.firstName ?? '');
+    const lastName = normalizeNameForFolkId(dto.lastName ?? '');
     if (!displayName) {
       throw new BadRequestException('Display name is required.');
+    }
+    if (!firstName || !lastName) {
+      throw new BadRequestException(
+        'First and last names must contain supported letters or numbers.',
+      );
     }
 
     if (!dto.termsAccepted) {
@@ -85,41 +118,64 @@ export class IdentityService {
       return this.registrationAcknowledgement();
     }
 
-    const existingProfile = await this.prisma.profile.findUnique({
-      where: { username: dto.folkId },
-    });
-
-    if (existingProfile) {
-      return this.registrationAcknowledgement();
-    }
-
     const now = new Date();
     const passwordHash = await hashPassword(dto.password);
-    let registration: {
-      user: { id: string; email: string };
-      rawToken: string;
-      tokenHash: string;
-      expiresAt: Date;
-    };
-    try {
-      registration = await this.createRegistration({
-        email,
-        folkId: dto.folkId,
-        displayName,
-        bio: dto.bio,
-        dateOfBirth,
-        passwordHash,
-        marketingConsent: dto.marketingConsent ?? false,
-        acceptedAt: now,
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        return this.registrationAcknowledgement();
+    let registration:
+      | {
+          user: { id: string; email: string };
+          rawToken: string;
+          tokenHash: string;
+          expiresAt: Date;
+        }
+      | undefined;
+    let generatedFolkId: string | undefined;
+
+    for (
+      let collisionNumber = 1;
+      collisionNumber <= MAX_FOLK_ID_COLLISION_ATTEMPTS;
+      collisionNumber += 1
+    ) {
+      const folkId = createFolkIdCandidate(
+        firstName,
+        lastName,
+        collisionNumber,
+      );
+      if (!folkId) {
+        throw new BadRequestException('Unable to generate a valid Folk ID.');
       }
-      throw error;
+
+      const existingProfile = await this.prisma.profile.findUnique({
+        where: { username: folkId },
+        select: { id: true },
+      });
+      if (existingProfile) continue;
+
+      try {
+        registration = await this.createRegistration({
+          email,
+          folkId,
+          displayName,
+          bio: dto.bio,
+          dateOfBirth,
+          passwordHash,
+          marketingConsent: dto.marketingConsent ?? false,
+          acceptedAt: now,
+        });
+        generatedFolkId = folkId;
+        break;
+      } catch (error) {
+        if (isUniqueConstraintFor(error, 'username')) continue;
+        if (isUniqueConstraintFor(error, 'email')) {
+          return this.registrationAcknowledgement();
+        }
+        throw error;
+      }
+    }
+
+    if (!registration || !generatedFolkId) {
+      throw new ConflictException(
+        'A unique Folk ID could not be generated. Please try again.',
+      );
     }
 
     const deliveryConfigured = await this.sendVerification(
@@ -130,6 +186,7 @@ export class IdentityService {
     return {
       verificationRequired: true,
       verificationDelivery: deliveryConfigured ? 'sent' : 'unconfigured',
+      folkId: generatedFolkId,
     };
   }
 
@@ -168,6 +225,7 @@ export class IdentityService {
           profile: {
             create: {
               username: input.folkId,
+              folkIdChangedAt: input.acceptedAt,
               displayName: input.displayName,
               representationType: 'INDIVIDUAL',
               organizationName: null,
@@ -319,7 +377,7 @@ export class IdentityService {
         where: {
           id: consumed[0].userId,
           emailVerifiedAt: null,
-          status: 'PENDING_VERIFICATION',
+          status: { in: ['PENDING_VERIFICATION', 'ACTIVE'] },
         },
         data: {
           emailVerifiedAt: consumed[0].usedAt,
@@ -356,7 +414,11 @@ export class IdentityService {
       RESEND_EMAIL_MAX_ATTEMPTS,
     );
     const user = await this.prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
-    if (!user || user.emailVerifiedAt || user.status !== 'PENDING_VERIFICATION') {
+    if (
+      !user ||
+      user.emailVerifiedAt ||
+      (user.status !== 'PENDING_VERIFICATION' && user.status !== 'ACTIVE')
+    ) {
       return { accepted: true };
     }
     const verification = await this.prisma.$transaction(async (transaction) => {
@@ -365,7 +427,7 @@ export class IdentityService {
         FROM "User"
         WHERE "id" = ${user.id}
           AND "emailVerifiedAt" IS NULL
-          AND "status" = 'PENDING_VERIFICATION'
+          AND "status" IN ('PENDING_VERIFICATION', 'ACTIVE')
         FOR UPDATE
       `;
       if (eligibleUser.length !== 1) return null;
@@ -1342,6 +1404,23 @@ export class IdentityService {
     return user;
   }
 
+  async getReviewerRoles(userId: string): Promise<RecoveryReviewerRole[]> {
+    const grants = await this.prisma.recoveryReviewerGrant.findMany({
+      where: {
+        userId,
+        revokedAt: null,
+      },
+      select: {
+        role: true,
+      },
+      orderBy: {
+        role: 'asc',
+      },
+    });
+
+    return grants.map(({ role }) => role);
+  }
+
   async verifyMfaLogin(
     challenge: string,
     code: string,
@@ -1464,6 +1543,24 @@ export class IdentityService {
     return { changed: true };
   }
 
+  async updateProfileWithStepUp(
+    userId: string,
+    sessionId: string,
+    assertion: string | undefined,
+    dto: UpdateProfileDto,
+  ) {
+    await this.prisma.$transaction((transaction) =>
+      this.mfaService.assertStepUpInTransaction(
+        transaction,
+        assertion,
+        userId,
+        sessionId,
+        'profile.settings.access',
+      ),
+    );
+    return this.updateProfile(userId, dto);
+  }
+
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     if (dto.representationType === 'ORGANIZATION') {
       if (!dto.organizationName?.trim()) {
@@ -1476,43 +1573,101 @@ export class IdentityService {
       throw new BadRequestException('Representation type must be organization for an organization name.');
     }
 
-    const changedFields = Object.keys(dto).sort().join(',');
-    return this.prisma.$transaction(async (transaction) => {
-      const updatedProfile = await transaction.profile.update({
-        where: { userId },
-        data: dto,
-      });
-      await transaction.authAuditEvent.create({
-        data: {
-          userId,
-          eventType: 'profile_change',
-          outcome: 'success',
-          reason: `fields:${changedFields}`.slice(0, 64),
-        },
-      });
-      const user = await transaction.user.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          createdAt: true,
-          profile: {
-            select: {
-              username: true,
-              displayName: true,
-              representationType: true,
-              organizationName: true,
-              legalName: true,
-              bio: true,
-              avatarUrl: true,
-              bannerUrl: true,
-              interests: true,
-              visibility: true,
+    if (
+      dto.username !== undefined &&
+      (typeof dto.username !== 'string' || !isValidFolkId(dto.username))
+    ) {
+      throw new BadRequestException('Enter a valid Folk ID.');
+    }
+
+    const requestedUsername = dto.username === undefined
+      ? undefined
+      : normalizeFolkId(dto.username);
+    const updateData: Prisma.ProfileUncheckedUpdateInput = { ...dto };
+    if (requestedUsername !== undefined) delete updateData.username;
+
+    try {
+      return await this.prisma.$transaction(async (transaction) => {
+        let usernameChanged = false;
+        if (requestedUsername !== undefined) {
+          await transaction.$queryRaw`
+            SELECT "id" FROM "Profile"
+            WHERE "userId" = ${userId}
+            FOR UPDATE
+          `;
+          const currentProfile = await transaction.profile.findUnique({
+            where: { userId },
+            select: { username: true, folkIdChangedAt: true },
+          });
+          if (!currentProfile) throw new NotFoundException('Profile not found.');
+
+          if (currentProfile.username !== requestedUsername) {
+            const now = new Date();
+            const nextChangeAt =
+              currentProfile.folkIdChangedAt.getTime() +
+              FOLK_ID_CHANGE_INTERVAL_MS;
+            if (now.getTime() < nextChangeAt) {
+              throw new ConflictException(
+                'Folk ID can be changed once every 30 days.',
+              );
+            }
+            updateData.username = requestedUsername;
+            updateData.folkIdChangedAt = now;
+            usernameChanged = true;
+          }
+        }
+
+        if (Object.keys(updateData).length > 0) {
+          await transaction.profile.update({
+            where: { userId },
+            data: updateData,
+          });
+        }
+
+        const changedFields = Object.keys(dto)
+          .filter((field) => field !== 'username' || usernameChanged)
+          .sort()
+          .join(',');
+        if (changedFields) {
+          await transaction.authAuditEvent.create({
+            data: {
+              userId,
+              eventType: 'profile_change',
+              outcome: 'success',
+              reason: `fields:${changedFields}`.slice(0, 64),
+            },
+          });
+        }
+
+        const user = await transaction.user.findUnique({
+          where: { id: userId },
+          select: {
+            id: true,
+            createdAt: true,
+            profile: {
+              select: {
+                username: true,
+                displayName: true,
+                representationType: true,
+                organizationName: true,
+                legalName: true,
+                bio: true,
+                avatarUrl: true,
+                bannerUrl: true,
+                interests: true,
+                visibility: true,
+              },
             },
           },
-        },
+        });
+        if (!user) throw new NotFoundException('User not found');
+        return user;
       });
-      if (!user) throw new NotFoundException('User not found');
-      return user;
-    });
+    } catch (error) {
+      if (isUniqueConstraintFor(error, 'username')) {
+        throw new ConflictException('This Folk ID is already in use.');
+      }
+      throw error;
+    }
   }
 }

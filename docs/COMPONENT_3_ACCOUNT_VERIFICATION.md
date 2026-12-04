@@ -39,8 +39,16 @@ delivery has been verified.
   one-time `{ "token": "..." }`. It reports a pending two-address confirmation
   without changing the registered email. Once both sides are confirmed, the
   operation changes the verified email and revokes sessions transactionally.
-- Existing `POST /identity/verify-email` and
-  `POST /identity/resend-verification` retain their activation behavior.
+- `POST /identity/resend-verification` accepts the same generic response for
+  unknown, already-verified, ineligible, and eligible addresses. It may issue a
+  fresh activation challenge for an unverified account in either
+  `PENDING_VERIFICATION` or `ACTIVE` status, subject to the existing resend
+  limits and cooldown.
+- `POST /identity/verify-email` consumes the same one-time activation challenge
+  for either eligible status. It sets `emailVerifiedAt`; a pending account
+  becomes `ACTIVE`, while an already-active account remains `ACTIVE`.
+  Authenticated routes and privileged role guards continue to require a
+  verified email.
 
 ## Security and audit
 
@@ -68,6 +76,13 @@ Activation URLs continue to use a fragment token (`#token=...`). Email-change
 links use `#flow=email-change&token=...`. The browser removes fragments and
 legacy query tokens from history before sending a challenge to the API;
 query-string activation tokens are no longer accepted.
+
+An unverified legacy account whose status is already `ACTIVE` can use the
+existing generic, rate-limited resend operation to obtain the same activation
+challenge as a pending account. Confirmation records `emailVerifiedAt` while
+leaving its `ACTIVE` status unchanged. Verification remains required by the
+existing authentication and privileged-action guards; this recovery path does
+not grant access or change account status before confirmation.
 
 The prepared database-backed integration coverage exercises the two-address
 email-change request and confirmations, keeps the old email and sessions until

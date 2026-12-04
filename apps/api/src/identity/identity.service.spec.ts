@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { BadRequestException, HttpException, UnauthorizedException } from '@nestjs/common';
+import { Prisma, RecoveryReviewerRole } from '@prisma/client';
 import { IdentityService, PRIVACY_VERSION, TERMS_VERSION } from './identity.service';
 import { hashPassword, verifyPassword } from './password-hasher';
 
@@ -42,6 +43,9 @@ function createService() {
   const prisma = {
     user: transactionClient.user,
     profile: transactionClient.profile,
+    recoveryReviewerGrant: {
+      findMany: jest.fn(),
+    },
     policyAcceptance: transactionClient.policyAcceptance,
     marketingConsentRecord: transactionClient.marketingConsentRecord,
     emailVerificationToken: transactionClient.emailVerificationToken,
@@ -87,6 +91,7 @@ function createService() {
   };
   const mfaService = {
     consumeStepUpInTransaction: jest.fn().mockResolvedValue(undefined),
+    assertStepUpInTransaction: jest.fn().mockResolvedValue(undefined),
     createLoginChallenge: jest.fn().mockResolvedValue({
       mfaRequired: true,
       challenge: 'mfa-challenge',
@@ -121,6 +126,8 @@ function createService() {
 
 const validInput = {
   email: 'person@example.com',
+  firstName: 'Alex',
+  lastName: 'Person',
   folkId: 'f@person',
   displayName: 'Person',
   dateOfBirth: '2000-01-01',
@@ -132,6 +139,48 @@ const validInput = {
 const testClientAddress = '203.0.113.10';
 
 describe('IdentityService authenticated current user', () => {
+  it('returns only active reviewer roles for the requested authenticated user', async () => {
+    const { service, prisma } = createService();
+    prisma.recoveryReviewerGrant.findMany.mockResolvedValue([
+      { role: RecoveryReviewerRole.INVESTIGATOR },
+      { role: RecoveryReviewerRole.REVIEWER_ADMINISTRATOR },
+      { role: RecoveryReviewerRole.PLATFORM_OWNER },
+    ] as never);
+
+    await expect(service.getReviewerRoles('u1')).resolves.toEqual([
+      RecoveryReviewerRole.INVESTIGATOR,
+      RecoveryReviewerRole.REVIEWER_ADMINISTRATOR,
+      RecoveryReviewerRole.PLATFORM_OWNER,
+    ]);
+    expect(prisma.recoveryReviewerGrant.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: 'u1',
+        revokedAt: null,
+      },
+      select: {
+        role: true,
+      },
+      orderBy: {
+        role: 'asc',
+      },
+    });
+  });
+
+  it('returns an empty role list instead of another account role set', async () => {
+    const { service, prisma } = createService();
+    prisma.recoveryReviewerGrant.findMany.mockResolvedValue([] as never);
+
+    await expect(service.getReviewerRoles('ordinary-user')).resolves.toEqual([]);
+    expect(prisma.recoveryReviewerGrant.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'ordinary-user',
+          revokedAt: null,
+        }),
+      }),
+    );
+  });
+
   it('returns the current active user with the profile fields used by the web client', async () => {
     const { service, prisma } = createService();
     const currentUser = {
@@ -664,6 +713,17 @@ describe('IdentityService registration', () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
 
+  it('rejects names that normalize to an empty Folk ID part', async () => {
+    const { service, prisma } = createService();
+    await expect(service.createUser({
+      ...validInput,
+      firstName: '李',
+    }, testClientAddress)).rejects.toThrow(
+      'First and last names must contain supported letters or numbers.',
+    );
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
   it('requires both mandatory policy acceptances', async () => {
     const { service } = createService();
     await expect(service.createUser({ ...validInput, termsAccepted: false }, testClientAddress))
@@ -672,22 +732,32 @@ describe('IdentityService registration', () => {
       .rejects.toThrow('Privacy Policy acceptance is required.');
   });
 
-  it('checks Folk ID uniqueness and records policy consent separately from marketing', async () => {
+  it('generates the Folk ID from names and records policy consent separately from marketing', async () => {
     const { service, prisma } = createService();
     prisma.user.findFirst.mockResolvedValue(null);
     prisma.profile.findUnique.mockResolvedValue(null);
     prisma.user.create.mockResolvedValue({ id: 'u1' });
 
-    await service.createUser({
+    const response = await service.createUser({
       ...validInput,
       displayName: '  Person  ',
       marketingConsent: true,
     }, testClientAddress);
 
-    expect(prisma.profile.findUnique).toHaveBeenCalledWith({ where: { username: 'f@person' } });
+    expect(response).toMatchObject({ folkId: 'f@alex.person' });
+    expect(prisma.profile.findUnique).toHaveBeenCalledWith({
+      where: { username: 'f@alex.person' },
+      select: { id: true },
+    });
     expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
-        profile: { create: expect.objectContaining({ displayName: 'Person' }) },
+        profile: {
+          create: expect.objectContaining({
+            username: 'f@alex.person',
+            folkIdChangedAt: expect.any(Date),
+            displayName: 'Person',
+          }),
+        },
         dateOfBirth: expect.any(Date),
         termsAcceptedAt: expect.any(Date),
         termsVersion: expect.any(String),
@@ -697,6 +767,52 @@ describe('IdentityService registration', () => {
         marketingConsentAt: expect.any(Date),
       }),
     }));
+  });
+
+  it('allocates unique IDs for concurrent same-name registrations after a database conflict', async () => {
+    const { service, prisma } = createService();
+    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.profile.findUnique.mockResolvedValue(null);
+    let baseClaimed = false;
+    let createdCount = 0;
+    prisma.user.create.mockImplementation(async (input: {
+      data: { email: string; profile: { create: { username: string } } };
+    }) => {
+      const username = input.data.profile.create.username;
+      if (username === 'f@alex.person') {
+        if (baseClaimed) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Unique constraint failed',
+            {
+              code: 'P2002',
+              clientVersion: 'test',
+              meta: { target: ['Profile_username_key'] },
+            },
+          );
+        }
+        baseClaimed = true;
+      }
+      createdCount += 1;
+      return { id: `u${createdCount}`, email: input.data.email };
+    });
+
+    const results = await Promise.all([
+      service.createUser({ ...validInput, email: 'first@example.com' }, testClientAddress),
+      service.createUser({ ...validInput, email: 'second@example.com' }, testClientAddress),
+    ]);
+
+    expect(results.map((result) => result.folkId).sort()).toEqual([
+      'f@alex.person',
+      'f@alex.person.2',
+    ]);
+    expect(prisma.profile.findUnique).toHaveBeenCalledWith({
+      where: { username: 'f@alex.person' },
+      select: { id: true },
+    });
+    expect(prisma.profile.findUnique).toHaveBeenCalledWith({
+      where: { username: 'f@alex.person.2' },
+      select: { id: true },
+    });
   });
 
   it('creates the account, acceptance history, consent, and token in one transaction', async () => {
@@ -782,7 +898,7 @@ describe('IdentityService registration', () => {
     }));
   });
 
-  it('acknowledges duplicate email and Folk ID without account enumeration', async () => {
+  it('acknowledges duplicate email without account enumeration and suffixes a Folk ID collision', async () => {
     const { service, prisma } = createService();
     prisma.user.findFirst.mockResolvedValue({ id: 'existing' });
     await expect(service.createUser(validInput, testClientAddress)).resolves.toEqual({
@@ -792,12 +908,16 @@ describe('IdentityService registration', () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
 
     prisma.user.findFirst.mockResolvedValue(null);
-    prisma.profile.findUnique.mockResolvedValue({ id: 'existing-profile' });
+    prisma.profile.findUnique
+      .mockResolvedValueOnce({ id: 'existing-profile' })
+      .mockResolvedValueOnce(null);
+    prisma.user.create.mockResolvedValue({ id: 'u2', email: validInput.email });
     await expect(service.createUser(validInput, testClientAddress)).resolves.toEqual({
       verificationRequired: true,
       verificationDelivery: 'unconfigured',
+      folkId: 'f@alex.person.2',
     });
-    expect(prisma.user.create).not.toHaveBeenCalled();
+    expect(prisma.user.create).toHaveBeenCalledTimes(1);
   });
 
   it('stores only a token hash and activates an account after valid verification', async () => {
@@ -815,6 +935,7 @@ describe('IdentityService registration', () => {
     expect(registrationResponse).toEqual({
       verificationRequired: true,
       verificationDelivery: 'unconfigured',
+      folkId: 'f@alex.person',
     });
 
     prisma.emailVerificationToken.findUnique.mockResolvedValue({ id: 'token-1', userId: 'u1' });
@@ -827,7 +948,7 @@ describe('IdentityService registration', () => {
       where: {
         id: 'u1',
         emailVerifiedAt: null,
-        status: 'PENDING_VERIFICATION',
+        status: { in: ['PENDING_VERIFICATION', 'ACTIVE'] },
       },
       data: expect.objectContaining({ emailVerifiedAt: expect.any(Date), status: 'ACTIVE' }),
     }));
@@ -837,6 +958,27 @@ describe('IdentityService registration', () => {
     ]));
     expect(transactionClient.$queryRaw.mock.invocationCallOrder[0])
       .toBeLessThan(prisma.user.updateMany.mock.invocationCallOrder[0]);
+  });
+
+  it('verifies an active unverified account without changing its status', async () => {
+    const { service, prisma } = createService();
+    prisma.emailVerificationToken.findUnique.mockResolvedValue({ id: 'token-1' });
+
+    await expect(service.verifyEmail('activation-token')).resolves.toEqual({
+      verified: true,
+    });
+
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'u1',
+        emailVerifiedAt: null,
+        status: { in: ['PENDING_VERIFICATION', 'ACTIVE'] },
+      },
+      data: {
+        emailVerifiedAt: expect.any(Date),
+        status: 'ACTIVE',
+      },
+    });
   });
 
   it('rejects expired verification tokens atomically without activating the account', async () => {
@@ -930,6 +1072,56 @@ describe('IdentityService registration', () => {
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
+  it('resends activation verification to an active account whose email is still unverified', async () => {
+    const { service, prisma, emailService, transactionClient } = createService();
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      email: 'person@example.com',
+      emailVerifiedAt: null,
+      status: 'ACTIVE',
+    });
+    transactionClient.$queryRaw.mockResolvedValue([{ id: 'u1' }]);
+
+    await expect(service.resendVerification('person@example.com')).resolves.toEqual({
+      accepted: true,
+    });
+
+    expect(transactionClient.emailVerificationToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u1', purpose: 'ACTIVATION', usedAt: null },
+    });
+    expect(transactionClient.emailVerificationToken.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: 'u1',
+        purpose: 'ACTIVATION',
+        tokenHash: expect.any(String),
+        expiresAt: expect.any(Date),
+      }),
+    });
+    expect(emailService.send).toHaveBeenCalledWith(
+      'person@example.com',
+      expect.any(String),
+      expect.any(Date),
+    );
+    expect(transactionClient.$queryRaw.mock.calls[0][0].join(' '))
+      .toContain(`"status" IN ('PENDING_VERIFICATION', 'ACTIVE')`);
+  });
+
+  it('does not send activation verification to an active account that is already verified', async () => {
+    const { service, prisma, emailService } = createService();
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      email: 'person@example.com',
+      emailVerifiedAt: new Date(),
+      status: 'ACTIVE',
+    });
+
+    await expect(service.resendVerification('person@example.com')).resolves.toEqual({
+      accepted: true,
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(emailService.send).not.toHaveBeenCalled();
+  });
+
   it('rate limits registration attempts by the client address', async () => {
     const { service, prisma } = createService();
     prisma.$queryRaw.mockResolvedValue([{ attempts: 6 }]);
@@ -956,6 +1148,40 @@ describe('IdentityService registration', () => {
         sourceHash: 'keyed-hash',
       }),
     });
+  });
+
+  it('requires an active profile-settings step-up assertion before compatibility profile updates', async () => {
+    const { service, mfaService, transactionClient } = createService();
+    transactionClient.profile.update.mockResolvedValue({ userId: 'u1' });
+    transactionClient.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      createdAt: new Date(),
+      profile: {
+        username: 'f@alex',
+        displayName: 'Old name',
+        legalName: 'Alex Example',
+        bio: '',
+        avatarUrl: null,
+        bannerUrl: null,
+        interests: [],
+        visibility: 'PUBLIC',
+      },
+    });
+
+    await service.updateProfileWithStepUp(
+      'u1',
+      'session-1',
+      'profile-step-up',
+      { displayName: 'New name' },
+    );
+
+    expect(mfaService.assertStepUpInTransaction).toHaveBeenCalledWith(
+      transactionClient,
+      'profile-step-up',
+      'u1',
+      'session-1',
+      'profile.settings.access',
+    );
   });
 
   it('records profile field changes for later recovery review without storing values', async () => {
@@ -1035,5 +1261,112 @@ describe('IdentityService registration', () => {
       representationType: 'ORGANIZATION',
       organizationName: '   ',
     })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('changes the authenticated user Folk ID after the persisted 30-day interval', async () => {
+    const { service, transactionClient } = createService();
+    transactionClient.profile.findUnique.mockResolvedValue({
+      username: 'f@old.id',
+      folkIdChangedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
+    });
+    transactionClient.profile.update.mockResolvedValue({ userId: 'u1' });
+    transactionClient.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      createdAt: new Date(),
+      profile: { username: 'f@new.id' },
+    });
+
+    await service.updateProfile('u1', {
+      legalName: 'Alex Example',
+      username: 'F@New.Id',
+    });
+
+    expect(transactionClient.profile.update).toHaveBeenCalledWith({
+      where: { userId: 'u1' },
+      data: expect.objectContaining({
+        legalName: 'Alex Example',
+        username: 'f@new.id',
+        folkIdChangedAt: expect.any(Date),
+      }),
+    });
+    expect(transactionClient.$queryRaw).toHaveBeenCalled();
+    expect(transactionClient.authAuditEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: 'u1',
+        reason: 'fields:legalName,username',
+      }),
+    });
+  });
+
+  it('rejects Folk ID changes within 30 days without writing profile or audit changes', async () => {
+    const { service, transactionClient } = createService();
+    transactionClient.profile.findUnique.mockResolvedValue({
+      username: 'f@old.id',
+      folkIdChangedAt: new Date(Date.now() - 29 * 24 * 60 * 60 * 1000),
+    });
+
+    await expect(service.updateProfile('u1', {
+      legalName: 'Alex Example',
+      username: 'f@new.id',
+    })).rejects.toThrow('Folk ID can be changed once every 30 days.');
+
+    expect(transactionClient.profile.update).not.toHaveBeenCalled();
+    expect(transactionClient.authAuditEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('maps a duplicate Folk ID constraint to a useful conflict without recording success', async () => {
+    const { service, transactionClient } = createService();
+    const lastChangedAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    const existingProfile = {
+      username: 'f@old.id',
+      folkIdChangedAt: lastChangedAt,
+    };
+    transactionClient.profile.findUnique.mockResolvedValue(existingProfile);
+    transactionClient.profile.update.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+        meta: { target: ['Profile_username_key'] },
+      }),
+    );
+
+    await expect(service.updateProfile('u1', {
+      legalName: 'Alex Example',
+      username: 'f@duplicate.id',
+    })).rejects.toThrow('This Folk ID is already in use.');
+
+    expect(existingProfile).toEqual({
+      username: 'f@old.id',
+      folkIdChangedAt: lastChangedAt,
+    });
+    expect(transactionClient.authAuditEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('does not consume the cooldown when the submitted Folk ID is unchanged', async () => {
+    const { service, transactionClient } = createService();
+    transactionClient.profile.findUnique.mockResolvedValue({
+      username: 'f@same.id',
+      folkIdChangedAt: new Date(),
+    });
+    transactionClient.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      createdAt: new Date(),
+      profile: { username: 'f@same.id' },
+    });
+
+    await service.updateProfile('u1', {
+      legalName: 'Alex Example',
+      username: 'F@Same.Id',
+    });
+
+    expect(transactionClient.profile.update).toHaveBeenCalledWith({
+      where: { userId: 'u1' },
+      data: { legalName: 'Alex Example' },
+    });
+    expect(transactionClient.authAuditEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        reason: 'fields:legalName',
+      }),
+    });
   });
 });

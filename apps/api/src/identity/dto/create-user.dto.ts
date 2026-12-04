@@ -8,18 +8,24 @@ import {
   Matches,
   MinLength,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class CreateUserDto {
   @IsEmail({}, { message: 'Please provide a valid email address.' })
   @IsNotEmpty({ message: 'Email cannot be empty.' })
   email!: string;
 
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsString()
-  @IsNotEmpty({ message: 'Folk ID is required.' })
-  @Matches(/^f@[a-z0-9_]{3,30}$/, {
-    message: 'Folk ID must start with f@ and use 3-30 lowercase letters, numbers, or underscores.',
-  })
-  folkId!: string;
+  @IsNotEmpty({ message: 'First name is required.' })
+  @Matches(/\S/, { message: 'First name cannot be empty.' })
+  firstName!: string;
+
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString()
+  @IsNotEmpty({ message: 'Last name is required.' })
+  @Matches(/\S/, { message: 'Last name cannot be empty.' })
+  lastName!: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Display name is required.' })

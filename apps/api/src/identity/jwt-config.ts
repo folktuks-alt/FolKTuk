@@ -99,6 +99,29 @@ export function validateEnvironment(config: Record<string, unknown>) {
     if (!webAppUrl) {
       throw new Error('WEB_APP_URL must be configured when email verification delivery is enabled.');
     }
+    if (parsedWebhookUrl.hostname.toLowerCase() === 'api.resend.com') {
+      if (config.APP_ENV !== 'development') {
+        throw new Error('Resend email delivery is restricted to APP_ENV=development.');
+      }
+      const sender = typeof config.EMAIL_VERIFICATION_FROM === 'string'
+        ? config.EMAIL_VERIFICATION_FROM.trim()
+        : '';
+      if (
+        webhookUrl !== 'https://api.resend.com/emails' ||
+        parsedWebhookUrl.pathname !== '/emails' ||
+        parsedWebhookUrl.search ||
+        parsedWebhookUrl.hash
+      ) {
+        throw new Error(
+          'Resend EMAIL_VERIFICATION_WEBHOOK_URL must be exactly https://api.resend.com/emails.',
+        );
+      }
+      if (!sender || sender.length > 320 || /[\r\n]/.test(sender)) {
+        throw new Error(
+          'EMAIL_VERIFICATION_FROM must be a valid Resend sender identity.',
+        );
+      }
+    }
   }
 
   validateMfaTotpKeyConfiguration(config, jwtSecretValue);

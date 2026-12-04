@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { AuthCryptoService } from './auth-crypto.service';
 
 export const STEP_UP_ACTIONS = [
+  'profile.settings.access',
   'mfa.enrollment.start',
   'mfa.enrollment.confirm',
   'mfa.disable',
@@ -145,5 +146,65 @@ export class StepUpService {
     if (consumed.count !== 1) {
       throw new ForbiddenException('Fresh authentication is required.');
     }
+  }
+
+  async assertActiveInTransaction(
+    transaction: Prisma.TransactionClient,
+    assertion: string | undefined,
+    userId: string,
+    sessionId: string,
+    action: StepUpAction,
+    now = new Date(),
+  ) {
+    if (!assertion) throw new ForbiddenException('Fresh authentication is required.');
+
+    let claims: StepUpClaims;
+    try {
+      claims = await this.jwtService.verifyAsync<StepUpClaims>(assertion, {
+        algorithms: ['HS256'],
+      });
+    } catch {
+      throw new ForbiddenException('Fresh authentication is required.');
+    }
+
+    if (
+      claims.sub !== userId ||
+      claims.sid !== sessionId ||
+      claims.scope !== action ||
+      claims.resource !== userId ||
+      typeof claims.jti !== 'string' ||
+      typeof claims.exp !== 'number' ||
+      claims.purpose !== 'step_up' ||
+      claims.exp <= Math.floor(now.getTime() / 1000)
+    ) {
+      throw new ForbiddenException('Fresh authentication is required.');
+    }
+
+    const activeSession = await transaction.authSession.findFirst({
+      where: {
+        id: sessionId,
+        userId,
+        revokedAt: null,
+        idleExpiresAt: { gt: now },
+        absoluteExpiresAt: { gt: now },
+        user: { status: 'ACTIVE', recoveryRestrictedAt: null },
+      },
+      select: { id: true },
+    });
+    if (!activeSession) throw new ForbiddenException('Fresh authentication is required.');
+
+    const activeAssertion = await transaction.stepUpAssertionUse.findFirst({
+      where: {
+        tokenIdHash: this.authCrypto.hashValue('step-up-assertion', claims.jti),
+        userId,
+        sessionId,
+        action,
+        resourceHash: this.authCrypto.hashValue('step-up-resource', userId),
+        consumedAt: null,
+        expiresAt: { gt: now },
+      },
+      select: { id: true },
+    });
+    if (!activeAssertion) throw new ForbiddenException('Fresh authentication is required.');
   }
 }

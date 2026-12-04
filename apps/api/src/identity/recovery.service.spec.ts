@@ -1,7 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, jest } from '@jest/globals';
 import { createHash } from 'node:crypto';
-import { RecoveryReviewerRole } from '@prisma/client';
+import {
+  AccountRecoveryCaseStatus,
+  RecoveryReviewerRole,
+} from '@prisma/client';
 import { RecoveryService } from './recovery.service';
 
 type FixtureOptions = {
@@ -71,7 +74,11 @@ function createService(options: FixtureOptions = {}) {
     $queryRaw: jest.fn().mockResolvedValue([{ attempts: 1 }]),
     user: { findFirst: jest.fn().mockResolvedValue(user) },
     recoveryToken: { findFirst: jest.fn().mockResolvedValue(options.tokenAccess ?? null) },
-    accountRecoveryCase: { findUnique: jest.fn().mockResolvedValue(caseRecord) },
+    accountRecoveryCase: {
+      findUnique: jest.fn().mockResolvedValue(caseRecord),
+      findFirst: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     recoveryAuditEvent: { create: jest.fn().mockResolvedValue({}) },
     $transaction: jest.fn(async (
       operation: ((tx: typeof transaction) => Promise<unknown>) | typeof transaction,
@@ -251,6 +258,209 @@ describe('RecoveryService password recovery', () => {
     expect(fixture.transaction.user.update).not.toHaveBeenCalled();
     expect(fixture.sessions.revokeUserSessionsWithinTransaction).not.toHaveBeenCalled();
     expect(fixture.transaction.authAuditEvent.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('RecoveryService Investigator queue pagination', () => {
+  it('returns the first page and a next cursor with database-level stable ordering', async () => {
+    const fixture = createService();
+    const first = {
+      id: 'case-a',
+      type: 'LOST_EMAIL',
+      status: 'SUBMITTED',
+      createdAt: new Date('2026-11-25T09:00:00.000Z'),
+      evidence: [],
+    };
+    const second = {
+      id: 'case-b',
+      type: 'LOST_EMAIL',
+      status: 'SUBMITTED',
+      createdAt: new Date('2026-11-25T09:00:00.000Z'),
+      evidence: [],
+    };
+    fixture.prisma.accountRecoveryCase.findMany.mockResolvedValue([
+      first,
+      second,
+      { id: 'case-c', type: 'LOST_EMAIL', status: 'SUBMITTED' },
+    ] as never);
+
+    await expect(fixture.service.listReviewQueuePaginated({
+      limit: 2,
+    }, 'investigator-1')).resolves.toEqual({
+      items: [first, second],
+      limit: 2,
+      nextCursor: expect.any(String),
+    });
+    expect(fixture.prisma.accountRecoveryCase.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { status: { not: 'CLOSED' } },
+        orderBy: [
+          { createdAt: 'asc' },
+          { id: 'asc' },
+        ],
+        take: 3,
+      }),
+    );
+  });
+
+  it('traverses a next page without duplicate or skipped unchanged records', async () => {
+    const fixture = createService();
+    const cursorCreatedAt = new Date('2026-11-25T09:00:00.000Z');
+    const cursor = Buffer.from(JSON.stringify({
+      createdAt: cursorCreatedAt.toISOString(),
+      id: 'case-b',
+    }), 'utf8').toString('base64url');
+    fixture.prisma.accountRecoveryCase.findFirst.mockResolvedValue({ id: 'case-b' } as never);
+    fixture.prisma.accountRecoveryCase.findMany.mockResolvedValue([
+      { id: 'case-c', status: 'SUBMITTED', createdAt: cursorCreatedAt },
+      { id: 'case-d', status: 'SUBMITTED', createdAt: cursorCreatedAt },
+    ] as never);
+
+    await expect(fixture.service.listReviewQueuePaginated({
+      limit: 2,
+      cursor,
+    }, 'investigator-1')).resolves.toEqual({
+      items: [
+        { id: 'case-c', status: 'SUBMITTED', createdAt: cursorCreatedAt },
+        { id: 'case-d', status: 'SUBMITTED', createdAt: cursorCreatedAt },
+      ],
+      limit: 2,
+      nextCursor: null,
+    });
+    expect(fixture.prisma.accountRecoveryCase.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'case-b',
+          createdAt: cursorCreatedAt,
+          status: { not: 'CLOSED' },
+        },
+      }),
+    );
+    expect(fixture.prisma.accountRecoveryCase.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take: 3,
+        where: expect.objectContaining({
+          OR: [
+            { createdAt: { gt: cursorCreatedAt } },
+            { createdAt: cursorCreatedAt, id: { gt: 'case-b' } },
+          ],
+        }),
+      }),
+    );
+  });
+
+  it('traverses tied createdAt records without duplicates or omissions', async () => {
+    const fixture = createService();
+    const tiedAt = new Date('2026-11-25T09:00:00.000Z');
+    const records = [
+      { id: 'case-a', status: 'SUBMITTED', createdAt: tiedAt },
+      { id: 'case-b', status: 'SUBMITTED', createdAt: tiedAt },
+      { id: 'case-c', status: 'SUBMITTED', createdAt: tiedAt },
+    ];
+
+    fixture.prisma.accountRecoveryCase.findMany
+      .mockResolvedValueOnce([records[0], records[1], records[2]] as never)
+      .mockResolvedValueOnce([records[2]] as never);
+
+    const first = await fixture.service.listReviewQueuePaginated({
+      limit: 2,
+    }, 'investigator-1');
+    expect(first.items.map((item: { id: string }) => item.id)).toEqual([
+      'case-a',
+      'case-b',
+    ]);
+    expect(first.nextCursor).not.toBeNull();
+
+    fixture.prisma.accountRecoveryCase.findFirst.mockResolvedValue({
+      id: 'case-b',
+    } as never);
+    const second = await fixture.service.listReviewQueuePaginated({
+      limit: 2,
+      cursor: first.nextCursor!,
+    }, 'investigator-1');
+
+    expect(second.items.map((item: { id: string }) => item.id)).toEqual([
+      'case-c',
+    ]);
+
+    const traversed = [
+      ...first.items.map((item: { id: string }) => item.id),
+      ...second.items.map((item: { id: string }) => item.id),
+    ];
+    expect(traversed).toEqual(['case-a', 'case-b', 'case-c']);
+    expect(new Set(traversed).size).toBe(traversed.length);
+    expect(fixture.prisma.accountRecoveryCase.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [
+            { createdAt: { gt: tiedAt } },
+            { createdAt: tiedAt, id: { gt: 'case-b' } },
+          ],
+        }),
+        take: 3,
+        orderBy: [
+          { createdAt: 'asc' },
+          { id: 'asc' },
+        ],
+      }),
+    );
+  });
+
+  it('returns an empty queue with no next cursor', async () => {
+    const fixture = createService();
+    fixture.prisma.accountRecoveryCase.findMany.mockResolvedValue([] as never);
+
+    await expect(fixture.service.listReviewQueuePaginated({
+      limit: 50,
+    }, 'investigator-1')).resolves.toEqual({
+      items: [],
+      limit: 50,
+      nextCursor: null,
+    });
+  });
+
+  it('returns a final short page with no next cursor', async () => {
+    const fixture = createService();
+    fixture.prisma.accountRecoveryCase.findMany.mockResolvedValue([
+      { id: 'case-a', status: 'SUBMITTED' },
+    ] as never);
+
+    await expect(fixture.service.listReviewQueuePaginated({
+      limit: 2,
+    }, 'investigator-1')).resolves.toMatchObject({
+      limit: 2,
+      nextCursor: null,
+      items: [{ id: 'case-a', status: 'SUBMITTED' }],
+    });
+  });
+
+  it('rejects a cursor that is absent or outside the active status filter', async () => {
+    const fixture = createService();
+    fixture.prisma.accountRecoveryCase.findFirst.mockResolvedValue(null as never);
+
+    await expect(fixture.service.listReviewQueuePaginated({
+      status: AccountRecoveryCaseStatus.SUBMITTED,
+      limit: 50,
+      cursor: 'missing-case',
+    }, 'investigator-1')).rejects.toThrow('Invalid recovery queue cursor');
+  });
+
+  it('preserves the explicit status filter across database traversal', async () => {
+    const fixture = createService();
+    fixture.prisma.accountRecoveryCase.findMany.mockResolvedValue([] as never);
+
+    await fixture.service.listReviewQueuePaginated({
+      status: AccountRecoveryCaseStatus.UNDER_REVIEW,
+      limit: 100,
+    }, 'investigator-1');
+
+    expect(fixture.prisma.accountRecoveryCase.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { status: AccountRecoveryCaseStatus.UNDER_REVIEW },
+        take: 101,
+      }),
+    );
   });
 });
 

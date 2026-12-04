@@ -24,6 +24,7 @@ import { PersonalDataExportService } from './personal-data-export.service';
 import { ReviewerAdministrationController } from './reviewer-administration.controller';
 import { ReviewerAdministrationService } from './reviewer-administration.service';
 import { ReviewerAdministratorGuard } from './reviewer-administrator.guard';
+import { PlatformOwnerGuard } from './platform-owner.guard';
 import {
   PHONE_VERIFICATION_PROVIDER,
   PhoneVerificationService,
@@ -65,6 +66,7 @@ import {
     PersonalDataExportService,
     ReviewerAdministrationService,
     ReviewerAdministratorGuard,
+    PlatformOwnerGuard,
     PhoneVerificationService,
     WebhookPhoneVerificationProvider,
     {
@@ -72,6 +74,6 @@ import {
       useExisting: WebhookPhoneVerificationProvider,
     },
   ],
-  exports: [IdentityService, JwtAuthGuard, OptionalJwtAuthGuard, ConfigModule, JwtModule],
+  exports: [IdentityService, JwtAuthGuard, OptionalJwtAuthGuard, StepUpService, ConfigModule, JwtModule],
 })
 export class IdentityModule {}

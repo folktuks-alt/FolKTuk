@@ -6,7 +6,6 @@ import { PostFeed } from '../../../components/post-feed';
 import { get, post, remove } from '../../../lib/api';
 import type { Page, Post, User } from '../../../lib/types';
 import { useAuth } from '../../../components/auth-context';
-import { EditProfileModal } from '../../../components/edit-profile-modal';
 
 type PublicProfile = User & {
   posts: Page<Post>;
@@ -15,7 +14,6 @@ type PublicProfile = User & {
 export default function PublicProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [error, setError] = useState('');
-  const [editOpen, setEditOpen] = useState(false);
   const { user } = useAuth();
   const [following, setFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
@@ -69,7 +67,7 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
     <div className="mx-auto max-w-2xl">
       <Link href="/" className="text-sm font-semibold text-moss hover:text-ink">← Back to feed</Link>
       <section className="card mt-4">
-        {user?.id === profile.id && <div className="mb-4 flex justify-end"><button className="button-quiet" onClick={() => setEditOpen(true)}>Edit Profile</button></div>}
+        {user?.id === profile.id && <div className="mb-4 flex justify-end"><Link className="button-quiet" href="/profile">Profile Settings</Link></div>}
         {profile.profile?.bannerUrl && <img src={profile.profile.bannerUrl} alt="" className="mb-5 h-32 w-full rounded-xl object-cover" />}
         <div className="flex items-start gap-4">
           {profile.profile?.avatarUrl ? <img src={profile.profile.avatarUrl} alt="" className="h-20 w-20 rounded-full object-cover" /> : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-moss/15 text-xl font-bold text-moss">{initials}</div>}
@@ -94,7 +92,6 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
       </section>
       <h2 className="mb-4 mt-10 text-2xl font-bold">Posts by {displayName}</h2>
       <PostFeed authorId={profile.id} />
-      {editOpen && <EditProfileModal profile={profile.profile} onClose={() => setEditOpen(false)} onSaved={(updated) => setProfile((current) => current ? { ...current, ...updated } : null)} />}
     </div>
   );
 }

@@ -89,7 +89,7 @@ test.describe('account recovery', () => {
     expect(loginAuthorization).toBeUndefined();
 
     await page.getByLabel('Email or Folk ID').fill('person@example.test');
-    await page.getByLabel('Password').fill('new-password-123');
+    await page.getByRole('textbox', { name: 'Password' }).fill('new-password-123');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.waitForURL((url) => url.pathname === '/', { waitUntil: 'commit' });
     await expect(page.getByRole('link', { name: 'Person' })).toBeVisible();

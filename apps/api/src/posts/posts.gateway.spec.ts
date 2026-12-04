@@ -2,23 +2,35 @@ import { JwtService } from '@nestjs/jwt';
 import { describe, expect, it, jest } from '@jest/globals';
 import type { Socket } from 'socket.io';
 import { PostsGateway } from './posts.gateway';
+import { JwtAuthGuard } from '../identity/guards/jwt-auth.guard';
 import { jwtModuleOptions } from '../identity/jwt-config';
 
 const secret = 'test-secret-with-more-than-thirty-two-characters';
 const sessionId = 'session-1';
 const userId = 'user-1';
+const activeSession = { id: sessionId };
+const acceptedPolicies = [
+  { policyId: 'terms-of-use', version: '1.0' },
+  { policyId: 'privacy-policy', version: '1.0' },
+];
 
 type SocketMiddleware = (
   packet: unknown[],
   next: (error?: Error) => void,
 ) => void;
+type ServerMiddleware = (
+  socket: Socket,
+  next: (error?: Error) => void,
+) => void;
 
-function createSocket(token: string) {
+function createSocket(token?: string, socketId = 'socket-1') {
   let packetMiddleware: SocketMiddleware | undefined;
   const socket = {
-    id: 'socket-1',
-    handshake: { auth: { token } },
+    id: socketId,
+    data: {},
+    handshake: { auth: token ? { token } : {} },
     join: jest.fn().mockResolvedValue(undefined),
+    emit: jest.fn(),
     disconnect: jest.fn(),
     use: jest.fn((middleware: SocketMiddleware) => {
       packetMiddleware = middleware;
@@ -32,50 +44,70 @@ function createSocket(token: string) {
 }
 
 function createGateway(
-  authSession: {
-    findFirst: ReturnType<typeof jest.fn>;
-    findMany: ReturnType<typeof jest.fn>;
-  },
+  sessionResult: ReturnType<typeof jest.fn> = jest.fn().mockResolvedValue(activeSession),
+  policyResult: ReturnType<typeof jest.fn> = jest.fn().mockResolvedValue(acceptedPolicies),
 ) {
   const jwtService = new JwtService(jwtModuleOptions(secret));
   const prisma = {
-    authSession,
-    policyAcceptance: {
-      findMany: jest.fn().mockResolvedValue([
-        { policyId: 'terms-of-use', version: '1.0' },
-        { policyId: 'privacy-policy', version: '1.0' },
-      ]),
-    },
+    authSession: { findFirst: sessionResult },
+    policyAcceptance: { findMany: policyResult },
   };
-  const gateway = new PostsGateway(jwtService, prisma as never);
-  const server = { emit: jest.fn(), to: jest.fn(() => ({ emit: jest.fn() })) };
-  gateway.server = server as never;
-  return { gateway, jwtService, prisma, server };
+  const authGuard = new JwtAuthGuard(jwtService, prisma as never);
+  const gateway = new PostsGateway(authGuard);
+  let middleware: ServerMiddleware | undefined;
+  gateway.afterInit({
+    use: jest.fn((handler: ServerMiddleware) => {
+      middleware = handler;
+    }),
+  } as never);
+  return { gateway, jwtService, prisma, getHandshakeMiddleware: () => middleware };
 }
 
-async function createToken(jwtService: JwtService) {
-  return jwtService.signAsync({ userId, sid: sessionId });
+async function createToken(
+  jwtService: JwtService,
+  tokenUserId = userId,
+  tokenSessionId = sessionId,
+) {
+  return jwtService.signAsync({ userId: tokenUserId, sid: tokenSessionId });
+}
+
+async function handshake(
+  middleware: ServerMiddleware,
+  socket: Socket,
+): Promise<Error | undefined> {
+  return new Promise((resolve) => middleware(socket, resolve));
 }
 
 describe('PostsGateway authentication sessions', () => {
-  it('only joins the session-specific room after validating the account session', async () => {
-    const activeSession = { id: sessionId };
-    const authSession = {
-      findFirst: jest.fn().mockResolvedValue(activeSession),
-      findMany: jest.fn(),
-    };
-    const { gateway, jwtService, prisma } = createGateway(authSession);
-    const { socket, getPacketMiddleware } = createSocket(await createToken(jwtService));
+  it('rejects connections without credentials before they are connected', async () => {
+    const { getHandshakeMiddleware } = createGateway();
+    const { socket } = createSocket();
 
-    await gateway.handleConnection(socket as never as Socket);
+    const error = await handshake(getHandshakeMiddleware()!, socket as never);
 
-    expect(prisma.authSession.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+    expect(error).toBeInstanceOf(Error);
+    expect(socket.join).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid credentials and ineligible account sessions', async () => {
+    const { getHandshakeMiddleware } = createGateway();
+    const { socket } = createSocket('not-a-valid-token');
+
+    const error = await handshake(getHandshakeMiddleware()!, socket as never);
+
+    expect(error).toBeInstanceOf(Error);
+  });
+
+  it('rejects revoked or expired sessions and ineligible accounts', async () => {
+    const sessionLookup = jest.fn().mockResolvedValue(null);
+    const { getHandshakeMiddleware, prisma } = createGateway(sessionLookup);
+    const { socket } = createSocket(await createToken(new JwtService(jwtModuleOptions(secret))));
+
+    const error = await handshake(getHandshakeMiddleware()!, socket as never);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(sessionLookup).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
-        id: sessionId,
-        userId,
-        revokedAt: null,
-        idleExpiresAt: { gt: expect.any(Date) },
-        absoluteExpiresAt: { gt: expect.any(Date) },
         user: {
           status: 'ACTIVE',
           emailVerifiedAt: { not: null },
@@ -83,40 +115,100 @@ describe('PostsGateway authentication sessions', () => {
         },
       }),
     }));
+    expect(prisma.policyAcceptance.findMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects a connection when mandatory policies are not accepted', async () => {
+    const { getHandshakeMiddleware } = createGateway(
+      jest.fn().mockResolvedValue(activeSession),
+      jest.fn().mockResolvedValue([{ policyId: 'terms-of-use', version: '1.0' }]),
+    );
+    const { socket } = createSocket(await createToken(new JwtService(jwtModuleOptions(secret))));
+
+    const error = await handshake(getHandshakeMiddleware()!, socket as never);
+
+    expect(error).toBeInstanceOf(Error);
+  });
+
+  it('joins the validated session room and delivers permitted events to its socket', async () => {
+    const { gateway, jwtService, getHandshakeMiddleware } = createGateway();
+    const { socket, getPacketMiddleware } = createSocket(await createToken(jwtService));
+    const handshakeError = await handshake(getHandshakeMiddleware()!, socket as never);
+    expect(handshakeError).toBeUndefined();
+
+    await gateway.handleConnection(socket as never as Socket);
+    await gateway.emitPostCreated({ id: 'post-1' } as never);
+
     expect(socket.join).toHaveBeenCalledWith(`session:${sessionId}`);
-    expect(socket.use).toHaveBeenCalledTimes(1);
     expect(getPacketMiddleware()).toEqual(expect.any(Function));
+    expect(socket.emit).toHaveBeenCalledWith('post:created', { id: 'post-1' });
     expect(socket.disconnect).not.toHaveBeenCalled();
   });
 
-  it.each(['revoked', 'expired'])(
-    'rejects a %s session during the WebSocket handshake',
-    async () => {
-      const authSession = {
-        findFirst: jest.fn().mockResolvedValue(null),
-        findMany: jest.fn(),
-      };
-      const { gateway, jwtService, prisma } = createGateway(authSession);
-      const { socket } = createSocket(await createToken(jwtService));
+  it('disconnects and withholds events when a connected session is revoked', async () => {
+    const sessionLookup = jest.fn()
+      .mockResolvedValueOnce(activeSession)
+      .mockResolvedValueOnce(null);
+    const { gateway, jwtService, getHandshakeMiddleware } = createGateway(sessionLookup);
+    const { socket } = createSocket(await createToken(jwtService));
+    await handshake(getHandshakeMiddleware()!, socket as never);
+    await gateway.handleConnection(socket as never as Socket);
 
-      await gateway.handleConnection(socket as never as Socket);
+    await gateway.emitPostCommented({ id: 'comment-1' } as never);
 
-      expect(prisma.authSession.findFirst).toHaveBeenCalled();
-      expect(socket.disconnect).toHaveBeenCalled();
-      expect(socket.join).not.toHaveBeenCalled();
-      expect(prisma.policyAcceptance.findMany).not.toHaveBeenCalled();
-    },
-  );
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
 
-  it('disconnects an established socket when its session is revoked before its next event', async () => {
-    const authSession = {
-      findFirst: jest.fn()
-        .mockResolvedValueOnce({ id: sessionId })
-        .mockResolvedValueOnce(null),
-      findMany: jest.fn(),
-    };
-    const { gateway, jwtService } = createGateway(authSession);
+  it('disconnects and withholds events when mandatory policy acceptance is revoked', async () => {
+    const policyLookup = jest.fn()
+      .mockResolvedValueOnce(acceptedPolicies)
+      .mockResolvedValueOnce([]);
+    const { gateway, jwtService, getHandshakeMiddleware } = createGateway(
+      jest.fn().mockResolvedValue(activeSession),
+      policyLookup,
+    );
+    const { socket } = createSocket(await createToken(jwtService));
+    await handshake(getHandshakeMiddleware()!, socket as never);
+    await gateway.handleConnection(socket as never as Socket);
+
+    await gateway.emitPostCreated({ id: 'post-1' } as never);
+
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
+
+  it('delivers private notifications only to the intended user', async () => {
+    const { gateway, jwtService, getHandshakeMiddleware } = createGateway();
+    const intendedSocket = createSocket(
+      await createToken(jwtService),
+      'socket-intended',
+    ).socket;
+    const otherSocket = createSocket(
+      await createToken(jwtService, 'user-2', 'session-2'),
+      'socket-other',
+    ).socket;
+    await handshake(getHandshakeMiddleware()!, intendedSocket as never);
+    await handshake(getHandshakeMiddleware()!, otherSocket as never);
+    await gateway.handleConnection(intendedSocket as never as Socket);
+    await gateway.handleConnection(otherSocket as never as Socket);
+
+    await gateway.emitNotification(userId, { id: 'notification-1' });
+
+    expect(intendedSocket.emit).toHaveBeenCalledWith(
+      'notification:received',
+      { id: 'notification-1' },
+    );
+    expect(otherSocket.emit).not.toHaveBeenCalled();
+  });
+
+  it('rejects packets and removes sockets when their session becomes invalid', async () => {
+    const sessionLookup = jest.fn()
+      .mockResolvedValueOnce(activeSession)
+      .mockResolvedValueOnce(null);
+    const { gateway, jwtService, getHandshakeMiddleware } = createGateway(sessionLookup);
     const { socket, getPacketMiddleware } = createSocket(await createToken(jwtService));
+    await handshake(getHandshakeMiddleware()!, socket as never);
     await gateway.handleConnection(socket as never as Socket);
 
     const middleware = getPacketMiddleware();
@@ -127,52 +219,18 @@ describe('PostsGateway authentication sessions', () => {
 
     expect(error).toBeInstanceOf(Error);
     expect(socket.disconnect).toHaveBeenCalledWith(true);
-    expect(authSession.findFirst).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['revoked', 'expired'])(
-    'disconnects an established %s session before delivering private notifications',
-    async () => {
-      const authSession = {
-        findFirst: jest.fn().mockResolvedValue({ id: sessionId }),
-        findMany: jest.fn().mockResolvedValue([]),
-      };
-      const { gateway, jwtService, server } = createGateway(authSession);
-      const { socket } = createSocket(await createToken(jwtService));
-      await gateway.handleConnection(socket as never as Socket);
-
-      await gateway.emitNotification(userId, { id: 'notification-1' });
-
-      expect(authSession.findMany).toHaveBeenCalledWith(expect.objectContaining({
-        where: expect.objectContaining({
-          userId,
-          revokedAt: null,
-          idleExpiresAt: { gt: expect.any(Date) },
-          absoluteExpiresAt: { gt: expect.any(Date) },
-          user: {
-            status: 'ACTIVE',
-            emailVerifiedAt: { not: null },
-            recoveryRestrictedAt: null,
-          },
-        }),
-      }));
-      expect(socket.disconnect).toHaveBeenCalledWith(true);
-      expect(server.to).not.toHaveBeenCalled();
-    },
-  );
-
-  it('delivers private notifications only to active session rooms', async () => {
-    const authSession = {
-      findFirst: jest.fn().mockResolvedValue({ id: sessionId }),
-      findMany: jest.fn().mockResolvedValue([{ id: sessionId }]),
-    };
-    const { gateway, jwtService, server } = createGateway(authSession);
+  it('removes disconnected sockets from subsequent event delivery', async () => {
+    const { gateway, jwtService, getHandshakeMiddleware } = createGateway();
     const { socket } = createSocket(await createToken(jwtService));
+    await handshake(getHandshakeMiddleware()!, socket as never);
     await gateway.handleConnection(socket as never as Socket);
 
+    const disconnectHandler = (socket.once as jest.Mock).mock.calls[0][1] as () => void;
+    disconnectHandler();
     await gateway.emitNotification(userId, { id: 'notification-1' });
 
-    expect(server.to).toHaveBeenCalledWith(`session:${sessionId}`);
-    expect(socket.disconnect).not.toHaveBeenCalled();
+    expect(socket.emit).not.toHaveBeenCalled();
   });
 });

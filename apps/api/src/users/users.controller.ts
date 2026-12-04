@@ -9,6 +9,7 @@ import {
   UseGuards,
   Delete,
   Post,
+  Headers,
 } from '@nestjs/common';
 import {
   AuthenticatedRequest,
@@ -58,8 +59,9 @@ export class UsersController {
   updateMe(
     @Req() request: AuthenticatedRequest,
     @Body() dto: UpdateProfileDto,
+    @Headers('x-step-up-assertion') assertion: string | undefined,
   ) {
-    return this.usersService.updateProfile(request.user.userId, dto);
+    return this.usersService.updateProfile(request.user.userId, dto, request.user.sid, assertion);
   }
 
   @Get('me/activity')
@@ -67,8 +69,9 @@ export class UsersController {
   getActivity(
     @Req() request: AuthenticatedRequest,
     @Query() query: UserActivityQueryDto,
+    @Headers('x-step-up-assertion') assertion: string | undefined,
   ) {
-    return this.usersService.getActivity(request.user.userId, query);
+    return this.usersService.getActivity(request.user.userId, query, request.user.sid, assertion);
   }
 
   @Get(':id')

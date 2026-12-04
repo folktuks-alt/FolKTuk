@@ -30,8 +30,8 @@ export class PostsService {
       where: { userId: authorId },
       select: { visibility: true },
     });
-    if (authorProfile?.visibility === 'PUBLIC') {
-      this.postsGateway.emitPostCreated(newPost);
+    if (newPost.published && authorProfile?.visibility === 'PUBLIC') {
+      await this.postsGateway.emitPostCreated(newPost);
     }
     return newPost;
   }

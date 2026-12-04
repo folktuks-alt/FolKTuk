@@ -102,6 +102,7 @@ enum RecoveryReviewerRole {
   APPEAL_REVIEWER
   LEGAL_PRIVACY_OFFICER
   REVIEWER_ADMINISTRATOR
+  PLATFORM_OWNER
 }
 
 enum ReviewerAdministratorChangeAction {
@@ -722,6 +723,7 @@ model Profile {
   phoneVerificationCodeHash String? @db.VarChar(64)
   phoneVerificationExpiresAt DateTime?
   phoneVerificationAttempts Int @default(0)
+  folkIdChangedAt DateTime @default(now())
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 

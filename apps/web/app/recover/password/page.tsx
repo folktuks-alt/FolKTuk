@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../../../components/auth-context';
+import { PasswordInput } from '../../../components/password-input';
 import { post } from '../../../lib/api';
 
 type RecoveryState = 'request' | 'complete' | 'done';
@@ -91,9 +92,9 @@ export default function PasswordRecoveryPage() {
             <p>Choose a new password. You will need to sign in again on your devices.</p>
             <label className="block space-y-2">
               <span>New password</span>
-              <input
+              <PasswordInput
+                label="New password"
                 className="field"
-                type="password"
                 autoComplete="new-password"
                 minLength={8}
                 maxLength={128}

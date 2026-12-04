@@ -54,6 +54,38 @@ database host, credentials, stack traces or other implementation details.
 | POST | `/identity/logout` | JWT | Terminate the current session |
 | PATCH | `/identity/password` | JWT | Change the authenticated user's password |
 
+### Registration and Folk ID
+
+`POST /identity/register` and its `/identity/signup` compatibility alias accept
+`firstName`, `lastName`, `displayName`, `email`, `dateOfBirth`, `password`,
+`termsAccepted`, `privacyAccepted` and optional `marketingConsent`. A
+client-supplied `folkId` is not accepted. The API normalizes the transient
+first/last name inputs and returns a generated Folk ID for a newly created
+account; the inputs are not stored as separate profile fields. Display Name
+remains independently supplied and changing it does not change Folk ID.
+
+The generated ID uses `f@` followed by normalized name parts separated by a
+dot. Name parts are decomposed, lowercased and reduced to ASCII letters and
+digits; unsupported characters are removed, and registration is rejected if
+either part becomes empty. Collisions receive deterministic numeric suffixes.
+`Profile.username` remains the database-enforced unique value. A privacy-safe
+duplicate-account acknowledgement does not return a Folk ID.
+
+The owner may edit the current `Profile.username` through `PATCH /users/me`
+(or the equivalent authenticated `PATCH /identity/profile`) using the
+`username` field; the Profile Settings UI labels this field “Folk ID”. The API
+normalizes and validates the prefix, allowed characters and local-part length,
+derives the target user only from the authenticated principal, and enforces a
+persisted 30-day change interval. Duplicate values return a conflict response.
+Submitting the current Folk ID does not consume the interval. Profile
+relationships and ownership remain tied to immutable `User.id`.
+
+The backward-compatible migration source
+`20261127110000_add_folk_id_change_tracking` adds `Profile.folkIdChangedAt` and
+backfills existing rows from `Profile.createdAt`; it does not alter existing
+Folk IDs. The migration has not been applied and must be applied before
+deploying code that enforces the cooldown.
+
 ## Sessions and account lifecycle
 
 | Method | Path | Authorization | Purpose |
@@ -79,6 +111,19 @@ database host, credentials, stack traces or other implementation details.
 | GET | `/identity/policies` | JWT | Read policy acceptance status |
 | POST | `/identity/policies/accept` | JWT | Accept applicable policies |
 | GET | `/identity/me` | JWT | Read the current authentication identity |
+| GET | `/identity/me/reviewer-roles` | JWT | Read the authenticated user's active reviewer-role grants |
+
+The reviewer-role response is `{ "roles": RecoveryReviewerRole[] }`.
+It contains only active, non-revoked roles from `RecoveryReviewerGrant` for
+the server-authenticated principal. An authenticated account with no active
+reviewer grant receives `{ "roles": [] }`. The route has no target-user parameter
+and does not accept or infer another user's identity. `JwtAuthGuard` remains
+required, and role discovery is not authorization: every administrative
+operation still requires its existing backend guard.
+
+The response is not cacheable (`Cache-Control: no-store`) because role
+revocations must not leave stale navigation state. The route does not return
+profiles, credentials, grant reasons or internal authorization records.
 
 Verification credentials are fragments (`#token=...` or
 `#flow=email-change&token=...`) in web links and are consumed by POST routes.
@@ -87,7 +132,7 @@ Verification credentials are fragments (`#token=...` or
 
 | Method | Path | Authorization | Purpose |
 |---|---|---|---|
-| PATCH | `/identity/profile` | JWT, owner | Update the authenticated user's Profile |
+| PATCH | `/identity/profile` | JWT, owner, active `profile.settings.access` step-up assertion | Update the authenticated user's Profile |
 | GET | `/identity/profile/phone` | JWT, owner | Read masked private phone status |
 | POST | `/identity/profile/phone/request` | JWT, owner | Request an optional phone challenge |
 | POST | `/identity/profile/phone/confirm` | JWT, owner | Confirm a phone challenge |
@@ -120,6 +165,7 @@ All routes below require `JwtAuthGuard` and `RecoveryReviewerGuard`.
 | Method | Path | Required recovery role | Purpose |
 |---|---|---|---|
 | GET | `/identity/recovery-review/cases` | INVESTIGATOR | List the review queue |
+| GET | `/identity/recovery-review/case-queue` | INVESTIGATOR | List the bounded cursor-paginated review queue |
 | GET | `/identity/recovery-review/cases/:caseId` | INVESTIGATOR or evidence/review/decision/appeal role | Read a scoped case |
 | POST | `/identity/recovery-review/cases/:caseId/assign` | INVESTIGATOR | Assign a case |
 | POST | `/identity/recovery-review/cases/:caseId/restrict` | INVESTIGATOR | Apply account recovery restriction |
@@ -129,6 +175,30 @@ All routes below require `JwtAuthGuard` and `RecoveryReviewerGuard`.
 | PATCH | `/identity/recovery-review/cases/:caseId/legal-hold` | LEGAL_PRIVACY_OFFICER | Set or update a legal hold |
 | POST | `/identity/account-management/:userId/legal-hold` | LEGAL_PRIVACY_OFFICER | Apply a lifecycle legal hold |
 | POST | `/identity/account-management/:userId/legal-hold/release` | LEGAL_PRIVACY_OFFICER | Release a lifecycle legal hold |
+
+### Investigator recovery queue pagination
+
+`GET /identity/recovery-review/case-queue` requires `JwtAuthGuard`,
+`RecoveryReviewerGuard` and `INVESTIGATOR`.
+
+| Parameter | Values | Default | Purpose |
+|---|---|---|---|
+| `status` | existing `AccountRecoveryCaseStatus` values | all statuses except `CLOSED` | Preserve existing queue eligibility |
+| `limit` | integer 1–100 | `50` | Bound database and response page size |
+| `cursor` | compound base64url keyset | none | Continue after the final returned `(createdAt, id)` position |
+
+The response is `{ "items": [...], "limit": number, "nextCursor": string | null }`.
+Items retain the existing Investigator queue field projection.
+
+The database query orders by `createdAt ASC, id ASC`, validates a compound
+cursor against the same status eligibility filter and applies
+`createdAt > cursorCreatedAt OR (createdAt = cursorCreatedAt AND id > cursorId)`.
+It fetches `limit + 1` rows and returns the first `limit` rows. The next cursor
+is a base64url encoding of the final returned `createdAt` and `id`, or `null`
+on a final page. Consecutive traversal of unchanged data neither duplicates
+nor omits records. Queue changes between requests are not snapshot-consistent:
+inserts, removals or status changes may affect subsequent pages.
+No record count is returned.
 
 ## Reviewer administrator routes
 
@@ -145,6 +215,57 @@ authority.
 | DELETE | `/identity/reviewer-administration/ordinary-grants/:recipientUserId/:role` | JWT + `ReviewerAdministratorGuard` | Revoke an ordinary recovery reviewer role |
 | POST | `/identity/reviewer-administration/administrator-change-requests` | JWT + `ReviewerAdministratorGuard` | Request a reviewer-administrator grant or revocation for separate approval |
 | POST | `/identity/reviewer-administration/administrator-change-requests/:changeId/approve` | JWT + `ReviewerAdministratorGuard` | Approve a pending reviewer-administrator change request |
+
+### Reviewer grant directory
+
+| Method | Path | Authorization | Purpose |
+|---|---|---|---|
+| GET | `/identity/reviewer-administration/ordinary-grants` | JWT + `ReviewerAdministratorGuard` | List ordinary reviewer grants |
+
+### Reviewer administrator change-request directory
+
+| Method | Path | Authorization | Purpose |
+|---|---|---|---|
+| GET | `/identity/reviewer-administration/administrator-change-requests` | JWT + `ReviewerAdministratorGuard` | List reviewer-administrator grant/revoke requests |
+
+Query parameters:
+
+| Parameter | Values | Default | Purpose |
+|---|---|---|---|
+| `status` | `PENDING`, `APPROVED`, `EXPIRED`, `CANCELLED` | `PENDING` | Filter by persisted request status |
+| `action` | `GRANT`, `REVOKE` | all actions | Filter by administrator change action |
+| `limit` | integer 1–100 | `50` | Bound page size |
+| `cursor` | opaque request ID cursor | none | Continue from the last returned request |
+
+The response is `{ "items": [...], "nextCursor": string | null }`. Each item
+contains `id`, `recipientUserId`, `requesterUserId`, `approverUserId`,
+`action`, persisted `status`, `reason`, `createdAt`, `expiresAt` and
+`resolvedAt`. It does not return user profiles, email addresses or credentials.
+
+Requests are ordered by `createdAt DESC, id DESC`. Listing does not mutate
+persisted status: a pending-but-expired request remains server-authoritative
+until the existing expiry/approval logic transitions it. Successful list reads
+produce a bounded `reviewer_administrator_change_directory_read` audit event.
+Invalid cursors return a privacy-safe HTTP 400. The response is `no-store`.
+
+Query parameters:
+
+| Parameter | Values | Default | Purpose |
+|---|---|---|---|
+| `status` | `ACTIVE`, `REVOKED`, `ALL` | `ACTIVE` | Filter by the current grant status |
+| `role` | `INVESTIGATOR`, `DECISION_MAKER`, `EVIDENCE_REVIEWER`, `APPEAL_REVIEWER`, `LEGAL_PRIVACY_OFFICER` | all ordinary roles | Filter by an approved ordinary role |
+| `limit` | integer 1–100 | `50` | Bound page size |
+| `cursor` | opaque grant ID cursor | none | Continue from the last returned grant |
+
+The response is `{ "items": [...], "nextCursor": string | null }`. Each item
+contains `id`, `recipientUserId`, `role`, `status`, `grantedById`,
+`grantedAt`, `revokedById` and `revokedAt`. It does not return email,
+profile, credential or unrelated audit data.
+
+Grants are ordered by `grantedAt DESC, id DESC`. `REVIEWER_ADMINISTRATOR`
+is never an ordinary-role filter or directory item. Successful list reads
+produce a bounded `reviewer_grant_directory_read` audit event. Invalid
+cursors return a privacy-safe HTTP 400.
 
 Request bodies and successful response fields are defined by the controller's
 DTOs and service results:

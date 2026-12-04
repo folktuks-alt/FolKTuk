@@ -5,7 +5,8 @@ import { CreateUserDto } from './create-user.dto';
 
 const validRegistration = {
   email: 'alex@example.com',
-  folkId: 'f@alex',
+  firstName: 'Alex',
+  lastName: 'Example',
   displayName: 'Alex',
   password: 'secure-password',
   dateOfBirth: '2000-01-01',
@@ -20,7 +21,7 @@ describe('CreateUserDto registration fields', () => {
     await expect(validate(dto)).resolves.toEqual([]);
   });
 
-  it('requires email, Folk ID, display name, password and date of birth', async () => {
+  it('requires email, name details, display name, password and date of birth', async () => {
     const dto = plainToInstance(CreateUserDto, {
       termsAccepted: true,
       privacyAccepted: true,
@@ -30,7 +31,8 @@ describe('CreateUserDto registration fields', () => {
     expect(errors.map((error) => error.property)).toEqual(
       expect.arrayContaining([
         'email',
-        'folkId',
+        'firstName',
+        'lastName',
         'displayName',
         'password',
         'dateOfBirth',
@@ -38,11 +40,10 @@ describe('CreateUserDto registration fields', () => {
     );
   });
 
-  it('rejects malformed email, Folk ID, password and date of birth', async () => {
+  it('rejects malformed email, password and date of birth', async () => {
     const dto = plainToInstance(CreateUserDto, {
       ...validRegistration,
       email: 'not-an-email',
-      folkId: 'alex',
       password: 'short',
       dateOfBirth: 'not-a-date',
     });
@@ -51,11 +52,23 @@ describe('CreateUserDto registration fields', () => {
     expect(errors.map((error) => error.property)).toEqual(
       expect.arrayContaining([
         'email',
-        'folkId',
         'password',
         'dateOfBirth',
       ]),
     );
+  });
+
+  it('rejects a client-supplied Folk ID as an unknown registration field', async () => {
+    const dto = plainToInstance(CreateUserDto, {
+      ...validRegistration,
+      folkId: 'f@client-chosen',
+    });
+    const errors = await validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+
+    expect(errors.map((error) => error.property)).toContain('folkId');
   });
 
   it('preserves policy acceptance booleans for service-level enforcement', async () => {

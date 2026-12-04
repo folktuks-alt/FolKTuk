@@ -21,12 +21,189 @@ const ORDINARY_REVIEWER_ROLES = new Set<RecoveryReviewerRole>([
   RecoveryReviewerRole.APPEAL_REVIEWER,
   RecoveryReviewerRole.LEGAL_PRIVACY_OFFICER,
 ]);
+const ORDINARY_REVIEWER_ROLE_VALUES = new Set([
+  'INVESTIGATOR',
+  'DECISION_MAKER',
+  'EVIDENCE_REVIEWER',
+  'APPEAL_REVIEWER',
+  'LEGAL_PRIVACY_OFFICER',
+]);
 
 class ExpiredAdministratorChangeError extends BadRequestException {}
 
 @Injectable()
 export class ReviewerAdministrationService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listOrdinaryGrants(
+    actorUserId: string,
+    query: {
+      status: 'ACTIVE' | 'REVOKED' | 'ALL';
+      role?: string;
+      limit: number;
+      cursor?: string;
+    },
+  ) {
+    const statusWhere =
+      query.status === 'ACTIVE'
+        ? { revokedAt: null }
+        : query.status === 'REVOKED'
+          ? { revokedAt: { not: null } }
+          : {};
+    const roleWhere =
+      query.role && ORDINARY_REVIEWER_ROLE_VALUES.has(query.role)
+        ? { role: query.role as RecoveryReviewerRole }
+        : { role: { in: Array.from(ORDINARY_REVIEWER_ROLES) } };
+
+    try {
+      const grants = await this.prisma.recoveryReviewerGrant.findMany({
+        where: {
+          ...statusWhere,
+          ...roleWhere,
+        },
+        orderBy: [
+          { grantedAt: 'desc' },
+          { id: 'desc' },
+        ],
+        ...(query.cursor
+          ? { cursor: { id: query.cursor }, skip: 1 }
+          : {}),
+        take: query.limit + 1,
+        select: {
+          id: true,
+          userId: true,
+          role: true,
+          grantedById: true,
+          grantedAt: true,
+          revokedById: true,
+          revokedAt: true,
+        },
+      });
+
+      const hasNextPage = grants.length > query.limit;
+      const items = grants.slice(0, query.limit).map((grant) => ({
+        id: grant.id,
+        recipientUserId: grant.userId,
+        role: grant.role,
+        status: grant.revokedAt ? 'REVOKED' : 'ACTIVE',
+        grantedById: grant.grantedById,
+        grantedAt: grant.grantedAt,
+        revokedById: grant.revokedById,
+        revokedAt: grant.revokedAt,
+      }));
+      const nextCursor = hasNextPage ? items[items.length - 1].id : null;
+
+      try {
+        await this.prisma.recoveryAuditEvent.create({
+          data: {
+            actorUserId,
+            eventType: 'reviewer_grant_directory_read',
+            action: 'LIST',
+            outcome: 'success',
+            reason: `status=${query.status};role=${query.role ?? 'ALL'}`,
+          },
+        });
+      } catch (auditError) {
+        throw new InternalServerErrorException(
+          'Reviewer grant directory read audit could not be persisted.',
+          { cause: auditError },
+        );
+      }
+
+      return { items, nextCursor };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === 'P2025' || error.code === 'P2023')
+      ) {
+        throw new BadRequestException('Invalid reviewer grant cursor.');
+      }
+      if (error instanceof InternalServerErrorException) {
+        throw error;
+      }
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code !== 'P2002'
+      ) {
+        throw error;
+      }
+      throw error;
+    }
+  }
+
+  async listAdministratorChangeRequests(
+    actorUserId: string,
+    query: {
+      status: 'PENDING' | 'APPROVED' | 'EXPIRED' | 'CANCELLED';
+      action?: 'GRANT' | 'REVOKE';
+      limit: number;
+      cursor?: string;
+    },
+  ) {
+    try {
+      const requests = await this.prisma.reviewerAdministratorChangeRequest.findMany({
+        where: {
+          status: query.status as ReviewerAdministratorChangeStatus,
+          ...(query.action
+            ? { action: query.action as ReviewerAdministratorChangeAction }
+            : {}),
+        },
+        orderBy: [
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+        ...(query.cursor
+          ? { cursor: { id: query.cursor }, skip: 1 }
+          : {}),
+        take: query.limit + 1,
+        select: {
+          id: true,
+          recipientUserId: true,
+          requesterUserId: true,
+          approverUserId: true,
+          action: true,
+          status: true,
+          reason: true,
+          createdAt: true,
+          expiresAt: true,
+          resolvedAt: true,
+        },
+      });
+
+      const hasNextPage = requests.length > query.limit;
+      const items = requests.slice(0, query.limit);
+      const nextCursor = hasNextPage ? items[items.length - 1].id : null;
+
+      try {
+        await this.prisma.recoveryAuditEvent.create({
+          data: {
+            actorUserId,
+            eventType: 'reviewer_administrator_change_directory_read',
+            action: 'LIST',
+            outcome: 'success',
+            reason: `status=${query.status};action=${query.action ?? 'ALL'}`,
+          },
+        });
+      } catch (auditError) {
+        throw new InternalServerErrorException(
+          'Reviewer administrator change-request read audit could not be persisted.',
+          { cause: auditError },
+        );
+      }
+
+      return { items, nextCursor };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === 'P2025' || error.code === 'P2023')
+      ) {
+        throw new BadRequestException(
+          'Invalid reviewer administrator change-request cursor.',
+        );
+      }
+      throw error;
+    }
+  }
 
   async grantOrdinaryRole(
     actorUserId: string,

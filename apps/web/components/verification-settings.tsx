@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { api, get, post, remove } from '../lib/api';
+import { PasswordInput } from './password-input';
 
 type VerificationStatus = {
   email: { verified: boolean; verifiedAt: string | null };
@@ -129,9 +130,9 @@ export function VerificationSettings() {
               </label>
               <label className="block text-sm font-bold">
                 Current password
-                <input
+                <PasswordInput
+                  label="Current password"
                   className="field mt-1"
-                  type="password"
                   autoComplete="current-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}

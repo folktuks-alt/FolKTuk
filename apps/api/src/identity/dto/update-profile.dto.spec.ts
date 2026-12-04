@@ -119,3 +119,45 @@ describe('UpdateProfileDto represented identity', () => {
     );
   });
 });
+
+describe('UpdateProfileDto Folk ID', () => {
+  it('normalizes and accepts a valid Folk ID', async () => {
+    const dto = plainToInstance(UpdateProfileDto, {
+      legalName: 'Alex Example',
+      username: '  F@David.Okafor  ',
+    });
+
+    expect(dto.username).toBe('f@david.okafor');
+    await expect(validate(dto)).resolves.toEqual([]);
+  });
+
+  it.each([
+    'david.okafor',
+    'f@ab',
+    'f@david..okafor',
+    'f@david+okafor',
+    `f@${'a'.repeat(31)}`,
+  ])('rejects invalid Folk ID %s', async (username) => {
+    const dto = plainToInstance(UpdateProfileDto, {
+      legalName: 'Alex Example',
+      username,
+    });
+
+    const errors = await validate(dto);
+    expect(errors.map((error) => error.property)).toContain('username');
+  });
+
+  it('rejects attempts to include another account identity in the update payload', async () => {
+    const dto = plainToInstance(UpdateProfileDto, {
+      legalName: 'Alex Example',
+      username: 'f@another.id',
+      userId: 'another-account',
+    });
+
+    const errors = await validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    expect(errors.map((error) => error.property)).toContain('userId');
+  });
+});

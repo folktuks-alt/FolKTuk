@@ -1,9 +1,10 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, get } from '../lib/api';
 import { useAuth } from './auth-context';
+import { PasswordInput } from './password-input';
 
 type MfaStatus = {
   enabled: boolean;
@@ -23,10 +24,18 @@ type StepUpAction =
   | 'mfa.disable'
   | 'mfa.backup-codes.regenerate';
 
-export function MfaSettings() {
+export function MfaSettings({
+  allowSensitiveProvisioning = true,
+  requireConfirmation = false,
+}: {
+  allowSensitiveProvisioning?: boolean;
+  requireConfirmation?: boolean;
+}) {
   const router = useRouter();
   const { clearAuthentication } = useAuth();
   const [status, setStatus] = useState<MfaStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusError, setStatusError] = useState('');
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [password, setPassword] = useState('');
@@ -36,13 +45,21 @@ export function MfaSettings() {
   const [loading, setLoading] = useState(false);
   const [needsReauthentication, setNeedsReauthentication] = useState(false);
 
-  useEffect(() => {
-    get<MfaStatus>('/identity/mfa/status')
-      .then(setStatus)
-      .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : 'Unable to load MFA settings.');
-      });
+  const loadStatus = useCallback(async () => {
+    setStatusLoading(true);
+    setStatusError('');
+    try {
+      setStatus(await get<MfaStatus>('/identity/mfa/status'));
+    } catch (cause) {
+      setStatusError(cause instanceof Error ? cause.message : 'Unable to load MFA settings.');
+    } finally {
+      setStatusLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadStatus();
+  }, [loadStatus]);
 
   async function issueAssertion(action: StepUpAction) {
     const result = await api<{ assertion: string }>('/identity/mfa/step-up', {
@@ -92,6 +109,10 @@ export function MfaSettings() {
   }
 
   async function regenerateBackupCodes() {
+    if (
+      requireConfirmation &&
+      !window.confirm('Replace all existing recovery codes? The old codes will stop working.')
+    ) return;
     await run(async () => {
       const assertion = await issueAssertion('mfa.backup-codes.regenerate');
       const result = await api<{ backupCodes: string[] }>(
@@ -106,6 +127,10 @@ export function MfaSettings() {
   }
 
   async function disableMfa() {
+    if (
+      requireConfirmation &&
+      !window.confirm('Disable two-factor authentication and revoke your active sessions?')
+    ) return;
     await run(async () => {
       const assertion = await issueAssertion('mfa.disable');
       await api('/identity/mfa/disable', {
@@ -150,28 +175,47 @@ export function MfaSettings() {
       </div>
       {error && <p role="alert" className="text-sm text-coral">{error}</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
+      {statusLoading && <p role="status">Loading two-factor authentication status...</p>}
+      {statusError && (
+        <div className="space-y-2" role="alert">
+          <p className="text-sm text-coral">{statusError}</p>
+          <button
+            type="button"
+            className="button-quiet"
+            disabled={statusLoading}
+            onClick={() => void loadStatus()}
+          >
+            Retry MFA status
+          </button>
+        </div>
+      )}
       {status?.enabled && !backupCodes.length && (
         <p role="status">Authenticator-based two-factor authentication is enabled.</p>
       )}
-      {!status?.enabled && !enrollment && (
+      {status && !status.enabled && !enrollment && allowSensitiveProvisioning && (
         <form onSubmit={startEnrollment} className="space-y-3">
           <label className="block space-y-2">
             <span>Current password</span>
-            <input
+            <PasswordInput
+              label="Current password"
               className="field"
-              type="password"
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               required
             />
           </label>
-          <button className="button-primary" disabled={loading || !status}>
+          <button className="button-primary" disabled={loading || !status || statusLoading}>
             Set up authenticator
           </button>
         </form>
       )}
-      {enrollment && (
+      {status && !status.enabled && !enrollment && !allowSensitiveProvisioning && (
+        <p role="status">
+          Two-factor authentication is not enabled. Setup and recovery-code replacement are not offered here because their existing responses contain provisioning secrets or one-time recovery codes.
+        </p>
+      )}
+      {enrollment && allowSensitiveProvisioning && (
         <form onSubmit={confirmEnrollment} className="space-y-3">
           <img
             src={enrollment.qrCodeDataUrl}
@@ -186,6 +230,7 @@ export function MfaSettings() {
             <span>Current authenticator code</span>
             <input
               className="field"
+              type={allowSensitiveProvisioning ? 'text' : 'password'}
               autoComplete="one-time-code"
               inputMode="numeric"
               value={code}
@@ -195,9 +240,9 @@ export function MfaSettings() {
           </label>
           <label className="block space-y-2">
             <span>Confirm current password</span>
-            <input
+            <PasswordInput
+              label="Confirm current password"
               className="field"
-              type="password"
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -209,14 +254,16 @@ export function MfaSettings() {
       )}
       {status?.enabled && !backupCodes.length && (
         <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            className="button-quiet"
-            disabled={loading || !password || !code}
-            onClick={regenerateBackupCodes}
-          >
-            Regenerate recovery codes
-          </button>
+          {allowSensitiveProvisioning && (
+            <button
+              type="button"
+              className="button-quiet"
+              disabled={loading || !password || !code}
+              onClick={regenerateBackupCodes}
+            >
+              Regenerate recovery codes
+            </button>
+          )}
           <button
             type="button"
             className="button-quiet"
@@ -228,9 +275,9 @@ export function MfaSettings() {
           <div className="basis-full grid gap-3 sm:grid-cols-2">
             <label className="block space-y-2">
               <span>Current password</span>
-              <input
+              <PasswordInput
+                label="Current password"
                 className="field"
-                type="password"
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -240,6 +287,7 @@ export function MfaSettings() {
               <span>Authenticator or recovery code</span>
               <input
                 className="field"
+                type={allowSensitiveProvisioning ? 'text' : 'password'}
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
@@ -248,7 +296,7 @@ export function MfaSettings() {
           </div>
         </div>
       )}
-      {backupCodes.length > 0 && (
+      {allowSensitiveProvisioning && backupCodes.length > 0 && (
         <div className="space-y-3" aria-live="polite">
           <ul className="grid gap-2 rounded-xl bg-sand p-4 font-mono sm:grid-cols-2">
             {backupCodes.map((backupCode) => <li key={backupCode}>{backupCode}</li>)}
@@ -265,7 +313,11 @@ export function MfaSettings() {
         </button>
       )}
       {status?.enrollmentPending && !enrollment && (
-        <p role="status">A pending enrollment exists. Restart setup to create a fresh QR code.</p>
+        <p role="status">
+          {allowSensitiveProvisioning
+            ? 'A pending enrollment exists. Restart setup to create a fresh QR code.'
+            : 'A pending enrollment exists. Restarting setup is unavailable in this view.'}
+        </p>
       )}
     </section>
   );

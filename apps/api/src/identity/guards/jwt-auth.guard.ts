@@ -40,21 +40,27 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Bearer token is required');
     }
 
+    request.user = await this.authenticateToken(token, request.url);
+    return true;
+  }
+
+  async authenticateToken(token: string, requestUrl: string): Promise<JwtPayload> {
+    let user: JwtPayload;
     try {
-      request.user = await this.jwtService.verifyAsync<JwtPayload>(token);
+      user = await this.jwtService.verifyAsync<JwtPayload>(token);
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
 
-    if (!request.user.userId || !request.user.sid) {
+    if (!user.userId || !user.sid) {
       throw new UnauthorizedException('Invalid or expired token');
     }
 
     const now = new Date();
     const session = await this.prisma.authSession.findFirst({
       where: {
-        id: request.user.sid,
-        userId: request.user.userId,
+        id: user.sid,
+        userId: user.userId,
         revokedAt: null,
         idleExpiresAt: { gt: now },
         absoluteExpiresAt: { gt: now },
@@ -70,7 +76,7 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Invalid or expired session');
     }
 
-    const path = request.url.split('?')[0];
+    const path = requestUrl.split('?')[0];
     if (
       ![
         '/identity/me',
@@ -83,7 +89,7 @@ export class JwtAuthGuard implements CanActivate {
       !path.startsWith('/identity/sessions')
     ) {
       const acceptances = await this.prisma.policyAcceptance.findMany({
-        where: { userId: request.user.userId },
+        where: { userId: user.userId },
         select: { policyId: true, version: true },
       });
       const missing = REQUIRED_POLICIES.filter(
@@ -101,6 +107,7 @@ export class JwtAuthGuard implements CanActivate {
         });
       }
     }
-    return true;
+
+    return user;
   }
 }

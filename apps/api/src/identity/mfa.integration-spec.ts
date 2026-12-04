@@ -299,6 +299,134 @@ describe('MFA database integration', () => {
     });
   }, 30_000);
 
+  it('persists progressive MFA and backup-code limits independently by account and IP', async () => {
+    if (!prisma || !userId) throw new Error('MFA integration fixture was not initialized.');
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true },
+    });
+    const accountKeyHash = authCrypto.hashValue('rate-limit', userId);
+    const ipKeyHash = authCrypto.hashValue('rate-limit', TEST_IP_ADDRESS);
+    const windowStartedAt = new Date();
+    const initialLimits = [
+      { operation: 'mfa-account', keyHash: accountKeyHash },
+      { operation: 'mfa-ip', keyHash: ipKeyHash },
+      { operation: 'backup-code-account', keyHash: accountKeyHash },
+      { operation: 'backup-code-ip', keyHash: ipKeyHash },
+    ];
+
+    for (const { operation, keyHash } of initialLimits) {
+      await prisma.verificationRateLimit.upsert({
+        where: { operation_keyHash: { operation, keyHash } },
+        create: {
+          operation,
+          keyHash,
+          attempts: 4,
+          failureStreak: 4,
+          windowStartedAt,
+          blockedUntil: null,
+        },
+        update: {
+          attempts: 4,
+          failureStreak: 4,
+          windowStartedAt,
+          blockedUntil: null,
+        },
+      });
+    }
+
+    const readLimitRows = (accountOperation: string, ipOperation: string) =>
+      prisma!.verificationRateLimit.findMany({
+        where: {
+          operation: { in: [accountOperation, ipOperation] },
+          keyHash: { in: [accountKeyHash, ipKeyHash] },
+        },
+        orderBy: { operation: 'asc' },
+        select: {
+          operation: true,
+          keyHash: true,
+          attempts: true,
+          failureStreak: true,
+          blockedUntil: true,
+        },
+      });
+    const assertThresholdBlock = async (
+      accountOperation: string,
+      ipOperation: string,
+    ) => {
+      const rows = await readLimitRows(accountOperation, ipOperation);
+      expect(rows).toHaveLength(2);
+      expect(rows).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          operation: accountOperation,
+          keyHash: accountKeyHash,
+          attempts: 5,
+          failureStreak: 5,
+          blockedUntil: expect.any(Date),
+        }),
+        expect.objectContaining({
+          operation: ipOperation,
+          keyHash: ipKeyHash,
+          attempts: 5,
+          failureStreak: 5,
+          blockedUntil: expect.any(Date),
+        }),
+      ]));
+      const [databaseClock] = await prisma!.$queryRaw<{ now: Date }[]>`
+        SELECT CURRENT_TIMESTAMP AS "now"
+      `;
+      for (const row of rows) {
+        const remainingBlockMs = row.blockedUntil!.getTime() -
+          databaseClock.now.getTime();
+        expect(remainingBlockMs).toBeGreaterThan(14 * 60 * 1000);
+        expect(remainingBlockMs).toBeLessThan(16 * 60 * 1000);
+      }
+      return rows;
+    };
+
+    const mfaLogin = await identityService.login(
+      { identifier: user.email, password: TEST_PASSWORD },
+      TEST_IP_ADDRESS,
+    );
+    const backupCodeLogin = await identityService.login(
+      { identifier: user.email, password: TEST_PASSWORD },
+      TEST_IP_ADDRESS,
+    );
+    if (!('challenge' in mfaLogin) || !('challenge' in backupCodeLogin)) {
+      throw new Error('Password-only login incorrectly bypassed MFA.');
+    }
+
+    const currentCounter = BigInt(Math.floor(Date.now() / 30_000));
+    const allowedCodes = new Set(
+      [-2n, -1n, 0n, 1n, 2n].map((offset) =>
+        generateTotpAtCounter(totpSecret, currentCounter + offset),
+      ),
+    );
+    let invalidTotpCode = '000000';
+    while (allowedCodes.has(invalidTotpCode)) {
+      invalidTotpCode = String((Number(invalidTotpCode) + 1) % 1_000_000)
+        .padStart(6, '0');
+    }
+
+    await expect(identityService.verifyMfaLogin(
+      mfaLogin.challenge,
+      invalidTotpCode,
+      TEST_IP_ADDRESS,
+    )).rejects.toMatchObject({ status: 401 });
+
+    const mfaLimits = await assertThresholdBlock('mfa-account', 'mfa-ip');
+
+    await expect(identityService.verifyMfaLogin(
+      backupCodeLogin.challenge,
+      randomBytes(16).toString('hex').toUpperCase(),
+      TEST_IP_ADDRESS,
+    )).rejects.toMatchObject({ status: 401 });
+
+    await assertThresholdBlock('backup-code-account', 'backup-code-ip');
+    const mfaLimitsAfterBackupAttempt = await readLimitRows('mfa-account', 'mfa-ip');
+    expect(mfaLimitsAfterBackupAttempt).toEqual(mfaLimits);
+  }, 60_000);
+
   it('permits at most one concurrent login using the same TOTP counter', async () => {
     if (!prisma || !userId) throw new Error('MFA integration fixture was not initialized.');
     const email = (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).email;

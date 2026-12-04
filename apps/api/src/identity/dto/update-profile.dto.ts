@@ -7,10 +7,23 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Length,
+  Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
+import { FOLK_ID_PATTERN } from '../folk-id';
 
 export class UpdateProfileDto {
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @Length(5, 32)
+  @Matches(FOLK_ID_PATTERN, {
+    message: 'Folk ID must start with f@ and use 3-30 lowercase letters, numbers, dots, or underscores.',
+  })
+  username?: string;
+
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsString()
   @IsNotEmpty()

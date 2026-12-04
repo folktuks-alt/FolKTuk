@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   Headers,
+  Header,
   Optional,
   Param,
   Patch,
@@ -459,6 +460,15 @@ export class IdentityController {
     return this.identityService.getAuthenticatedUser(request.user.userId);
   }
 
+  @Get('me/reviewer-roles')
+  @UseGuards(JwtAuthGuard)
+  @Header('Cache-Control', 'no-store')
+  getReviewerRoles(@Req() request: AuthenticatedRequest) {
+    return this.identityService
+      .getReviewerRoles(request.user.userId)
+      .then((roles) => ({ roles }));
+  }
+
   @Post('data-export/request')
   @UseGuards(JwtAuthGuard)
   requestPersonalDataExport(@Req() request: AuthenticatedRequest) {
@@ -499,8 +509,14 @@ export class IdentityController {
   updateProfile(
     @Req() request: AuthenticatedRequest,
     @Body() dto: UpdateProfileDto,
+    @Headers('x-step-up-assertion') assertion: string | undefined,
   ) {
-    return this.identityService.updateProfile(request.user.userId, dto);
+    return this.identityService.updateProfileWithStepUp(
+      request.user.userId,
+      request.user.sid,
+      assertion,
+      dto,
+    );
   }
 
   @Get('profile/phone')

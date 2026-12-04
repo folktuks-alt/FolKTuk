@@ -25,7 +25,7 @@ export class ReactionsService {
       create: { userId, postId },
       update: {},
     });
-    await this.emitPostLikeCount(postId);
+    await this.emitPostLikeCount(postId, this.isPubliclyVisible(post));
     if (!existingLike && post.authorId !== userId) {
       const notification = await this.notificationsService.create(
         post.authorId,
@@ -39,9 +39,9 @@ export class ReactionsService {
   }
 
   async unlikePost(userId: string, postId: string) {
-    await this.ensurePostAccessible(userId, postId);
+    const post = await this.ensurePostAccessible(userId, postId);
     await this.prisma.postLike.deleteMany({ where: { userId, postId } });
-    await this.emitPostLikeCount(postId);
+    await this.emitPostLikeCount(postId, this.isPubliclyVisible(post));
   }
 
   async dislikePost(userId: string, postId: string) {
@@ -68,7 +68,13 @@ export class ReactionsService {
       where: { id: postId },
       include: {
         community: true,
-        author: { select: { id: true, profile: { select: { visibility: true } } } },
+        author: {
+          select: {
+            id: true,
+            status: true,
+            profile: { select: { visibility: true } },
+          },
+        },
       },
     });
     if (!post || !post.published) throw new NotFoundException('Post not found');
@@ -100,9 +106,25 @@ export class ReactionsService {
     return post;
   }
 
-  private async emitPostLikeCount(postId: string) {
+  private isPubliclyVisible(post: {
+    author: {
+      status: string;
+      profile: { visibility: string } | null;
+    };
+    community: { visibility: string } | null;
+  }) {
+    return (
+      post.author.status === 'ACTIVE' &&
+      post.author.profile?.visibility === 'PUBLIC' &&
+      (!post.community || post.community.visibility === 'PUBLIC')
+    );
+  }
+
+  private async emitPostLikeCount(postId: string, publiclyVisible: boolean) {
     const count = await this.prisma.postLike.count({ where: { postId } });
-    this.postsGateway.emitPostLiked(postId, count);
+    if (publiclyVisible) {
+      await this.postsGateway.emitPostLiked(postId, count);
+    }
   }
 
   async likeComment(userId: string, commentId: string) {

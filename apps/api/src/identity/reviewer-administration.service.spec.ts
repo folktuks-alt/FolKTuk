@@ -49,6 +49,252 @@ function createHarness() {
 }
 
 describe('ReviewerAdministrationService', () => {
+  it('lists administrator change requests with bounded fields and next-page cursor', async () => {
+    const { service, prisma } = createHarness();
+    const first = {
+      id: 'change-2',
+      recipientUserId: 'recipient-2',
+      requesterUserId: 'admin-1',
+      approverUserId: null,
+      action: ReviewerAdministratorChangeAction.GRANT,
+      status: ReviewerAdministratorChangeStatus.PENDING,
+      reason: 'Promote an eligible administrator',
+      createdAt: new Date('2026-11-25T10:00:00.000Z'),
+      expiresAt: new Date('2026-11-26T10:00:00.000Z'),
+      resolvedAt: null,
+    };
+    const second = {
+      id: 'change-1',
+      recipientUserId: 'recipient-1',
+      requesterUserId: 'admin-1',
+      approverUserId: null,
+      action: ReviewerAdministratorChangeAction.REVOKE,
+      status: ReviewerAdministratorChangeStatus.PENDING,
+      reason: 'Remove an inactive administrator',
+      createdAt: new Date('2026-11-25T09:00:00.000Z'),
+      expiresAt: new Date('2026-11-26T09:00:00.000Z'),
+      resolvedAt: null,
+    };
+    const third = {
+      ...second,
+      id: 'change-0',
+      recipientUserId: 'recipient-0',
+      createdAt: new Date('2026-11-25T08:00:00.000Z'),
+    };
+    prisma.reviewerAdministratorChangeRequest.findMany.mockResolvedValue([
+      first,
+      second,
+      third,
+    ] as never);
+
+    await expect(service.listAdministratorChangeRequests('admin-1', {
+      status: 'PENDING',
+      action: 'GRANT',
+      limit: 2,
+    })).resolves.toEqual({
+      items: [first, second],
+      nextCursor: 'change-1',
+    });
+    expect(prisma.reviewerAdministratorChangeRequest.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: ReviewerAdministratorChangeStatus.PENDING,
+          action: ReviewerAdministratorChangeAction.GRANT,
+        },
+        take: 3,
+        orderBy: [
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+      }),
+    );
+  });
+
+  it('returns an empty change-request directory and records the read', async () => {
+    const { service, prisma } = createHarness();
+    prisma.reviewerAdministratorChangeRequest.findMany.mockResolvedValue([] as never);
+
+    await expect(service.listAdministratorChangeRequests('admin-1', {
+      status: 'APPROVED',
+      limit: 50,
+    })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(prisma.recoveryAuditEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorUserId: 'admin-1',
+        eventType: 'reviewer_administrator_change_directory_read',
+        action: 'LIST',
+        outcome: 'success',
+      }),
+    });
+  });
+
+  it('applies expired status, cursor and action filtering without mutating requests', async () => {
+    const { service, prisma, transaction } = createHarness();
+    prisma.reviewerAdministratorChangeRequest.findMany.mockResolvedValue([] as never);
+
+    await service.listAdministratorChangeRequests('admin-1', {
+      status: 'EXPIRED',
+      action: 'REVOKE',
+      limit: 25,
+      cursor: 'change-cursor',
+    });
+
+    expect(prisma.reviewerAdministratorChangeRequest.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: ReviewerAdministratorChangeStatus.EXPIRED,
+          action: ReviewerAdministratorChangeAction.REVOKE,
+        },
+        cursor: { id: 'change-cursor' },
+        skip: 1,
+        take: 26,
+      }),
+    );
+    expect(transaction.reviewerAdministratorChangeRequest.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('surfaces change-request read-audit persistence failures', async () => {
+    const { service, prisma } = createHarness();
+    prisma.reviewerAdministratorChangeRequest.findMany.mockResolvedValue([] as never);
+    prisma.recoveryAuditEvent.create.mockRejectedValueOnce(
+      new Error('audit database unavailable'),
+    );
+
+    await expect(service.listAdministratorChangeRequests('admin-1', {
+      status: 'PENDING',
+      limit: 50,
+    })).rejects.toThrow('read audit could not be persisted');
+  });
+
+  it('lists active ordinary reviewer grants with bounded fields and next-page cursor', async () => {
+    const { service, prisma } = createHarness();
+    prisma.recoveryReviewerGrant.findMany.mockResolvedValue([
+      {
+        id: 'grant-2',
+        userId: 'recipient-2',
+        role: RecoveryReviewerRole.INVESTIGATOR,
+        grantedById: 'admin-1',
+        grantedAt: new Date('2026-11-25T10:00:00.000Z'),
+        revokedById: null,
+        revokedAt: null,
+      },
+      {
+        id: 'grant-1',
+        userId: 'recipient-1',
+        role: RecoveryReviewerRole.INVESTIGATOR,
+        grantedById: 'admin-1',
+        grantedAt: new Date('2026-11-25T09:00:00.000Z'),
+        revokedById: null,
+        revokedAt: null,
+      },
+      {
+        id: 'grant-0',
+        userId: 'recipient-0',
+        role: RecoveryReviewerRole.EVIDENCE_REVIEWER,
+        grantedById: 'admin-1',
+        grantedAt: new Date('2026-11-25T08:00:00.000Z'),
+        revokedById: null,
+        revokedAt: null,
+      },
+    ] as never);
+
+    await expect(service.listOrdinaryGrants('admin-1', {
+      status: 'ACTIVE',
+      role: 'INVESTIGATOR',
+      limit: 2,
+    })).resolves.toEqual({
+      items: [
+        expect.objectContaining({
+          id: 'grant-2',
+          recipientUserId: 'recipient-2',
+          role: RecoveryReviewerRole.INVESTIGATOR,
+          status: 'ACTIVE',
+        }),
+        expect.objectContaining({
+          id: 'grant-1',
+          recipientUserId: 'recipient-1',
+          role: RecoveryReviewerRole.INVESTIGATOR,
+          status: 'ACTIVE',
+        }),
+      ],
+      nextCursor: 'grant-1',
+    });
+    expect(prisma.recoveryReviewerGrant.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          revokedAt: null,
+          role: RecoveryReviewerRole.INVESTIGATOR,
+        }),
+        take: 3,
+        orderBy: [
+          { grantedAt: 'desc' },
+          { id: 'desc' },
+        ],
+      }),
+    );
+  });
+
+  it('returns an empty directory result and records the successful read', async () => {
+    const { service, prisma } = createHarness();
+    prisma.recoveryReviewerGrant.findMany.mockResolvedValue([] as never);
+
+    await expect(service.listOrdinaryGrants('admin-1', {
+      status: 'ALL',
+      limit: 50,
+    })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(prisma.recoveryAuditEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorUserId: 'admin-1',
+        eventType: 'reviewer_grant_directory_read',
+        action: 'LIST',
+        outcome: 'success',
+      }),
+    });
+  });
+
+  it('applies revoked status, cursor and role filtering for directory traversal', async () => {
+    const { service, prisma } = createHarness();
+    prisma.recoveryReviewerGrant.findMany.mockResolvedValue([] as never);
+
+    await service.listOrdinaryGrants('admin-1', {
+      status: 'REVOKED',
+      role: 'EVIDENCE_REVIEWER',
+      limit: 25,
+      cursor: 'grant-cursor',
+    });
+
+    expect(prisma.recoveryReviewerGrant.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          revokedAt: { not: null },
+          role: RecoveryReviewerRole.EVIDENCE_REVIEWER,
+        },
+        cursor: { id: 'grant-cursor' },
+        skip: 1,
+        take: 26,
+      }),
+    );
+  });
+
+  it('surfaces read-audit persistence failures', async () => {
+    const { service, prisma } = createHarness();
+    prisma.recoveryReviewerGrant.findMany.mockResolvedValue([] as never);
+    prisma.recoveryAuditEvent.create.mockRejectedValueOnce(
+      new Error('audit database unavailable'),
+    );
+
+    await expect(service.listOrdinaryGrants('admin-1', {
+      status: 'ACTIVE',
+      limit: 50,
+    })).rejects.toThrow('read audit could not be persisted');
+  });
+
   it('grants an ordinary reviewer role and records the successful audit atomically', async () => {
     const { service, prisma, transaction } = createHarness();
     prisma.user.findFirst.mockResolvedValue({ id: 'recipient-1' });

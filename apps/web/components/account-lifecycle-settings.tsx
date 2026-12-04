@@ -3,6 +3,7 @@
 import { FormEvent, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from './auth-context';
+import { PasswordInput } from './password-input';
 import { post } from '../lib/api';
 
 type LifecycleResult = {
@@ -119,9 +120,9 @@ export function AccountLifecycleSettings() {
             )}
             <label className="block text-sm font-bold">
               Current password
-              <input
+              <PasswordInput
+                label="Current password"
                 className="field mt-1"
-                type="password"
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
