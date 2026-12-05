@@ -1,0 +1,59 @@
+name: Staging publisher identity diagnostic
+
+on:
+  workflow_call:
+
+jobs:
+  report-identity:
+    name: Report publisher workflow identity claims
+    environment: staging
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Report allowlisted GitHub OIDC claims
+        shell: bash
+        run: |
+          node <<'NODE'
+          (async () => {
+            let token = '';
+            try {
+              const tokenUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+              const audience = `https://github.com/folktuks-alt/FolKTuk/staging-identity-diagnostic/${process.env.GITHUB_RUN_ID}/${process.env.GITHUB_RUN_ATTEMPT}`;
+              tokenUrl.searchParams.set('audience', audience);
+              const response = await fetch(tokenUrl, {
+                headers: {
+                  Authorization: `bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`,
+                },
+              });
+              if (!response.ok) throw new Error();
+
+              const body = await response.json();
+              if (typeof body.value !== 'string') throw new Error();
+              token = body.value;
+              const parts = token.split('.');
+              if (parts.length !== 3 || !parts[1]) throw new Error();
+
+              const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+              const names = [
+                'repository_id',
+                'repository_owner_id',
+                'ref',
+                'workflow_ref',
+                'job_workflow_ref',
+                'environment',
+                'event_name',
+              ];
+              const report = Object.fromEntries(names.map((name) => {
+                if (typeof claims[name] !== 'string') throw new Error();
+                return [name, claims[name]];
+              }));
+              process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+            } catch {
+              process.stderr.write('OIDC claim diagnostic failed; token and response omitted.\n');
+              process.exitCode = 1;
+            } finally {
+              token = '';
+            }
+          })();
+          NODE

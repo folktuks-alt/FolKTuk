@@ -10,3 +10,4 @@ test-results
 .github
 *.log
 **/.env*
+gha-creds-*.json
