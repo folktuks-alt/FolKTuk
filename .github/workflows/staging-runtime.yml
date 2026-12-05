@@ -2,13 +2,22 @@ name: Staging runtime build and verification
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Select Staging runtime build or identity diagnostics
+        type: choice
+        options:
+          - runtime-build
+          - identity-diagnostics
+        required: true
+        default: runtime-build
 
 permissions:
   contents: read
 
 jobs:
   staging-runtime:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'runtime-build'
     environment: staging
     runs-on: ubuntu-latest
     steps:
@@ -56,14 +65,13 @@ jobs:
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
         run: docker compose -f docker-compose.staging.yml build
   staging-publisher-identity:
-    if: github.ref == 'refs/heads/main'
-    needs: staging-runtime
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'identity-diagnostics'
     permissions:
       id-token: write
     uses: ./.github/workflows/staging-publisher.yml
 
   staging-deployer-identity:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'identity-diagnostics'
     needs: staging-publisher-identity
     permissions:
       id-token: write
