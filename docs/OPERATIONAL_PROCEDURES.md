@@ -79,6 +79,31 @@ external DNS/TLS, provider configuration and a deployment target require a
 separate approved action and credentials. The workflow must not receive
 `STAGING_DIRECT_URL`; only migration automation receives that direct credential.
 
+## Staging image publication
+
+The same manually dispatched workflow has a separate `image-publish` mode,
+restricted in code to `refs/heads/main` and the GitHub `staging` environment.
+It invokes the publisher reusable workflow with publication explicitly enabled;
+the reusable workflow input defaults to `false`, so existing identity-diagnostic
+callers do not build or publish images. The `identity-diagnostics` path remains
+diagnostic-only, and the `runtime-build` job remains unchanged.
+
+Publication builds both application images from the repository root using
+`apps/api/Dockerfile` and `apps/web/Dockerfile`. The web build uses the
+`NEXT_PUBLIC_API_URL` secret as its build argument; API runtime secrets are not
+needed during image construction. Both builds must succeed before the
+publisher authenticates Docker to Artifact Registry. Images are tagged only
+with the dispatch commit SHA and pushed to
+`europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging`
+as `folktuk-api` and `folktuk-web`. The workflow captures immutable registry
+digest references as reusable-workflow outputs. Its temporary Docker
+credential configuration is removed on exit.
+
+Image publication does not deploy services, run migrations, or establish that
+Staging is live. It requires the protected Staging environment's
+`NEXT_PUBLIC_API_URL`; the other Staging runtime secrets are not build inputs
+for this publication path.
+
 ## Staging infrastructure preparation scope
 
 The isolated change set is for Staging infrastructure preparation only:

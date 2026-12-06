@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Select Staging runtime build or identity diagnostics
+        description: Select Staging runtime build, identity diagnostics, or image publication
         type: choice
         options:
           - runtime-build
           - identity-diagnostics
+          - image-publish
         required: true
         default: runtime-build
 
@@ -76,3 +77,12 @@ jobs:
     permissions:
       id-token: write
     uses: ./.github/workflows/staging-deployer.yml
+
+  staging-image-publish:
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'image-publish'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/staging-publisher.yml
+    with:
+      publish_images: true
