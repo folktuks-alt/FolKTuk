@@ -1,10 +1,24 @@
-name: Staging publisher identity diagnostic
+name: Staging publisher identity diagnostic and image publication
 
 on:
   workflow_call:
+    inputs:
+      publish_images:
+        description: Build and publish Staging images instead of running identity diagnostics
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      api_image_digest:
+        description: Immutable Artifact Registry reference for the published API image
+        value: ${{ jobs.publish-images.outputs.api_image_digest }}
+      web_image_digest:
+        description: Immutable Artifact Registry reference for the published web image
+        value: ${{ jobs.publish-images.outputs.web_image_digest }}
 
 jobs:
   report-identity:
+    if: inputs.publish_images != true
     name: Report publisher workflow identity claims
     environment: staging
     runs-on: ubuntu-latest
@@ -74,3 +88,110 @@ jobs:
             }
           })();
           NODE
+
+  publish-images:
+    if: inputs.publish_images == true
+    name: Build and publish Staging images
+    environment: staging
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      api_image_digest: ${{ steps.push-images.outputs.api_image_digest }}
+      web_image_digest: ${{ steps.push-images.outputs.web_image_digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Staging web image build input
+        shell: bash
+        env:
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$NEXT_PUBLIC_API_URL" ]]; then
+            echo "::error::NEXT_PUBLIC_API_URL is not configured in the protected GitHub staging environment."
+            exit 1
+          fi
+      - name: Build Staging API image
+        shell: bash
+        env:
+          IMAGE_REPOSITORY: europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging
+        run: |
+          set -euo pipefail
+          docker build \
+            --file apps/api/Dockerfile \
+            --tag "${IMAGE_REPOSITORY}/folktuk-api:${GITHUB_SHA}" \
+            .
+      - name: Build Staging web image
+        shell: bash
+        env:
+          IMAGE_REPOSITORY: europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+        run: |
+          set -euo pipefail
+          docker build \
+            --file apps/web/Dockerfile \
+            --build-arg "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}" \
+            --tag "${IMAGE_REPOSITORY}/folktuk-web:${GITHUB_SHA}" \
+            .
+      - name: Authenticate as Staging publisher
+        id: google-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/471360516161/locations/global/workloadIdentityPools/github-staging/providers/folktuk-staging-runtime
+          service_account: folktuk-staging-publisher@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 3600s
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Push Staging images and capture immutable digests
+        id: push-images
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+          IMAGE_REPOSITORY: europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging
+        run: |
+          set -euo pipefail
+
+          docker_config="$(mktemp -d "${RUNNER_TEMP}/folktuk-docker-config.XXXXXX")"
+          cleanup() {
+            rm -rf -- "$docker_config"
+          }
+          trap cleanup EXIT
+          export DOCKER_CONFIG="$docker_config"
+
+          printf '%s' "$ACCESS_TOKEN" |
+            docker login europe-west2-docker.pkg.dev \
+              --username oauth2accesstoken \
+              --password-stdin
+
+          push_image() {
+            local output_name="$1"
+            local image_name="$2"
+            local image_ref="$3"
+            local push_output
+            local digest
+
+            if ! push_output="$(docker push "$image_ref" 2>&1)"; then
+              printf '%s\n' "$push_output" >&2
+              return 1
+            fi
+
+            digest="$(printf '%s\n' "$push_output" |
+              sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' |
+              tail -n 1)"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              printf 'Could not capture the registry digest for %s.\n' "$image_name" >&2
+              return 1
+            fi
+
+            printf '%s published with digest %s\n' "$image_name" "$digest"
+            printf '%s_image_digest=%s/%s@%s\n' \
+              "$output_name" "$IMAGE_REPOSITORY" "$image_name" "$digest" \
+              >> "$GITHUB_OUTPUT"
+          }
+
+          push_image api folktuk-api \
+            "${IMAGE_REPOSITORY}/folktuk-api:${GITHUB_SHA}"
+          push_image web folktuk-web \
+            "${IMAGE_REPOSITORY}/folktuk-web:${GITHUB_SHA}"
