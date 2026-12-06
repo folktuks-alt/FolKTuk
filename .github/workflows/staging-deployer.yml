@@ -11,6 +11,23 @@ jobs:
     permissions:
       id-token: write
     steps:
+      - name: Authenticate as Staging deployer
+        id: google-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/471360516161/locations/global/workloadIdentityPools/github-staging/providers/folktuk-staging-runtime
+          service_account: folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Verify short-lived access token was returned
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          test -n "$ACCESS_TOKEN"
       - name: Report allowlisted GitHub OIDC claims
         shell: bash
         run: |
