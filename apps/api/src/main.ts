@@ -5,7 +5,7 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.enableCors({
-    origin: new URL(process.env.WEB_APP_URL || 'http://localhost:3001').origin,
+    origin: new URL(process.env.WEB_APP_URL ?? 'http://localhost:3001').origin,
     credentials: true,
   });
   app.useGlobalPipes(
@@ -19,7 +19,9 @@ async function bootstrap() {
   if (guardedLiveTest) {
     await app.listen(3000, '127.0.0.1');
   } else {
-    await app.listen(3000);
+    const port = await listenForRequests(app);
+    console.log(`FolkTuk API is running on port ${port}`);
+    return;
   }
   console.log('FolkTuk API is running on http://localhost:3000');
 }

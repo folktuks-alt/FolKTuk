@@ -13,3 +13,5 @@ test-results
 .git
 .github
 *.log
+**/.env*
+gha-creds-*.json

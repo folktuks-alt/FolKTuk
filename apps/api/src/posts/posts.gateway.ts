@@ -25,7 +25,9 @@ type AuthenticatedConnection = {
 
 @WebSocketGateway({
   cors: {
-    origin: process.env.WEB_APP_URL ?? 'http://localhost:3001',
+    origin: process.env.WEB_APP_URL
+      ? new URL(process.env.WEB_APP_URL).origin
+      : 'http://localhost:3001',
     credentials: true,
   },
 })
