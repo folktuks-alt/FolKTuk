@@ -655,3 +655,50 @@ Work followed the authorized local-correction and validation scope. No scope or 
 - The four proposed December migrations remain separate additions; no migration SQL or database schema was changed.
 - No persistent database was accessed. No migration/rehearsal command, workflow publication/dispatch, staging, commit, push, merge, rebase, reset, clean, infrastructure change, or worktree removal occurred.
 - The source and canonical worktrees' existing modifications and untracked work were preserved. The source worktree has no staged changes; the handover document remains an already-modified file in the canonical checkout.
+
+## 2026-12-17 Canonical worktree reconciliation
+
+### A. Work performed in this session
+
+- Phase 4A was completed read-only, establishing merge base `3efb5ec91df6b396b266b546326759d87b0ab8ea`, 68 canonical-only commits, 17 incoming commits, and 276 net overlapping paths.
+- Phase 4B created backup ref `backup/canonical-pre-main-20261217` at the pre-integration canonical HEAD `d91e8e34c3c44196c1a35a94aff5c71f64d03776`.
+- Preserved and checkpointed the five canonical documentation modifications and `scripts/postgres18-migration-integrity-evidence.sql` in commit `4012e9d536435e5246fa1bdae1e91138cb1cd354`.
+- Merged merged `origin/main` commit `804427a0aaac627a8c62bdde71f5e46462e4b73e` into the canonical branch as merge commit `0e82679c78062b080cc0e23c78c70e08c4f4a15d`.
+- Resolved ordinary merge conflicts by retaining canonical Identity, MFA, staging, Prisma, WebSocket, and documentation work while adding merged-main infrastructure fixes and WIF workflow modes.
+- Normalized the canonical Folk ID migration to the exact LF bytes pinned by PR #7. Its SHA-256 is `c0146d0b3c31899de54c3ea80cb4eba0a1a576adf05a1a7b356f68625c4f3b22`.
+- Reconciliation validation passed API lint, Prisma generate/validate, API build, 24/24 focused migration/MFA tests, and 4/4 rehearsal utility tests.
+
+### B. Workstream status register
+
+| Workstream | Current status | Completed in this session | Remaining actions | Blockers/dependencies |
+|---|---|---|---|---|
+| GitHub Actions PostgreSQL 18 Migration Rehearsal | In progress; replay not run | PR #7 merge, canonical replay tooling, 33-migration inventory, strict historical checksum, and session-eligibility tests are reconciled locally | Obtain separate dispatch authorization, run the disposable replay, inspect evidence, and obtain migration-adoption approval | The replay remains unexecuted and proposed migration behavior is unverified |
+| Controlled Git Worktree Reconsolidation | In progress; canonical merge completed | Verified merge of `origin/main`, five-document and SQL evidence checkpoint, conflict reconciliation, and local API validation | Continue source-worktree reconciliation where approved, reconcile remaining worktree evidence, verify integrated behavior, and obtain approval before worktree retirement | The staging integration, staging baseline, WebSocket review, and source worktrees remain independently divergent |
+
+### C. Agreed plan and sequence
+
+This work followed the approved Phase 4A to Phase 4B sequence. It made only local canonical-branch reconciliation changes. No scope or architecture decision was replaced.
+
+### D. Outstanding tasks and next action
+
+1. Continue source-worktree reconciliation in finite implementation groups.
+2. Verify remaining canonical application and browser behavior.
+3. Present reconciliation evidence for worktree retirement before any branch or worktree removal.
+4. Keep migration rehearsal, database access, workflow dispatch, deployment, and infrastructure changes separately authorized.
+
+**Next action:** Await a specific Phase 4C reconciliation assignment after preserving this canonical checkpoint.
+
+### E. Decisions and approvals required
+
+- Manual PostgreSQL 18 rehearsal dispatch remains separately authorized.
+- Migration adoption remains separately approved after evidence.
+- Database access and migration deployment remain separately authorized.
+- Worktree retirement remains separately authorized.
+
+### F. Preservation and integrity
+
+- PR #7 merge commit `804427a0aaac627a8c62bdde71f5e46462e4b73e` is now merged as an ancestor of the canonical branch.
+- The original committed Component 6 repair migration remains unchanged. The external preservation snapshot remains intact.
+- Existing source worktrees and branches were not deleted, reset, cleaned, or retired.
+- No Neon, Staging, Test, Development or Production database was accessed.
+- No migration command, rehearsal execution, workflow dispatch, deployment, cloud, or infrastructure change occurred.
