@@ -353,6 +353,7 @@ model VerificationRateLimit {
   failureStreak   Int      @default(0)
   windowStartedAt DateTime
   blockedUntil    DateTime?
+  lastSuccessAt   DateTime?
   updatedAt       DateTime @updatedAt
 
   @@unique([operation, keyHash])
@@ -617,6 +618,27 @@ model MfaLoginChallenge {
   @@index([expiresAt, consumedAt])
 }
 
+enum MfaVerificationAttemptStatus {
+  PENDING
+  FAILED
+  SUCCEEDED
+}
+
+model MfaVerificationAttempt {
+  id                   String                       @id @default(cuid())
+  operation            String                       @db.VarChar(32)
+  keyHash              String                       @db.VarChar(64)
+  status               MfaVerificationAttemptStatus @default(PENDING)
+  createdAt            DateTime                     @default(now())
+  completedAt          DateTime?
+  reservationExpiresAt DateTime?
+
+  @@index([operation, keyHash, createdAt])
+  @@index([operation, keyHash, status, completedAt], map: "MfaVerificationAttempt_scope_status_completed_idx")
+  @@index([operation, keyHash, status, reservationExpiresAt], map: "MfaVerificationAttempt_scope_status_reservation_idx")
+  @@index([createdAt])
+}
+
 /// Sessions and refresh tokens are removed with their owning user; audit events
 /// detach from deleted users and remain only for their configured retention.
 /// Store only sanitized device descriptions and keyed IP hashes.
@@ -624,6 +646,7 @@ model AuthSession {
   id               String   @id @default(cuid())
   userId           String
   createdAt        DateTime @default(now())
+  lastActivityAt   DateTime @default(now())
   lastRefreshedAt  DateTime @default(now())
   idleExpiresAt    DateTime
   absoluteExpiresAt DateTime
