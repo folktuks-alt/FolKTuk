@@ -1,0 +1,172 @@
+name: PostgreSQL 18 Migration Rehearsal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REHEARSAL_DATABASE_URL: postgresql://folktuk_rehearsal:folktuk_rehearsal@127.0.0.1:5432/folktuk_rehearsal
+  REHEARSAL_ARTIFACT_DIR: ${{ github.workspace }}/rehearsal-artifacts
+
+jobs:
+  migration-rehearsal:
+    name: Isolated PostgreSQL 18 migration rehearsal
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+        env:
+          POSTGRES_DB: folktuk_rehearsal
+          POSTGRES_USER: folktuk_rehearsal
+          POSTGRES_PASSWORD: folktuk_rehearsal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U folktuk_rehearsal -d folktuk_rehearsal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Initialize rehearsal evidence
+        id: evidence-init
+        shell: bash
+        run: |
+          mkdir -p "$REHEARSAL_ARTIFACT_DIR"
+          {
+            echo "# PostgreSQL 18 migration rehearsal evidence"
+            echo
+            echo "- Run ID: $GITHUB_RUN_ID"
+            echo "- Ref: $GITHUB_REF"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- PostgreSQL image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
+            echo "- Requested Node.js: 24.22.2"
+            echo "- Initial status: INCOMPLETE"
+          } > "$REHEARSAL_ARTIFACT_DIR/workflow-metadata.md"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.2
+          cache: npm
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -o pipefail
+          test "$(node --version)" = "v24.22.2"
+          test "$(npm --version)" = "11.19.1"
+          npm ci 2>&1 | tee "$REHEARSAL_ARTIFACT_DIR/npm-ci.log"
+
+      - name: Generate Prisma client
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run prisma:generate --workspace @folktuk/api 2>&1 |
+            tee "$REHEARSAL_ARTIFACT_DIR/prisma-generate.log"
+
+      - name: Validate Prisma schema
+        id: prisma-validation
+        shell: bash
+        run: |
+          set -o pipefail
+          npx prisma validate --config scripts/prisma-rehearsal.config.ts 2>&1 |
+            tee "$REHEARSAL_ARTIFACT_DIR/prisma-validation.log"
+
+      - name: Test rehearsal URL safeguards and checksums
+        id: rehearsal-static
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test scripts/postgres18-rehearsal-utils.spec.mjs 2>&1 |
+            tee "$REHEARSAL_ARTIFACT_DIR/rehearsal-static-tests.log"
+
+      - name: Run migration inventory and focused API tests
+        id: api-tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run test --workspace @folktuk/api -- migration-inventory.spec.ts mfa-verification-migration.spec.ts mfa-rate-limiter.spec.ts 2>&1 |
+            tee "$REHEARSAL_ARTIFACT_DIR/focused-api-tests.log"
+
+      - name: Report PostgreSQL and Node versions
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo "PostgreSQL rehearsal image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
+            echo "Node: $(node --version)"
+            echo "npm: $(npm --version)"
+            echo "Prisma: $(npx prisma --version)"
+          } | tee "$REHEARSAL_ARTIFACT_DIR/runtime-versions.txt"
+
+      - name: Execute migration rehearsal
+        id: rehearsal
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/postgres18-migration-rehearsal.mjs 2>&1 |
+            tee "$REHEARSAL_ARTIFACT_DIR/rehearsal-runner-console.log"
+
+      - name: Exercise MFA reservation concurrency
+        id: mfa-integration
+        env:
+          REHEARSAL_MFA_INTEGRATION: 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run test --workspace @folktuk/api -- mfa-rate-limiter.integration.spec.ts 2>&1 |
+            tee "$REHEARSAL_ARTIFACT_DIR/mfa-rate-limiter-integration.log"
+
+      - name: Write rehearsal summary
+        if: always()
+        env:
+          PRISMA_VALIDATION: ${{ steps.prisma-validation.outcome }}
+          STATIC_CHECKS: ${{ steps.rehearsal-static.outcome }}
+          API_TESTS: ${{ steps.api-tests.outcome }}
+          REHEARSAL: ${{ steps.rehearsal.outcome }}
+          MFA_INTEGRATION: ${{ steps.mfa-integration.outcome }}
+        shell: bash
+        run: |
+          {
+            echo "# PostgreSQL 18 migration rehearsal"
+            echo
+            if [[ "$PRISMA_VALIDATION" == "success" &&
+                  "$STATIC_CHECKS" == "success" &&
+                  "$API_TESTS" == "success" &&
+                  "$REHEARSAL" == "success" &&
+                  "$MFA_INTEGRATION" == "success" ]]; then
+              echo "- Overall status: PASS"
+            else
+              echo "- Overall status: FAIL (a required step failed or did not run)"
+            fi
+              echo "- PostgreSQL image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
+            echo "- Node.js: $(node --version)"
+              echo "- npm: $(npm --version)"
+            echo "- Prisma validation: ${PRISMA_VALIDATION:-not run}"
+            echo "- URL/checksum safety tests: ${STATIC_CHECKS:-not run}"
+            echo "- Focused API tests: ${API_TESTS:-not run}"
+            echo "- Migration rehearsal: ${REHEARSAL:-not run}"
+            echo "- MFA limiter integration test: ${MFA_INTEGRATION:-not run}"
+            echo
+            if [ -f "$REHEARSAL_ARTIFACT_DIR/rehearsal-summary.md" ]; then
+              cat "$REHEARSAL_ARTIFACT_DIR/rehearsal-summary.md"
+            else
+              echo "The migration runner did not produce a summary; inspect the step logs captured in this artifact."
+            fi
+          } | tee "$REHEARSAL_ARTIFACT_DIR/workflow-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload rehearsal evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: postgres18-migration-rehearsal-${{ github.run_id }}
+          path: rehearsal-artifacts
+          if-no-files-found: warn
+          retention-days: 14
