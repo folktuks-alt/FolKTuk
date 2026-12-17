@@ -45,6 +45,16 @@ Git and Neon migration state are separate records:
   project documentation. Use ignored environment files or an approved secret
   manager.
 
+For read-only Component 6 migration-history and schema evidence, use
+[`scripts/postgres18-migration-integrity-evidence.sql`](../scripts/postgres18-migration-integrity-evidence.sql)
+in Neon SQL Editor separately for each independently verified environment.
+Replace each `'ENVIRONMENT_LABEL'` literal with that environment's label, run
+the object-existence preflight first, and run ledger or table-data queries only
+when the preflight confirms the object exists. The remaining catalog queries
+report absent tables, constraints and schema elements without changing the
+database. This evidence pack does not establish migration history for an
+environment until it is actually run there and its results are retained.
+
 ## Environment separation
 
 Use the matching API template as a starting point:

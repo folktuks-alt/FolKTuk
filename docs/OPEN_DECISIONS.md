@@ -259,8 +259,8 @@ direct Prisma URLs, and environment separation.
    for implementation evidence and deployment-only requirements.
 4. **Database operations:** Confirm database backup/reset expectations and migration execution policy for development and deployment.
 5. **Local testing:** Agree on test tiers and tools; a reasonable starting recommendation is per-app unit tests plus isolated PostgreSQL-backed integration tests.
-6. **Object storage and background processing:** Select an S3-compatible storage provider and determine the approach to background processing.
-7. **Hosting and deployment:** Validate costs and determine deployment architecture, including whether DigitalOcean is suitable. Pricing and production services were not assessed.
+6. **Managed file security pipeline (direction approved; implementation pending):** Use separate private GCS quarantine and approved buckets in `europe-west2`, Neon metadata, Pub/Sub coordination, and isolated Cloud Run scanning. Initial scope is JPEG, PNG and WebP only, up to 10 MB and 8,192 × 8,192 pixels; scanning is mandatory and unverified files remain inaccessible. See the [Project Decisions Register](project-governance/PROJECT_DECISIONS_REGISTER.md). Before provisioning, verify regional availability, current pricing and an approved Staging budget; uploads remain disabled until implementation and verification are complete.
+7. **Hosting and deployment:** Validate costs and reconcile the existing DigitalOcean hosting direction with the proposed Cloud Run application and scanner runtime before provisioning. Pricing and production services were not assessed.
 
 ## Assessment boundaries
 

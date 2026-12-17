@@ -30,11 +30,11 @@ FolkTuk is an independent global social network built around three equally impor
 - **Database:** Neon PostgreSQL uses four existing branches in one Neon project. Production is the default/live environment and hosts real user and operational data; Development supports feature development; Test supports automated testing and verification; Staging supports pre-release validation. A separate Production project is not required or approved. Production remains protected by environment-specific configuration, credentials and safeguards.
 - **Database connections:** Neon pooled connections for application runtime; Neon direct connections for Prisma migrations and administrative schema operations.
 - **Local database:** Local PostgreSQL and Docker PostgreSQL are optional, not required for normal development.
-- **File and media storage:** S3-compatible object storage; provider not selected.
+- **Managed file and media storage:** Google Cloud Storage is the approved preferred provider for the initial managed-upload pipeline. The Staging design uses separate private quarantine and approved-storage buckets in `europe-west2`, Neon metadata, Pub/Sub coordination, and an isolated Cloud Run scanner. Uploads remain disabled until the complete pipeline is implemented and verified.
 - **Containerization:** Docker.
 - **Hosting direction:** DigitalOcean, subject to technical and commercial validation.
 
-The database environment decision is documented in [Database Configuration](DATABASE_CONFIGURATION.md). File storage, hosting, background processing, deployment details, and package versions still require further technical evaluation. Other unresolved work is tracked in [Open Decisions](OPEN_DECISIONS.md).
+The database environment decision is documented in [Database Configuration](DATABASE_CONFIGURATION.md). The managed-upload direction is approved but not implemented or provisioned. The Cloud Run application-runtime proposal must be reconciled with the existing DigitalOcean hosting direction before provisioning. Regional availability, current pricing, the Staging budget, deployment details, and package versions require verification. Other unresolved work is tracked in [Open Decisions](OPEN_DECISIONS.md).
 
 ## Implementation readiness tracker
 

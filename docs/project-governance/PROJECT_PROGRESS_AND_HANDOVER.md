@@ -2,7 +2,7 @@
 
 **Status:** CURRENT PROJECT RECORD
 **Version:** 1.1
-**Last updated:** 2026-11-27
+**Last updated:** 2026-12-16
 
 ## Required handover fields
 
@@ -459,9 +459,199 @@ M1-062 is **IMPLEMENTED AND VERIFIED** for first-release source and guarded Test
 - **Engine.IO follow-up:** The lockfile resolves the production path `socket.io@4.8.4` → `engine.io@6.6.13`, satisfying the patched-version floor within Socket.IO's `~6.6.0` range. The install summary still reports six dependency findings; they were not triaged in this scoped change.
 - **Boundary:** No database, migration, deployment, GitHub environment, Staging, or Production operation was performed. The database-backed authentication-session suite was not rerun; no live Staging behavior is claimed.
 
+## Project Plan Adherence, Workstream Continuity and Reporting Requirements
+
+**Recorded:** 2026-12-16
+**Status:** Standing project execution and handover requirements
+
+This section supplements the dated project history above. It does not replace or reopen completed work, alter approved product or architecture decisions, or authorize implementation or external operations.
+
+### Plan adherence and change control
+
+The approved project plan and its agreed execution sequence control subsequent work. For every agreed task:
+
+1. Do not independently abandon, indefinitely defer, replace, reorder, or silently omit it.
+2. A technical obstacle affecting one task does not automatically suspend unrelated approved workstreams.
+3. Do not restart completed investigations or repeat verification unless new evidence establishes a genuine need.
+4. Preserve previous decisions, approvals, completed work, and outstanding actions.
+5. If a scope, sequence, architecture, tooling, or execution change is being considered, first record the existing approach, reason for change, supporting evidence, impact on other tasks and dependencies, and proposed alternative.
+6. Obtain the user's approval before implementing a material plan change. Silence, an obstacle, or an assistant recommendation is not authorization.
+
+### Mandatory active workstreams
+
+Both workstreams remain active until each is independently completed and verified. Work on one does not remove or suspend the other.
+
+#### Workstream A — GitHub Actions PostgreSQL 18 Migration Rehearsal
+
+**Status as of 2026-12-16:** In progress; workflow review and controlled replay remain outstanding.
+
+- **Completed in this governance update:** Recorded the agreed GitHub Actions path and outstanding sequence. No workflow review, publication, dispatch, or rehearsal was performed.
+- The manually triggered rehearsal workflow and supporting scripts/configuration exist in `C:\Users\uaeR\Projects\FolkTuk-staging-integration`. They have not been published to GitHub or dispatched.
+- The local rehearsal was not run because no isolated PostgreSQL 18 runtime was available. This does not change the agreed execution approach: use the controlled GitHub Actions workflow with a disposable PostgreSQL 18 service. Do not substitute a local Docker-installation requirement unless the user approves that plan change.
+- The rehearsal inventory is the 29 canonical migrations plus four proposed December migrations, 33 total. Preserve the committed historical Component 6 repair migration and its checksum.
+- Phase 2B read-only evidence found the original repair migration recorded in Development and Test. Staging and Production migration histories remain unverified. The proposed session-activity column default and backfill may reset the recorded activity age of existing sessions and require specific testing.
+- No Neon Development, Test, Staging, or Production database may be used as the disposable rehearsal target.
+
+**Remaining actions, in order:**
+
+1. Complete a read-only review of the existing workflow, rehearsal scripts, configuration, migration inventory, and related tests.
+2. Identify and correct only confirmed workflow or test defects; preserve migration order, historical SQL, checksum verification, replay checks, synthetic-data requirements, and database-backed MFA verification.
+3. Produce the review report and wait for the required authorization.
+4. After authorization, publish the approved workflow changes to GitHub and verify they are present.
+5. Obtain separate authorization before manually dispatching the workflow.
+6. Run the controlled rehearsal against its disposable PostgreSQL 18 service and retain the result and evidence artifact.
+7. Report the outcome, then obtain a migration-adoption decision before integrating the proposed migrations.
+
+**Dependencies/blockers:** Workflow review and approval are outstanding. A local PostgreSQL 18 runtime is unavailable, but the approved GitHub Actions approach does not depend on installing one. Persistent Neon access is neither a rehearsal target nor authorized by this plan.
+
+#### Workstream B — Controlled Git Worktree Reconsolidation
+
+**Canonical destination:** `C:\Users\uaeR\Projects\FolkTuk`
+**Source worktrees:** `C:\Users\uaeR\Projects\FolkTuk-staging-integration`, `C:\Users\uaeR\Projects\FolkTuk-staging-baseline`, and `C:\Users\uaeR\Projects\FolkTuk-websocket-review`
+**Status as of 2026-12-16:** In progress; source work is preserved, but reconciliation and verification are incomplete.
+
+- **Completed in this governance update:** Recorded the verified preservation snapshot and remaining reconciliation scope. No source changes were integrated.
+- The Phase 1 preservation snapshot is complete and verified outside the project folders at `C:\Users\uaeR\.copilot\session-state\8bb6e992-d28e-46ad-b7be-b7142101fba5\files\folktuk-source-preservation-20261215T170412Z-32d6c04c-5cc8-468d-92ff-c7ab6013c4e0`. Its manifest SHA-256 is `b4ff0c79876af2044d694d74fa9ee6e8008963a661ba4a743c8366978844dd67`.
+- The source worktrees contain divergent changes and must not be copied wholesale. The canonical checkout remains the destination; preserve its existing history and valid work.
+- The canonical checkpoint recorded for this workstream is branch `reconciliation/represent-current-workspace`, HEAD `d91e8e34c3c44196c1a35a94aff5c71f64d03776`. Preserve all subsequent user changes and report the current status before and after each integration task.
+
+**Remaining actions, in order:**
+
+1. Reconcile relevant application, authentication/security, and WebSocket changes, resolving overlapping edits deliberately.
+2. Reconcile infrastructure and GitHub Actions changes without changing cloud configuration or dispatching workflows.
+3. Reconcile tests, database-related files, and documentation against the approved architecture and decisions.
+4. Preserve canonical migration history and the original Component 6 repair migration. Do not blindly import the four proposed December migrations or the modified historical migration.
+5. Verify integrated application behavior, tests, builds, migration inventory, documentation, and Git status.
+6. Account for the preserved source changes and provide evidence that no valid work was lost.
+7. Obtain approval before retiring any redundant worktree; do not retire one as part of reconciliation.
+
+**Dependencies/blockers:** Divergent and overlapping source changes require file-level reconciliation. Preservation is complete, but reconciliation is not. Rehearsal or other technical obstacles do not suspend this workstream.
+
+### Mandatory progress and handover report format
+
+Every Copilot progress report, task-completion report, and handover report must include all sections below, even when the session focuses on only one workstream:
+
+**A. Work performed in this session** — List actual actions, files inspected or changed, commands/tests run, and evidence obtained. Distinguish completed actions from attempts and unsuccessful results.
+
+**B. Workstream status register** — Include both Workstream A and Workstream B, each with current status, work completed in this session, specific remaining actions, and blockers/dependencies. Use evidence-based statuses such as Not started, In progress, Blocked, Awaiting user approval, or Completed and verified. Do not infer completion from intent, a proposed command, or partial results.
+
+**C. Agreed plan and sequence** — State whether the work followed the approved plan. If scope or sequence changed, state the reason, evidence, impact, and approval status.
+
+**D. Outstanding tasks and next action** — List unfinished actions in execution order and identify one specific next action.
+
+**E. Decisions and approvals required** — Request only genuinely outstanding decisions or authorizations; do not reopen decisions already approved.
+
+**F. Preservation and integrity** — State whether unrelated work was preserved and whether files, databases, Git history, branches, workflows, or infrastructure changed. Disclose unsuccessful verification and incomplete evidence.
+
+### Cross-session continuity
+
+- At session end, update this existing progress and handover document with material progress, decisions, evidence, and newly discovered blockers; do not create a duplicate handover document.
+- Carry forward unfinished work and dependencies, including both mandatory workstreams, until each is independently completed and verified.
+- Preserve historical records and prior outcomes, including failures and limitations. Add dated updates rather than silently rewriting history or repeating completed investigations.
+- Do not declare worktree reconsolidation complete merely because files were copied; completion requires verification and accounting for preserved source work.
+- Do not treat this governance record as authorization to implement either workstream, access a database, run a migration, publish or dispatch a workflow, or retire a worktree.
+
 ## 2026-11-27 Development Resend delivery troubleshooting
 
 - **Implementation correction:** Resend requires a `User-Agent` header. The mailer now sends `FolkTuk-API/0.0.1` only to Resend; generic HTTPS webhook headers and payloads remain unchanged. Focused mailer/configuration tests passed **28/28**, API type-check passed, and `git diff --check` passed.
 - **Delivery attempt:** One authorized Development resend request was attempted. The application recorded `delivery_failed`; the Resend dashboard showed no event. The account remains active and unverified, and the unused activation token was removed. No retry was made.
 - **Provider diagnosis:** A read-only HTTPS `GET /domains` request, with the required User-Agent and the local secret supplied only as bearer authorization, returned HTTP **400** with `validation_error: API key is invalid`. The key was not displayed. Replace the Development key locally, restart the API, and obtain fresh authorization before another real resend.
 - **Operational boundary:** The API was stopped after the failed attempt. No migration or account-status change was made. Development scheduled jobs were enabled while the API was running, as explicitly authorized; no claim is made about unrelated scheduled work. The web preview remains at `http://localhost:3001`.
+
+## 2026-12-16 PostgreSQL 18 rehearsal correction implementation update
+
+This is a later status update to the earlier 2026-12-16 workstream entries above. It records work authorized for the staging-integration worktree only; it does not authorize publication, dispatch, migration execution, or worktree retirement.
+
+### A. Work performed in this session
+
+- Confirmed the source worktree is `C:\Users\uaeR\Projects\FolkTuk-staging-integration`, branch `integration/staging-infrastructure`, HEAD `51561a658e9b82c27b55bff7b6eb5229a346a617`, one commit ahead of its upstream. The existing dirty and untracked work was preserved.
+- Updated `.github/workflows/postgres18-migration-rehearsal.yml`, `scripts/postgres18-migration-rehearsal.mjs`, `apps/api/src/prisma/migration-inventory.spec.ts`, `apps/api/src/prisma/mfa-verification-migration.spec.ts`, and `scripts/postgres18-rehearsal-utils.spec.mjs`; added the missing canonical `apps/api/prisma/migrations/20261127110000_add_folk_id_change_tracking/migration.sql`.
+- The runner now checks the exact 29 canonical plus four proposed migrations, records fuller migration-ledger data, asserts Component 6 keys and indexes, and stages synthetic old/recent sessions around the proposed activity-column and backfill migrations. It fails the rehearsal if old sessions are left appearing recently active. Failure details and per-phase logs are retained in the evidence artifact. The workflow's three GitHub Actions are pinned to commit SHAs, its PostgreSQL 18 Alpine image is pinned to an OCI digest, and Node.js/npm are pinned and checked as 24.22.2/11.19.1; checkout credential persistence is disabled.
+- The source migration inventory has 33 directories. The added Folk ID migration matches the canonical committed Git blob SHA-256 `c0146d0b3c31899de54c3ea80cb4eba0a1a576adf05a1a7b356f68625c4f3b22`.
+- `node --check` passed for both changed JavaScript files. The workflow parsed as YAML, the manual-only trigger/read-only permission/PostgreSQL 18 service checks passed, and all 10 embedded Bash scripts passed `bash -n`. The rehearsal utility tests passed **4/4**.
+- `npx prisma validate --config scripts/prisma-rehearsal.config.ts` passed. This validates the schema and rehearsal configuration; it does not connect to a database.
+- The focused API test run produced **23 passed, 1 failed**: the existing strict Component 6 checksum assertion expected `4081c428cf7b94d69fd23d3dbbd7fd117959c893395978b2ca99ee7e6a0353e8` but the pre-existing source worktree file hashes to `3f6fe4c08dffde2c3cdf95e9439074b32c56f11b8e81df0bb16fbc6eedb4c797`. With only that assertion excluded, **23 passed, 1 skipped**. The assertion was not weakened.
+- The canonical handover document was updated with this progress and both workstream statuses.
+
+### B. Workstream status register
+
+| Workstream | Current status | Completed in this session | Remaining actions | Blockers/dependencies |
+|---|---|---|---|---|
+| GitHub Actions PostgreSQL 18 Migration Rehearsal | In progress; blocked before publication | Implemented the authorized workflow, runner, inventory, evidence, and regression-test corrections; static checks and safe focused tests ran | Resolve the pre-existing historical-migration checksum mismatch through an authorized decision; rerun the full strict checks; obtain authorization to publish and verify the workflow; obtain separate authorization to dispatch; inspect the disposable-PostgreSQL evidence and obtain a migration-adoption decision | The source worktree's historical Component 6 repair migration differs from its committed checksum. No PostgreSQL replay was run, so existing-session behavior remains unverified. |
+| Controlled Git Worktree Reconsolidation | In progress; not advanced in this session | No reconciliation was performed; the previously verified preservation snapshot and its evidence remain recorded above | Reconcile application/security/WebSocket changes; reconcile infrastructure/workflows; reconcile tests/database/docs; preserve canonical migration history; verify integrated behavior and account for all source changes; obtain approval before retiring worktrees | Source worktrees remain divergent; the historical migration discrepancy must be handled without losing valid work. |
+
+### C. Agreed plan and sequence
+
+Work followed the user-authorized, targeted correction scope in the staging-integration worktree. No scope or sequence change was proposed. The workflow was not published or dispatched, and no database operation was performed.
+
+### D. Outstanding tasks and next action
+
+1. Obtain a decision on how to handle the already-modified source Component 6 migration; do not rewrite or restore it as part of this correction task.
+2. After that issue is resolved through an authorized path, rerun the strict migration-integrity and focused workflow checks.
+3. Obtain authorization before publishing the workflow; verify publication before requesting separate dispatch authorization.
+4. After authorized dispatch, review the run and evidence artifact, then obtain a migration-adoption decision.
+5. Continue Workstream B independently through its listed reconciliation and verification steps; this rehearsal blocker does not suspend it.
+
+**Next action:** The user reviews this report and decides how the pre-existing historical-migration mismatch should be resolved. No publication or dispatch is authorized by this update.
+
+### E. Decisions and approvals required
+
+- A decision is required on the pre-existing Component 6 migration mismatch before the strict workflow test can pass. Its SQL was not changed in this task.
+- Separate authorization is required before workflow publication and again before manual dispatch.
+- Migration adoption remains a later decision, after the controlled rehearsal results are available.
+- Worktree retirement remains subject to approval after reconsolidation evidence is presented.
+
+### F. Preservation and integrity
+
+- No application/database migration was executed; no Neon or other persistent database was accessed.
+- The workflow was neither published nor dispatched. No Git staging, commit, push, merge, branch/history change, infrastructure change, or worktree retirement occurred.
+- No historical migration SQL was edited. The source Component 6 file remains in its pre-existing modified state and continues to fail the strict committed-checksum assertion. The actual PostgreSQL session-activity behavior remains unverified because the rehearsal was not run.
+- Existing source-worktree changes were preserved. In the canonical checkout, only this progress-document entry was changed by this task; unrelated pre-existing modifications and untracked files remain untouched.
+
+## 2026-12-16 Git HEAD migration source and session eligibility correction
+
+This later update supersedes the earlier checksum-blocker status for the rehearsal package. The prior entry remains as historical evidence of the original failure and correction work.
+
+### A. Work performed in this session
+
+- Confirmed `git show HEAD:apps/api/prisma/migrations/20261115140000_repair_component6_security_foundations/migration.sql` returns the original **5,223-byte** blob with SHA-256 `4081c428cf7b94d69fd23d3dbbd7fd117959c893395978b2ca99ee7e6a0353e8`.
+- Confirmed the source worktree copy remains **6,542 bytes** with SHA-256 `3f6fe4c08dffde2c3cdf95e9439074b32c56f11b8e81df0bb16fbc6eedb4c797`. Its pre-existing diff adds four conditional primary-key blocks for `MfaFactor`, `MfaBackupCode`, `MfaLoginChallenge`, and `StepUpAssertionUse`; the committed migration already declares those keys in its table definitions. The source copy was not modified. The preservation manifest records this hash, and the staging-integration `tracked-unstaged.patch` retains the added SQL (SHA-256 `47837ec6a511b9e01a774226645d325bbab7f3d7505280b7b1c8f1804040be79`).
+- Updated `scripts/postgres18-migration-rehearsal.mjs` to read the Component 6 migration bytes directly from Git `HEAD`, verify the strict expected checksum, and use those bytes in the isolated migration copies and checksum report. The inventory remains 29 canonical migrations, including Folk ID change tracking, plus four separate timestamp-ordered proposed migrations: **33 total**.
+- Updated `apps/api/src/prisma/migration-inventory.spec.ts` so the strict checksum assertion reads the committed Git blob rather than the modified worktree file. The original Component 6 schema and primary-key assertions remain in place.
+- Strengthened the runner and `apps/api/src/prisma/mfa-verification-migration.spec.ts` to capture session creation, refresh, idle/absolute expiry, revocation, user status, and eligibility before the proposed migrations and compare them afterward. The fixtures include old, recent, absolute-expired, and revoked sessions. The rehearsal fails if session state changes, a previously ineligible session becomes eligible, or existing activity values are not restored to `lastRefreshedAt`.
+- Validation passed: focused API tests **24/24**; the isolated strict Component 6 checksum test **1 passed, 9 skipped**; rehearsal utility tests **4/4**; Node syntax checks; workflow YAML and 10 embedded Bash syntax checks; and Prisma rehearsal config/schema validation. `git diff --check` returned success with existing line-ending warnings in unrelated files.
+- The canonical handover document was updated. No PostgreSQL rehearsal, migration command, database connection, publication, or dispatch was performed.
+
+### B. Workstream status register
+
+| Workstream | Current status | Completed in this session | Remaining actions | Blockers/dependencies |
+|---|---|---|---|---|
+| GitHub Actions PostgreSQL 18 Migration Rehearsal | In progress; local integrity checks pass, controlled replay not run | Historical replay/test now use Git `HEAD`; 33-migration inventory and session eligibility checks retained; all permitted local checks passed | Obtain authorization before publishing; verify publication; obtain separate dispatch authorization; inspect the disposable-PostgreSQL evidence; make a migration-adoption decision | The proposed session-activity SQL's real PostgreSQL behavior remains unverified. The rehearsal was not run. |
+| Controlled Git Worktree Reconsolidation | In progress; unchanged | No reconciliation performed; previous preservation snapshot and its evidence remain intact | Reconcile application/security/WebSocket changes; reconcile infrastructure/workflows; reconcile tests/database/docs; verify and account for all source changes; obtain approval before retiring worktrees | Worktrees remain divergent; this session did not advance reconciliation. |
+
+### C. Agreed plan and sequence
+
+Work followed the authorized local-correction and validation scope. No scope or sequence change was proposed. The modified historical source copy was preserved, and all replayed Component 6 bytes now come from Git `HEAD`.
+
+### D. Outstanding tasks and next action
+
+1. Obtain user authorization before publishing the rehearsal workflow corrections.
+2. Verify publication, then obtain separate user authorization before dispatch.
+3. If dispatched, inspect the run and evidence artifact, including session activity/eligibility results; do not adopt proposed migrations without the required decision.
+4. Continue Workstream B independently through its reconciliation and verification sequence.
+
+**Next action:** Await user authorization to publish. Do not dispatch or start a rehearsal under this local-validation task.
+
+### E. Decisions and approvals required
+
+- Publication requires separate user authorization.
+- Manual dispatch requires separate user authorization after publication.
+- Migration adoption remains a later decision based on controlled rehearsal evidence.
+- Worktree retirement remains subject to approval after reconciliation evidence is presented.
+
+### F. Preservation and integrity
+
+- The original committed Component 6 migration is unchanged. The modified working copy, its pre-existing SQL additions, and the external preservation evidence remain intact.
+- The four proposed December migrations remain separate additions; no migration SQL or database schema was changed.
+- No persistent database was accessed. No migration/rehearsal command, workflow publication/dispatch, staging, commit, push, merge, rebase, reset, clean, infrastructure change, or worktree removal occurred.
+- The source and canonical worktrees' existing modifications and untracked work were preserved. The source worktree has no staged changes; the handover document remains an already-modified file in the canonical checkout.
