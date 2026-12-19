@@ -71,15 +71,18 @@ documents:
   model for Component 6.
 - **Password changes (Component 2):** `PATCH /identity/password` verifies
   the current password, updates the password hash transactionally, revokes
-  all of the user's sessions, and writes an authentication audit event.
-  There is no user-facing password-change control in the inspected profile
-  settings and no password-change security notice in this flow.
+  all of the user's sessions, writes an authentication audit event, and
+  queues a password-changed security notice. The Profile Settings
+  Password & Security section now provides a user-facing password-change
+  control that requires fresh password proof and MFA proof when enabled.
 - **Session management (Component 2):** Authenticated endpoints already list
   active sessions, revoke one session, and revoke other sessions. The list
   returns creation/last-refresh and expiry times, a `current` marker, and an
-  optional `deviceLabel`. There is no session-management UI. The label is
-  documented as user-provided; the inspected login/session creation path does
-  not collect useful device metadata.
+  optional `deviceLabel`. Profile Settings now provides session listing,
+  owner-controlled labels, and individual/other-session revocation. Current
+  implementation also records the approved sanitized browser/OS description,
+  purpose-separated keyed IP hint, and last-active time; raw IP and raw
+  user-agent values are not persisted for session identification.
 - **Cryptography:** `AuthCryptoService` derives its current refresh-successor
   and recovery-payload keys from `JWT_SECRET`. It has no TOTP secret storage
   or TOTP key ring. TOTP encryption must use a separate dedicated key and
@@ -127,6 +130,10 @@ The following are closed policy decisions, not open questions:
   and single purpose, enforced server-side, and rejected if expired, replayed,
   cross-session, or incorrectly scoped. Step-up does not replace password,
   MFA, or Component 4 recovery safeguards required by the flow.
+- **Profile Settings access scope:** Each protected Profile Settings read or
+  update requires its own `profile.settings.access` assertion. The API
+  atomically consumes the session-bound assertion for that operation; the
+  five-minute expiry is a maximum lifetime, not a reusable access window.
 - **Sensitive actions:** Step-up is required for password change, primary
   email change, MFA enrollment/disablement or other factor changes,
   backup-code regeneration, factor reset when performed in an authenticated
@@ -223,7 +230,8 @@ The following are closed policy decisions, not open questions:
    sessions or authorize another action.
 3. Authorization must be single-use and rejected after expiry. Enforce
    single use atomically (for example, consume a signed token identifier
-   once); signature and expiry checks alone do not prevent replay.
+   once); signature and expiry checks alone do not prevent replay. Every
+   protected Profile Settings read or update consumes a separate assertion.
 4. Do not treat the existing 10-minute access-token lifetime as step-up
    authorization. The owner-approved five-minute assertion lifetime applies
    independently.
@@ -428,11 +436,12 @@ requirements task.
 ### Reconciliation of review recommendations
 
 - The Copilot baseline's apparent gap list is refined by repository evidence:
-  password change and session listing/revocation already exist as APIs; their
-  user-facing settings interfaces are missing. Useful session metadata and
-  password-change notifications are not present in the inspected flow. TOTP,
-  backup codes, MFA recovery, step-up, and their UI/persistence were not
-  found.
+  password change and session listing/revocation APIs now have user-facing
+  Profile Settings controls. Password-change notices, minimized session
+  metadata, TOTP, backup codes, MFA recovery, and server-enforced step-up are
+  implemented and have the evidence recorded in the traceability table.
+  Deployment key provisioning, provider delivery, trusted proxy/TLS
+  configuration remain outstanding.
 - Owner-approved settings now fix a five-minute step-up assertion and a
   30-second TOTP step with current/adjacent-step acceptance. MFA/backup
   throttling is progressive and independently configurable per account/IP;
@@ -451,10 +460,9 @@ requirements task.
 
 ## Implementation scope
 
-The following application surfaces are in Component 6 scope after separate
-implementation authorization. This maps the requirements to work without
-prescribing a new session architecture or committing to unapproved route or
-schema names:
+The following application surfaces define Component 6 scope. Current
+implementation and evidence are tracked below without prescribing a new
+session architecture or unapproved route or schema names:
 
 - **NestJS identity/authentication API and persistence (C6-05—C6-10):** Add
   TOTP enrollment/QR confirmation, MFA login challenge, disablement, hashed
@@ -665,7 +673,7 @@ permission to implement/deploy.
 | C6-06 | AES-256-GCM TOTP secret encryption with independent key and key version | Component 6 brief; existing AuthCryptoService uses JWT-derived keys for other purposes | VERIFIED IN CODE & TESTS — Versioned TOTP keyring and secret encryption (mfa-crypto.service.ts, mfa-totp-keyring.ts, mfa-crypto.service.spec.ts); key provisioning/rotation is deployment-only.| Cryptographic unit tests, key-separation and rotation evidence |
 | C6-07 | 30-second TOTP step, current/adjacent-step window, atomic replay protection | Owner-approved policy | VERIFIED IN CODE & TESTS — 30-second TOTP step, adjacent-step window, and atomic replay protection (totp.ts, mfa.service.ts, totp.spec.ts, mfa.integration-spec.ts).| Unit/integration tests cover adjacent steps, replay, and concurrent consumption |
 | C6-08 | Cryptographic backup-code generation, hash-only storage, one-time display/use, atomicity and invalidation | Component 6 brief; no implementation found | VERIFIED IN CODE & TESTS — Backup-code generation, hash-only storage, one-time use, and regeneration (backup-code-hasher.ts, mfa.service.ts, backup-code-hasher.spec.ts).| Storage inspection through test fixtures; parallel single-use and regeneration tests |
-| C6-09 | Signed, session-bound, single-purpose, single-use step-up with five-minute expiry | Owner-approved policy; no implementation found | VERIFIED IN CODE & TESTS — Signed, session-bound, single-purpose, single-use step-up with 5-minute expiry (step-up.service.ts, jwt-auth.guard.ts, step-up.service.spec.ts).| Tests cover five-minute expiry, scope/session binding, signature, and replay |
+| C6-09 | Signed, session-bound, single-purpose, single-use step-up with five-minute expiry | Owner-approved policy; no implementation found | VERIFIED IN CODE & FOCUSED TESTS — Profile Settings reads and updates each atomically consume their own five-minute, session-bound assertion; sensitive-action scopes retain single-use enforcement. | Unit tests cover expiry, scope/session binding, signature, sequential/concurrent replay rejection and fresh assertions for subsequent profile operations; focused browser tests verify fresh proof per save. |
 | C6-10 | Sensitive-action matrix preserving current password, email, lifecycle, and recovery controls | Components 2—5; Component 6 brief | VERIFIED IN CODE & TESTS — MFA enforcement across login challenge, step-up, session, and recovery flows verified across unit, integration, and E2E suites.| Matrix-driven API tests and regression suites for Components 2—5 behavior |
 | C6-11 | Email password reset and compromised-account recovery cannot bypass MFA | Component 4; Component 6 brief | VERIFIED IN CODE & TESTS — Password reset and recovery retain MFA and invalidate pending MFA login challenges transactionally (recovery.service.ts, 48/48 focused run, account-recovery.spec.ts).| Recovery integration tests prove MFA retained and no bypass session issued |
 | C6-12 | Strongly verified factor reset through Component 4, with evidence, reason, authorization, and separation of duties | Owner-approved policy; Component 4 roles | IMPLEMENTATION, UNIT AND GUARDED TEST DATABASE VERIFIED. Decision/evidence DTO validation, reviewer authorization, separation of duties, and ownership protections have focused unit evidence; the post-remediation Test case verified factor reset and related transaction persistence. | The exact `recovery.integration-spec.ts` factor-reset case passed 1/1 on 2026-11-25 (31.522 seconds; 7 unrelated cases skipped), confirming factor, backup-code, challenge and step-up cleanup plus audit and security-notice persistence. The first attempt timed out; its exact blocking operation remains unknown. No migration ran. |

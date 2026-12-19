@@ -8,9 +8,9 @@ describe('NotificationsService', () => {
     const created = { id: 'n1', recipientId: 'u1', actorId: 'u2', type: 'FOLLOW', targetId: 'u2' };
     const prisma = {
       notification: {
-        create: jest.fn().mockResolvedValue(created),
-        findMany: jest.fn().mockResolvedValue([created]),
-        count: jest.fn().mockResolvedValue(1),
+        create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(created),
+        findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([created]),
+        count: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(1),
       },
     };
     const module = await Test.createTestingModule({
@@ -43,11 +43,11 @@ describe('NotificationsService', () => {
       },
     };
     const prisma = {
-      follow: { findFirst: jest.fn().mockResolvedValue(null) },
+      follow: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null) },
       notification: {
-        create: jest.fn().mockResolvedValue(privateNotification),
-        findMany: jest.fn().mockResolvedValue([privateNotification]),
-        count: jest.fn().mockResolvedValue(1),
+        create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(privateNotification),
+        findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([privateNotification]),
+        count: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(1),
       },
     };
     const module = await Test.createTestingModule({

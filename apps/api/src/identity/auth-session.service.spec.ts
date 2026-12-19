@@ -47,7 +47,7 @@ function createService(options: {
         : refreshQueryResults.shift() ?? [],
     )),
     authRefreshToken: {
-      findUnique: jest.fn().mockResolvedValue({
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         id: 'refresh-token-1',
         sessionId,
         tokenHash: 'old-token-hash',
@@ -56,30 +56,30 @@ function createService(options: {
         revokedAt: null,
         ...options.token,
       }),
-      update: jest.fn().mockResolvedValue({}),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      create: jest.fn().mockResolvedValue({}),
+      update: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }),
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
     },
     authSession: {
-      create: jest.fn().mockResolvedValue({}),
-      findUnique: jest.fn().mockResolvedValue({
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         ...createActiveSession(),
         ...options.session,
       }),
-      findMany: jest.fn().mockResolvedValue([]),
-      update: jest.fn().mockResolvedValue({}),
-      updateMany: jest.fn().mockResolvedValue({
+      findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([]),
+      update: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         count: options.sessionRevocationCount ?? 1,
       }),
     },
     authAuditEvent: {
-      create: jest.fn().mockResolvedValue({}),
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
     },
     stepUpAssertionUse: {
-      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }),
     },
     user: {
-      findUnique: jest.fn().mockResolvedValue({ email: 'person@example.test' }),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ email: 'person@example.test' }),
     },
   };
   const prisma = {
@@ -90,7 +90,7 @@ function createService(options: {
     authSession: transaction.authSession,
   };
   const jwtService = {
-    signAsync: jest.fn().mockResolvedValue('access-token'),
+    signAsync: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue('access-token'),
   };
   const authCrypto = {
     hashRefreshToken: jest.fn((token: string) =>
@@ -106,7 +106,7 @@ function createService(options: {
     decryptSuccessor: jest.fn().mockReturnValue('successor-refresh-token'),
   };
   const recoveryNotifications = {
-    enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }),
+    enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }),
   };
   const service = new AuthSessionService(
     prisma as never,
@@ -141,7 +141,9 @@ describe('AuthSessionService refresh and revocation', () => {
 
     expect(authCrypto.hashValue).toHaveBeenCalledWith('audit-identifier', identifier);
     expect(authCrypto.hashValue).toHaveBeenCalledWith('audit-ip', ipAddress);
-    const auditData = prisma.authAuditEvent.create.mock.calls[0][0].data;
+    const auditData = (prisma.authAuditEvent.create.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    }).data;
     expect(auditData).toEqual({
       eventType: 'login',
       outcome: 'failure',
@@ -197,7 +199,14 @@ describe('AuthSessionService refresh and revocation', () => {
       jest.useRealTimers();
     }
 
-    const session = transaction.authSession.create.mock.calls[0][0].data;
+    const session = (transaction.authSession.create.mock.calls[0][0] as {
+      data: {
+        id: string;
+        createdAt: Date;
+        idleExpiresAt: Date;
+        absoluteExpiresAt: Date;
+      };
+    }).data;
     expect(session.createdAt).toEqual(now);
     expect(session.idleExpiresAt.getTime() - session.createdAt.getTime())
       .toBe(7 * 24 * 60 * 60 * 1000);
@@ -294,7 +303,9 @@ describe('AuthSessionService refresh and revocation', () => {
     transaction.authSession.updateMany.mockResolvedValueOnce({ count: 0 });
     await expect(service.updateSessionLabel('another-user', sessionId, 'My device'))
       .rejects.toThrow('Session was not found.');
-    expect(transaction.authSession.updateMany.mock.calls[1][0].where.userId)
+    expect((transaction.authSession.updateMany.mock.calls[1][0] as {
+      where: { userId: string };
+    }).where.userId)
       .toBe('another-user');
   });
 

@@ -7,14 +7,24 @@ function hashCode(code: string) {
   return createHash('sha256').update(code).digest('hex');
 }
 
+type PhoneProfileFixture = {
+  id?: string;
+  phoneVerificationPhoneNumber?: string;
+  phoneVerificationCodeHash?: string;
+  phoneVerificationExpiresAt?: Date;
+  phoneVerificationAttempts?: number;
+  phoneNumber?: string;
+  phoneVerifiedAt?: Date | null;
+};
+
 describe('PhoneVerificationService', () => {
   it('requests a private verification challenge and stores only a hashed code', async () => {
     const profile = {
-      findUnique: jest.fn().mockResolvedValue({ id: 'profile-1' }),
-      update: jest.fn().mockResolvedValue({ id: 'profile-1' }),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<PhoneProfileFixture | null>>().mockResolvedValue({ id: 'profile-1' }),
+      update: jest.fn<(args: { data: Record<string, unknown> }) => Promise<{ id: string }>>().mockResolvedValue({ id: 'profile-1' }),
     };
     const provider = {
-      sendVerificationCode: jest.fn().mockResolvedValue(true),
+      sendVerificationCode: jest.fn<(phoneNumber: string, code: string, expiresAt: Date) => Promise<boolean>>().mockResolvedValue(true),
     };
     const service = new PhoneVerificationService(
       { profile } as never,
@@ -38,7 +48,7 @@ describe('PhoneVerificationService', () => {
   it('rejects delivery when no provider is available', async () => {
     const service = new PhoneVerificationService({
       profile: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'profile-1' }),
+        findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'profile-1' }),
       },
     } as never, undefined);
 
@@ -48,13 +58,13 @@ describe('PhoneVerificationService', () => {
 
   it('verifies the hashed code and clears the pending challenge', async () => {
     const profile = {
-      findUnique: jest.fn().mockResolvedValue({
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         phoneVerificationPhoneNumber: '+971501234567',
         phoneVerificationCodeHash: hashCode('123456'),
         phoneVerificationExpiresAt: new Date(Date.now() + 60_000),
         phoneVerificationAttempts: 0,
       }),
-      update: jest.fn().mockResolvedValue({ id: 'profile-1' }),
+      update: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'profile-1' }),
     };
     const service = new PhoneVerificationService({ profile } as never, undefined);
 
@@ -72,7 +82,7 @@ describe('PhoneVerificationService', () => {
   it('rejects wrong codes and returns only a masked private status', async () => {
     const profile = {
       findUnique: jest
-        .fn()
+        .fn<(...args: unknown[]) => Promise<PhoneProfileFixture | null>>()
         .mockResolvedValueOnce({
           phoneVerificationPhoneNumber: '+971501234567',
           phoneVerificationCodeHash: hashCode('123456'),
@@ -83,7 +93,7 @@ describe('PhoneVerificationService', () => {
           phoneNumber: '+971501234567',
           phoneVerifiedAt: new Date('2026-11-21T00:00:00.000Z'),
         }),
-      update: jest.fn().mockResolvedValue({ id: 'profile-1' }),
+      update: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'profile-1' }),
     };
     const service = new PhoneVerificationService({ profile } as never, undefined);
 

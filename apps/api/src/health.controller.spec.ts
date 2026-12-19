@@ -10,7 +10,7 @@ describe('HealthController', () => {
 
   it('reports database readiness when the database responds', async () => {
     const prisma = {
-      $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+      $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([{ '?column?': 1 }]),
     };
     const controller = new HealthController(prisma as never);
 
@@ -22,7 +22,7 @@ describe('HealthController', () => {
 
   it('returns a privacy-safe unavailable response when database readiness fails', async () => {
     const prisma = {
-      $queryRaw: jest.fn().mockRejectedValue(new Error('secret database details')),
+      $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockRejectedValue(new Error('secret database details')),
     };
     const controller = new HealthController(prisma as never);
 

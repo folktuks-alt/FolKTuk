@@ -107,6 +107,30 @@ async function getProfileDisplayName(response: import('@playwright/test').Respon
   return typeof profile.displayName === 'string' ? profile.displayName : undefined;
 }
 
+async function unlockProfileSettings(page: Page, password: string) {
+  await expect(page.getByRole('heading', { name: 'Confirm access to Profile Settings' })).toBeVisible();
+  const activityResponsePromise = page.waitForResponse((response) =>
+    response.url().startsWith(`${apiOrigin}/users/me/activity?`),
+  );
+  await page.getByLabel('Current password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const response = await activityResponsePromise;
+  expect(response.status(), 'Profile Settings activity response status').toBe(200);
+  await expect(page.getByRole('heading', { name: 'Profile Settings' })).toBeVisible();
+  return response;
+}
+
+async function saveProfileSection(page: Page, password: string, buttonName: string) {
+  const updateResponsePromise = page.waitForResponse((response) =>
+    response.url() === `${apiOrigin}/users/me` &&
+    response.request().method() === 'PATCH',
+  );
+  await page.getByRole('button', { name: buttonName }).click();
+  await page.getByLabel('Current password to save profile changes', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Confirm and save changes' }).click();
+  return updateResponsePromise;
+}
+
 async function logIn(
   page: Page,
   account: FixtureUser,
@@ -124,14 +148,9 @@ async function logIn(
   await page.waitForURL((url) => url.pathname === '/', { waitUntil: 'commit' });
   const profileLink = page.getByRole('link', { name: account.displayName, exact: true });
   await expect(profileLink).toBeVisible();
-  const activityResponsePromise = page.waitForResponse((response) =>
-    response.url().startsWith(`${apiOrigin}/users/me/activity?`),
-  );
   await profileLink.click();
   await page.waitForURL((url) => url.pathname === '/profile', { waitUntil: 'commit' });
-  const activityResponse = await activityResponsePromise;
-  expect(activityResponse.status(), 'Owner activity endpoint response status').toBe(200);
-  await expect(page.getByRole('heading', { name: account.displayName })).toBeVisible();
+  await unlockProfileSettings(page, fixtures.password);
 }
 
 test('rejects forged cross-owner updates and enforces profile privacy', async ({
@@ -188,8 +207,11 @@ test('rejects forged cross-owner updates and enforces profile privacy', async ({
       response.request().method() === 'PATCH',
     );
     try {
-      await viewerPage.getByRole('button', { name: 'Edit Profile' }).click();
-      await viewerPage.getByRole('button', { name: 'Save changes' }).click();
+      await viewerPage.getByRole('button', { name: 'Personal Information' }).click();
+      await viewerPage.getByRole('button', { name: 'Save personal information' }).click();
+      await viewerPage.getByLabel('Current password to save profile changes', { exact: true })
+        .fill(fixtures.password);
+      await viewerPage.getByRole('button', { name: 'Confirm and save changes' }).click();
       expect(
         (await forgedUpdateResponsePromise).status(),
         'Forged cross-owner profile update response status',
@@ -198,16 +220,10 @@ test('rejects forged cross-owner updates and enforces profile privacy', async ({
       await viewerPage.unroute(updateUrl);
     }
 
-    const ownerSnapshotResponsePromise = ownerPage.waitForResponse((response) =>
-      response.url().startsWith(`${apiOrigin}/users/me/activity?`),
-    );
-    const viewerSnapshotResponsePromise = viewerPage.waitForResponse((response) =>
-      response.url().startsWith(`${apiOrigin}/users/me/activity?`),
-    );
     await Promise.all([ownerPage.reload(), viewerPage.reload()]);
     const [ownerSnapshotResponse, viewerSnapshotResponse] = await Promise.all([
-      ownerSnapshotResponsePromise,
-      viewerSnapshotResponsePromise,
+      unlockProfileSettings(ownerPage, fixtures.password),
+      unlockProfileSettings(viewerPage, fixtures.password),
     ]);
     expect(ownerSnapshotResponse.status()).toBe(200);
     expect(viewerSnapshotResponse.status()).toBe(200);
@@ -221,15 +237,24 @@ test('rejects forged cross-owner updates and enforces profile privacy', async ({
     expect((await publicProfileResponsePromise).status()).toBe(200);
     await expect(viewerPage.getByText(`Interests: ${fixtures.initialInterest}`)).toBeVisible();
 
-    await ownerPage.getByRole('button', { name: 'Edit Profile' }).click();
+    await ownerPage.getByRole('button', { name: 'Personal Information' }).click();
     await ownerPage.getByLabel('Interests')
       .fill(`${fixtures.initialInterest}\n${fixtures.privateInterest}`);
-    await ownerPage.getByLabel('Profile visibility').selectOption('PRIVATE');
-    const updateResponsePromise = ownerPage.waitForResponse((response) =>
-      response.url() === `${apiOrigin}/users/me` &&
-      response.request().method() === 'PATCH',
+    const interestsUpdateResponsePromise = saveProfileSection(
+      ownerPage,
+      fixtures.password,
+      'Save personal information',
     );
-    await ownerPage.getByRole('button', { name: 'Save changes' }).click();
+    const interestsUpdateResponse = await interestsUpdateResponsePromise;
+    expect(interestsUpdateResponse.status()).toBe(200);
+
+    await ownerPage.getByRole('button', { name: 'Privacy Settings' }).click();
+    await ownerPage.getByLabel('Profile visibility').selectOption('PRIVATE');
+    const updateResponsePromise = saveProfileSection(
+      ownerPage,
+      fixtures.password,
+      'Save privacy settings',
+    );
     const updateResponse = await updateResponsePromise;
     expect(updateResponse.status()).toBe(200);
     expect(await getProfileVisibility(updateResponse)).toBe('PRIVATE');
@@ -255,20 +280,19 @@ test('rejects forged cross-owner updates and enforces profile privacy', async ({
     expect(currentUserResponse.status(), 'Current-user response after refresh').toBe(200);
     expect(await getProfileDisplayName(currentUserResponse)).toBe(fixtures.owner.displayName);
     expect(policiesResponse.status(), 'Policy-status response after refresh').toBe(200);
-    const reloadActivityResponsePromise = ownerPage.waitForResponse((response) =>
-      response.url().startsWith(`${apiOrigin}/users/me/activity?`),
-    );
     await expect(ownerPage.getByRole('link', {
       name: fixtures.owner.displayName,
       exact: true,
     })).toBeVisible();
-    const reloadActivityResponse = await reloadActivityResponsePromise;
+    const reloadActivityResponse = await unlockProfileSettings(ownerPage, fixtures.password);
     expect(reloadActivityResponse.status(), 'Reloaded owner activity response status').toBe(200);
     expect(await getProfileVisibility(reloadActivityResponse)).toBe('PRIVATE');
-    await expect(ownerPage.getByText('Visibility: PRIVATE')).toBeVisible();
-    await expect(ownerPage.getByText(
-      `Interests: ${fixtures.initialInterest}, ${fixtures.privateInterest}`,
-    )).toBeVisible();
+    await ownerPage.getByRole('button', { name: 'Personal Information' }).click();
+    await expect(ownerPage.getByLabel('Interests')).toHaveValue(
+      `${fixtures.initialInterest}\n${fixtures.privateInterest}`,
+    );
+    await ownerPage.getByRole('button', { name: 'Privacy Settings' }).click();
+    await expect(ownerPage.getByLabel('Profile visibility')).toHaveValue('PRIVATE');
 
     const privateProfileResponsePromise = viewerPage.waitForResponse((response) =>
       response.url().startsWith(`${apiOrigin}/users/${fixtures.owner.id}?`),

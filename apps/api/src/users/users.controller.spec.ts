@@ -6,7 +6,7 @@ import { UsersController } from './users.controller';
 describe('UsersController self profile updates', () => {
   it('uses the authenticated user ID rather than a target supplied by the client', async () => {
     const usersService = {
-      updateProfile: jest.fn().mockResolvedValue({ id: 'owner-id' }),
+      updateProfile: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'owner-id' }),
     };
     const controller = new UsersController(usersService as never);
     const request = {

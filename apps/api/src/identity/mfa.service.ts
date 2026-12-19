@@ -69,24 +69,6 @@ export class MfaService {
     );
   }
 
-  assertStepUpInTransaction(
-    transaction: Prisma.TransactionClient,
-    assertion: string | undefined,
-    userId: string,
-    sessionId: string,
-    action: StepUpAction,
-    now = new Date(),
-  ) {
-    return this.stepUpService.assertActiveInTransaction(
-      transaction,
-      assertion,
-      userId,
-      sessionId,
-      action,
-      now,
-    );
-  }
-
   async issueStepUp(
     userId: string,
     sessionId: string,

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, refreshSession, setAccessToken, setOnRefreshFailure } from '../lib/api';
+import { setRealtimeAccessToken } from '../lib/realtime-socket';
 import type { ReviewerRole, User } from '../lib/types';
 
 type RegistrationInput = {
@@ -65,6 +66,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [reviewerRoles, setReviewerRoles] = useState<ReviewerRole[]>([]);
   const [reviewerRolesLoading, setReviewerRolesLoading] = useState(false);
   const [reviewerRolesError, setReviewerRolesError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRealtimeAccessToken(token);
+  }, [token]);
 
   const refreshReviewerRoles = useCallback(async () => {
     if (!token) {

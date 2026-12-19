@@ -38,16 +38,34 @@ async function authenticate(page: Page) {
 }
 
 async function openProfileSettings(page: Page) {
-  await page.route('**/identity/mfa/step-up', (route) => route.fulfill({
-    json: {
-      assertion: 'profile-settings-step-up',
-      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-    },
-  }));
+  let assertionNumber = 0;
+  await page.route('**/identity/mfa/step-up', async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      action: 'profile.settings.access',
+      password: 'current-password',
+    });
+    assertionNumber += 1;
+    await route.fulfill({
+      json: {
+        assertion: `profile-settings-step-up-${assertionNumber}`,
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      },
+    });
+  });
   await page.goto('/profile');
   await page.getByLabel('Current password').fill('current-password');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Profile Settings', exact: true })).toBeVisible();
+}
+
+async function confirmProfileSave(page: Page) {
+  await page.getByLabel('Current password to save profile changes', { exact: true }).fill('current-password');
+  const updateResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith('/users/me') &&
+    response.request().method() === 'PATCH',
+  );
+  await page.getByRole('button', { name: 'Confirm and save changes' }).click();
+  await updateResponsePromise;
 }
 
 test.describe('profile and privacy browser journeys', () => {
@@ -87,10 +105,19 @@ test.describe('profile and privacy browser journeys', () => {
     await expect(page.getByRole('button', { name: 'Folk ID', exact: true })).toHaveAttribute('aria-expanded', 'true');
   });
 
+  test('routes the legacy security page through the Profile Settings password gate', async ({ page }) => {
+    await authenticate(page);
+    await page.goto('/settings/security');
+
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole('heading', { name: 'Confirm access to Profile Settings' })).toBeVisible();
+  });
+
   test('updates Folk ID in Profile Settings through the self-profile API', async ({ page }) => {
     await authenticate(page);
     let savedPayload: Record<string, unknown> | undefined;
     await page.route('**/users/me', async (route) => {
+      expect(route.request().headers()['x-step-up-assertion']).toBe('profile-settings-step-up-2');
       savedPayload = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
         json: {
@@ -104,22 +131,25 @@ test.describe('profile and privacy browser journeys', () => {
     await page.getByRole('button', { name: 'Folk ID', exact: true }).click();
     await page.getByLabel('Folk ID').fill('f@new.viewer');
     await page.getByRole('button', { name: 'Save Folk ID' }).click();
+    await confirmProfileSave(page);
     expect(savedPayload).toMatchObject({ username: 'f@new.viewer' });
   });
 
   test('shows a useful duplicate Folk ID error from the API', async ({ page }) => {
     await authenticate(page);
-    await page.route('**/users/me', (route) =>
-      route.fulfill({
+    await page.route('**/users/me', (route) => {
+      expect(route.request().headers()['x-step-up-assertion']).toBe('profile-settings-step-up-2');
+      return route.fulfill({
         status: 409,
         json: { message: 'This Folk ID is already in use.' },
-      }),
-    );
+      });
+    });
 
     await openProfileSettings(page);
     await page.getByRole('button', { name: 'Folk ID', exact: true }).click();
     await page.getByLabel('Folk ID').fill('f@taken.viewer');
     await page.getByRole('button', { name: 'Save Folk ID' }).click();
+    await confirmProfileSave(page);
 
     await expect(page.getByText('This Folk ID is already in use.')).toBeVisible();
   });
@@ -142,6 +172,7 @@ test.describe('profile and privacy browser journeys', () => {
       },
     }));
     await page.route('**/users/me', async (route) => {
+      expect(route.request().headers()['x-step-up-assertion']).toBe('profile-settings-step-up-2');
       savedPayload = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
         json: {
@@ -160,6 +191,7 @@ test.describe('profile and privacy browser journeys', () => {
     await page.getByLabel(/legal name/i).fill('Viewer Legal');
     await page.getByLabel('Organization name').fill('FolkTuk Community');
     await page.getByRole('button', { name: 'Save personal information' }).click();
+    await confirmProfileSave(page);
     expect(savedPayload).toMatchObject({
       legalName: 'Viewer Legal',
       organizationName: 'FolkTuk Community',
@@ -233,6 +265,9 @@ test.describe('profile and privacy browser journeys', () => {
     await authenticate(page);
     let savedPayload: Record<string, unknown> | undefined;
     await page.route('**/users/me', async (route) => {
+      const updateIndex = savedPayload ? 3 : 2;
+      expect(route.request().headers()['x-step-up-assertion'])
+        .toBe(`profile-settings-step-up-${updateIndex}`);
       const payload = route.request().postDataJSON() as Record<string, unknown>;
       savedPayload = payload;
       await route.fulfill({
@@ -253,9 +288,11 @@ test.describe('profile and privacy browser journeys', () => {
     await page.getByLabel(/legal name/i).fill('Viewer Legal');
     await page.getByLabel(/interests/i).fill('Music\nPhotography');
     await page.getByRole('button', { name: 'Save personal information' }).click();
+    await confirmProfileSave(page);
     await page.getByRole('button', { name: 'Privacy Settings', exact: true }).click();
     await page.getByLabel(/profile visibility/i).selectOption('CONNECTIONS');
     await page.getByRole('button', { name: 'Save privacy settings' }).click();
+    await confirmProfileSave(page);
     if (!savedPayload) throw new Error('Profile update payload was not captured.');
     expect(savedPayload).toMatchObject({
       legalName: 'Viewer Legal',

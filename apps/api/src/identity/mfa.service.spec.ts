@@ -9,11 +9,35 @@ import { generateTotpAtCounter } from './totp';
 
 const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
+type MfaFactorFixture = {
+  id: string;
+  userId?: string;
+  status: string;
+  secretCiphertext?: string;
+  secretNonce?: string;
+  secretAuthTag?: string;
+  secretKeyVersion?: string;
+  enrollmentExpiresAt?: Date | null;
+  lastAcceptedCounter?: bigint | null;
+};
+
+type MfaUserFixture = {
+  id?: string;
+  email?: string;
+  passwordHash?: string | null;
+  status?: string;
+  recoveryRestrictedAt?: Date | null;
+  deletionScheduledAt?: Date | null;
+  emailVerifiedAt?: Date | null;
+  profile?: { username?: string };
+};
+
 function createHarness() {
   const transaction = {
-    $queryRaw: jest.fn().mockResolvedValue([{ id: 'challenge-1', userId: 'user-1' }]),
+    $queryRaw: jest.fn<(query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>>()
+      .mockResolvedValue([{ id: 'challenge-1', userId: 'user-1' }]),
     user: {
-      findUnique: jest.fn().mockResolvedValue({
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         id: 'user-1',
         email: 'person@example.test',
         emailVerifiedAt: new Date(),
@@ -24,40 +48,49 @@ function createHarness() {
       }),
     },
     mfaFactor: {
-      create: jest.fn().mockResolvedValue({}),
-      delete: jest.fn().mockResolvedValue({}),
-      findUnique: jest.fn(),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
+      delete: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<MfaFactorFixture | null>>(),
+      updateMany: jest.fn<(args: { where: Record<string, unknown>; data: Record<string, unknown> }) => Promise<{ count: number }>>()
+        .mockResolvedValue({ count: 1 }),
     },
     mfaBackupCode: {
-      createMany: jest.fn().mockResolvedValue({ count: 8 }),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 8 }),
+      updateMany: jest.fn<(args: { where: Record<string, unknown>; data: Record<string, unknown> }) => Promise<{ count: number }>>()
+        .mockResolvedValue({ count: 1 }),
+      deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }),
     },
     mfaLoginChallenge: {
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      updateMany: jest.fn<(args: { where: Record<string, unknown>; data: Record<string, unknown> }) => Promise<{ count: number }>>()
+        .mockResolvedValue({ count: 1 }),
     },
     verificationRateLimit: {
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      updateMany: jest.fn<(args: {
+        where: Record<string, unknown>;
+        data: Record<string, unknown>;
+      }) => Promise<{ count: number }>>().mockResolvedValue({ count: 1 }),
     },
     authAuditEvent: {
-      create: jest.fn().mockResolvedValue({}),
+      create: jest.fn<(args: { data: Record<string, unknown> }) => Promise<{ id: string }>>()
+        .mockResolvedValue({ id: 'audit-1' }),
     },
   };
   const prisma = {
-    $queryRaw: jest.fn().mockResolvedValue([]),
+    $queryRaw: jest.fn<(query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>>().mockResolvedValue([]),
     $transaction: jest.fn(async (operation: (tx: typeof transaction) => Promise<unknown>) =>
       operation(transaction),
     ),
     mfaLoginChallenge: {
-      create: jest.fn().mockResolvedValue({}),
-      findUnique: jest.fn().mockResolvedValue({
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         userId: 'user-1',
         expiresAt: new Date(Date.now() + 60_000),
         consumedAt: null,
       }),
     },
-    user: { findUnique: jest.fn() },
+    user: {
+      findUnique: jest.fn<(...args: unknown[]) => Promise<MfaUserFixture | null>>(),
+    },
   };
   const authCrypto = {
     hashValue: jest.fn((purpose: string, value: string) => `${purpose}:${value}`),
@@ -72,14 +105,14 @@ function createHarness() {
     decryptTotpSecret: jest.fn().mockReturnValue(SECRET),
   };
   const authSessionService = {
-    revokeUserSessionsWithinTransaction: jest.fn().mockResolvedValue({ count: 1 }),
+    revokeUserSessionsWithinTransaction: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }),
   };
   const stepUpService = {
-    consumeInTransaction: jest.fn().mockResolvedValue(undefined),
-    createInTransaction: jest.fn().mockResolvedValue({ assertion: 'assertion' }),
+    consumeInTransaction: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined),
+    createInTransaction: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ assertion: 'assertion' }),
   };
   const recoveryNotifications = {
-    enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }),
+    enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }),
   };
   const service = new MfaService(
     prisma as never,

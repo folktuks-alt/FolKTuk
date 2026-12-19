@@ -25,10 +25,11 @@ export class UpdateProfileDto {
   username?: string;
 
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
-  legalName!: string;
+  legalName?: string;
 
   @IsOptional()
   @IsEnum(ProfileRepresentationType)

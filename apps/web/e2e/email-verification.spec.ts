@@ -36,6 +36,18 @@ async function mockVerificationSettings(page: import('@playwright/test').Page, i
   await page.route('**/identity/verification-status', async (route) =>
     route.fulfill({ json: initialStatus }),
   );
+  await page.route('**/identity/mfa/step-up', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      action: 'profile.settings.access',
+      password: 'correct-password',
+    });
+    await route.fulfill({
+      json: {
+        assertion: 'profile-settings-step-up',
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      },
+    });
+  });
   await page.route('**/identity/profile/phone', async (route) =>
     route.fulfill({ json: { phoneNumber: null, verified: false, verifiedAt: null } }),
   );
@@ -43,6 +55,15 @@ async function mockVerificationSettings(page: import('@playwright/test').Page, i
     route.fulfill({ json: { enabled: false, enrollmentPending: false, activatedAt: null } }),
   );
   await page.route('**/identity/sessions', async (route) => route.fulfill({ json: [] }));
+}
+
+async function openContactSettings(page: import('@playwright/test').Page) {
+  await page.goto('/profile');
+  await expect(page.getByRole('heading', { name: 'Confirm access to Profile Settings' })).toBeVisible();
+  await page.getByLabel('Current password', { exact: true }).fill('correct-password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Profile Settings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Contact Information' }).click();
 }
 
 test.describe('email verification links', () => {
@@ -120,7 +141,7 @@ test.describe('email verification links', () => {
 
     await page.getByRole('link', { name: 'Log in' }).click();
     await page.getByLabel('Email or Folk ID').fill('new@example.test');
-    await page.getByLabel('Password').fill('test-password');
+    await page.getByLabel('Password', { exact: true }).fill('test-password');
     let loginEmail: string | undefined;
     await page.route('**/identity/login', async (route) => {
       loginEmail = route.request().postDataJSON().identifier;
@@ -184,8 +205,23 @@ test.describe('email verification links', () => {
         },
       },
     }));
+    await page.unroute('**/identity/mfa/step-up');
     await page.route('**/identity/mfa/step-up', async (route) => {
-      expect(route.request().postDataJSON()).toEqual({
+      const request = route.request().postDataJSON();
+      if (request.action === 'profile.settings.access') {
+        expect(request).toEqual({
+          action: 'profile.settings.access',
+          password: 'correct-password',
+        });
+        await route.fulfill({
+          json: {
+            assertion: 'profile-settings-step-up',
+            expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+          },
+        });
+        return;
+      }
+      expect(request).toEqual({
         action: 'email.change.request',
         password: 'correct-password',
       });
@@ -199,7 +235,7 @@ test.describe('email verification links', () => {
       await route.fulfill({ json: { requested: true, confirmationsRequired: 2 } });
     });
 
-    await page.goto('/profile');
+    await openContactSettings(page);
     const verification = page.getByRole('region', { name: 'Account verification' });
     await verification.getByRole('textbox', { name: 'New email address' }).fill('new@example.test');
     await verification.getByLabel('Current password', { exact: true }).fill('correct-password');
@@ -243,7 +279,7 @@ test.describe('email verification links', () => {
       await route.fulfill({ json: { cancelled: true } });
     });
 
-    await page.goto('/profile');
+    await openContactSettings(page);
     await expect(page.getByText('Current address: confirmed. Proposed address: waiting.')).toBeVisible();
     await page.getByRole('button', { name: 'Cancel email change' }).click();
 

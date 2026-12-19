@@ -9,7 +9,7 @@ describe('ReactionsService', () => {
   it('toggles a post like and emits the authoritative count', async () => {
     const prisma = {
       post: {
-        findUnique: jest.fn().mockResolvedValue({
+        findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
           id: 'p1',
           authorId: 'owner',
           published: true,
@@ -18,14 +18,14 @@ describe('ReactionsService', () => {
         }),
       },
       postLike: {
-        findUnique: jest.fn().mockResolvedValue(null),
-        upsert: jest.fn().mockResolvedValue({ id: 'l1' }),
-        count: jest.fn().mockResolvedValue(7),
+        findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
+        upsert: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'l1' }),
+        count: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(7),
       },
-      postReaction: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      postReaction: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
     };
     const gateway = { emitPostLiked: jest.fn(), emitNotification: jest.fn() };
-    const notifications = { create: jest.fn().mockResolvedValue({ id: 'n1' }) };
+    const notifications = { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'n1' }) };
     const module = await Test.createTestingModule({
       providers: [
         ReactionsService,
@@ -43,7 +43,7 @@ describe('ReactionsService', () => {
   it('does not broadcast like counts for private-profile posts', async () => {
     const prisma = {
       post: {
-        findUnique: jest.fn().mockResolvedValue({
+        findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
           id: 'p1',
           authorId: 'owner',
           published: true,
@@ -52,11 +52,11 @@ describe('ReactionsService', () => {
         }),
       },
       postLike: {
-        findUnique: jest.fn().mockResolvedValue(null),
-        upsert: jest.fn().mockResolvedValue({ id: 'l1' }),
-        count: jest.fn().mockResolvedValue(1),
+        findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
+        upsert: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'l1' }),
+        count: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(1),
       },
-      postReaction: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      postReaction: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
       communityMember: { findUnique: jest.fn() },
     };
     const gateway = { emitPostLiked: jest.fn(), emitNotification: jest.fn() };

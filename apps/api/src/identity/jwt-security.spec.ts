@@ -198,9 +198,9 @@ describe('JWT security configuration', () => {
       once: jest.fn(),
     };
     const prisma = {
-      authSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }) },
+      authSession: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'session-1' }) },
       policyAcceptance: {
-        findMany: jest.fn().mockResolvedValue([
+        findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([
           { policyId: 'terms-of-use', version: '1.0' },
           { policyId: 'privacy-policy', version: '1.0' },
         ]),
@@ -245,9 +245,9 @@ describe('JWT security configuration', () => {
       once: jest.fn(),
     };
     const gateway = new PostsGateway(new JwtAuthGuard(jwtService, {
-      authSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }) },
+      authSession: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'session-1' }) },
       policyAcceptance: {
-        findMany: jest.fn().mockResolvedValue([
+        findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([
           { policyId: 'terms-of-use', version: '0.9' },
         ]),
       },
@@ -273,9 +273,9 @@ describe('JWT security configuration', () => {
       sid: 'session-1',
     });
     const prisma = {
-      authSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }) },
+      authSession: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'session-1' }) },
       policyAcceptance: {
-        findMany: jest.fn().mockResolvedValue([
+        findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([
           { policyId: 'terms-of-use', version: '0.9' },
         ]),
       },

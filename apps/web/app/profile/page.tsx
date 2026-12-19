@@ -34,7 +34,7 @@ export default function Profile() {
   const { user, updateUser } = useAuth();
   const [activity, setActivity] = useState<Activity | null>(null);
   const [openSection, setOpenSection] = useState<string | null>(null);
-  const [assertion, setAssertion] = useState('');
+  const [accessVerified, setAccessVerified] = useState(false);
   const [expiresAt, setExpiresAt] = useState(0);
   const [password, setPassword] = useState('');
   const [mfaCode, setMfaCode] = useState('');
@@ -54,26 +54,50 @@ export default function Profile() {
     visibility: 'PUBLIC' as 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE',
   });
   const [baselineForm, setBaselineForm] = useState(form);
+  const [pendingProfileSave, setPendingProfileSave] = useState<typeof form | null>(null);
+  const [savePassword, setSavePassword] = useState('');
+  const [saveMfaCode, setSaveMfaCode] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saveBusy, setSaveBusy] = useState(false);
 
   const authenticated = Boolean(user);
-  const accessGranted = authenticated && Boolean(assertion) && Date.now() < expiresAt;
+  const accessGranted = authenticated && accessVerified && Date.now() < expiresAt;
 
   useEffect(() => {
     if (!expiresAt) return;
     const timeout = window.setTimeout(() => {
-      setAssertion('');
+      setAccessVerified(false);
       setExpiresAt(0);
+      setActivity(null);
+      setPendingProfileSave(null);
+      setSavePassword('');
+      setSaveMfaCode('');
       setGateError('Your re-authentication has expired. Confirm access again.');
     }, Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timeout);
   }, [expiresAt]);
 
-  useEffect(() => {
-    if (!accessGranted) return;
-    api<Activity>('/users/me/activity?page=1&limit=20', {
-      headers: { 'X-Step-Up-Assertion': assertion },
-    }).then((loaded) => {
-      setActivity(loaded);
+  if (!user) return <div className="card"><h1 className="text-2xl font-bold">Log in to see your activity.</h1></div>;
+
+  async function verifyPassword(event: FormEvent) {
+    event.preventDefault();
+    setGateError('');
+    setGateBusy(true);
+    try {
+      const { assertion, expiresAt: assertionExpiresAt } = await api<{
+        assertion: string;
+        expiresAt: string;
+      }>('/identity/mfa/step-up', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'profile.settings.access',
+          password,
+          ...(mfaCode ? { code: mfaCode } : {}),
+        }),
+      });
+      const loaded = await api<Activity>('/users/me/activity?page=1&limit=20', {
+        headers: { 'X-Step-Up-Assertion': assertion },
+      });
       const nextForm = {
         displayName: loaded.profile?.displayName ?? '',
         legalName: loaded.profile?.legalName ?? '',
@@ -86,75 +110,91 @@ export default function Profile() {
         username: loaded.profile?.username ?? '',
         visibility: loaded.profile?.visibility ?? 'PUBLIC',
       };
+      setActivity(loaded);
       setForm(nextForm);
       setBaselineForm(nextForm);
-    }).catch((cause: unknown) => {
-      setAssertion('');
-      setExpiresAt(0);
-      setGateError(cause instanceof Error ? cause.message : 'Unable to load Profile Settings.');
-    });
-  }, [accessGranted, assertion]);
-
-  if (!user) return <div className="card"><h1 className="text-2xl font-bold">Log in to see your activity.</h1></div>;
-
-  async function verifyPassword(event: FormEvent) {
-    event.preventDefault();
-    setGateError('');
-    setGateBusy(true);
-    try {
-      const result = await api<{ assertion: string; expiresAt: string }>('/identity/mfa/step-up', {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'profile.settings.access',
-          password,
-          ...(mfaCode ? { code: mfaCode } : {}),
-        }),
-      });
-      setAssertion(result.assertion);
-      setExpiresAt(new Date(result.expiresAt).getTime());
+      setExpiresAt(new Date(assertionExpiresAt).getTime());
+      setAccessVerified(true);
       setPassword('');
       setMfaCode('');
     } catch (cause) {
+      setAccessVerified(false);
+      setExpiresAt(0);
       setGateError(cause instanceof Error ? cause.message : 'Unable to verify your password.');
     } finally {
       setGateBusy(false);
     }
   }
 
-  async function saveProfile(fields: Partial<typeof form>) {
+  function saveProfile(fields: Partial<typeof form>) {
     setSaveMessage('');
+    setSaveError('');
+    setSavePassword('');
+    setSaveMfaCode('');
+    setPendingProfileSave({
+      ...form,
+      ...fields,
+      interests: fields.interests === undefined
+        ? form.interests
+        : fields.interests,
+    });
+  }
+
+  async function confirmProfileSave(event: FormEvent) {
+    event.preventDefault();
+    if (!pendingProfileSave) return;
+    setSaveError('');
+    setSaveBusy(true);
     try {
-      const nextForm = {
-        ...form,
-        ...fields,
-        interests: fields.interests === undefined
-          ? form.interests
-          : fields.interests,
-      };
+      const { assertion, expiresAt: assertionExpiresAt } = await api<{
+        assertion: string;
+        expiresAt: string;
+      }>('/identity/mfa/step-up', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'profile.settings.access',
+          password: savePassword,
+          ...(saveMfaCode ? { code: saveMfaCode } : {}),
+        }),
+      });
+      setExpiresAt(new Date(assertionExpiresAt).getTime());
+      setAccessVerified(true);
       const updated = await api<User>('/users/me', {
         method: 'PATCH',
         headers: { 'X-Step-Up-Assertion': assertion },
         body: JSON.stringify({
-          username: nextForm.username,
-          displayName: nextForm.displayName,
-          legalName: nextForm.legalName,
-          representationType: nextForm.representationType,
-          organizationName: nextForm.organizationName,
-          bio: nextForm.bio,
-          avatarUrl: nextForm.avatarUrl,
-          bannerUrl: nextForm.bannerUrl,
-          interests: nextForm.interests.split('\n').map((value) => value.trim()).filter(Boolean),
-          visibility: nextForm.visibility,
+          username: pendingProfileSave.username,
+          displayName: pendingProfileSave.displayName,
+          legalName: pendingProfileSave.legalName,
+          representationType: pendingProfileSave.representationType,
+          organizationName: pendingProfileSave.organizationName,
+          bio: pendingProfileSave.bio,
+          avatarUrl: pendingProfileSave.avatarUrl,
+          bannerUrl: pendingProfileSave.bannerUrl,
+          interests: pendingProfileSave.interests.split('\n').map((value) => value.trim()).filter(Boolean),
+          visibility: pendingProfileSave.visibility,
         }),
       });
       updateUser(updated);
-      setForm(nextForm);
-      setBaselineForm(nextForm);
+      setForm(pendingProfileSave);
+      setBaselineForm(pendingProfileSave);
       setSaveMessage('Changes saved.');
       setActivity((current) => current ? { ...current, ...updated } : current);
+      setPendingProfileSave(null);
     } catch (cause) {
-      setSaveMessage(cause instanceof Error ? cause.message : 'Unable to save changes.');
+      setSaveError(cause instanceof Error ? cause.message : 'Unable to save changes.');
+    } finally {
+      setSaveBusy(false);
+      setSavePassword('');
+      setSaveMfaCode('');
     }
+  }
+
+  function cancelProfileSave() {
+    setPendingProfileSave(null);
+    setSavePassword('');
+    setSaveMfaCode('');
+    setSaveError('');
   }
 
   function cancelProfileChanges() {
@@ -198,6 +238,46 @@ export default function Profile() {
         <p className="mt-2 text-sm text-ink/60">Manage your public profile, account information and security preferences.</p>
       </header>
       {saveMessage && <p role="status" className="mb-4 rounded-xl bg-sand p-3 text-sm">{saveMessage}</p>}
+      {pendingProfileSave && (
+        <section className="card mb-4 space-y-4" aria-labelledby="profile-save-step-up-title">
+          <form onSubmit={confirmProfileSave} className="space-y-4">
+            <div>
+              <h2 id="profile-save-step-up-title" className="text-lg font-bold">Confirm save to Profile Settings</h2>
+              <p className="mt-1 text-sm text-ink/60">
+                Each profile update requires fresh verification. Enter your current password and, if enabled, an authenticator or backup code.
+              </p>
+            </div>
+            <label className="block space-y-2 text-sm font-bold">
+              <span>Current password</span>
+              <PasswordInput
+                label="Current password to save profile changes"
+                className="field"
+                autoComplete="current-password"
+                value={savePassword}
+                onChange={(event) => setSavePassword(event.target.value)}
+                required
+              />
+            </label>
+            <label className="block space-y-2 text-sm font-bold">
+              <span>Authenticator or backup code (if MFA is enabled)</span>
+              <input
+                className="field"
+                aria-label="Authenticator or backup code to save profile changes"
+                autoComplete="one-time-code"
+                value={saveMfaCode}
+                onChange={(event) => setSaveMfaCode(event.target.value)}
+              />
+            </label>
+            {saveError && <p role="alert" className="text-sm text-coral">{saveError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" className="button-quiet" onClick={cancelProfileSave} disabled={saveBusy}>Cancel save</button>
+              <button className="button-primary" disabled={saveBusy}>
+                {saveBusy ? 'Verifying and saving...' : 'Confirm and save changes'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
       <div className="space-y-3">
         {sections.map(([id, label]) => {
           const open = openSection === id;

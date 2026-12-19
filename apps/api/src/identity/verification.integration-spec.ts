@@ -198,8 +198,8 @@ describe('email verification database integration', () => {
     const connectedPrisma = new PrismaService();
     prisma = connectedPrisma;
     await connectedPrisma.$connect().catch((cause: unknown) => {
-      throw new Error(
-        'Email verification integration tests require a reachable dedicated TEST_DATABASE_URL database.',
+      throw Object.assign(
+        new Error('Email verification integration tests require a reachable dedicated TEST_DATABASE_URL database.'),
         { cause },
       );
     });
@@ -281,7 +281,7 @@ describe('email verification database integration', () => {
           provide: VerificationEmailService,
           useValue: {
             isConfigured: jest.fn().mockReturnValue(false),
-            send: jest.fn().mockResolvedValue(false),
+            send: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(false),
             sendEmailChangeConfirmation: jest.fn(async (
               email: string,
               token: string,
@@ -291,14 +291,14 @@ describe('email verification database integration', () => {
               emailChangeDeliveries.push({ email, token, side });
               return true;
             }),
-            sendEmailChangeNotice: jest.fn().mockResolvedValue(true),
+            sendEmailChangeNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(true),
           },
         },
         {
           provide: RecoveryNotificationService,
           useValue: {
-            enqueue: jest.fn().mockResolvedValue({ id: 'notice-1' }),
-            enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }),
+            enqueue: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }),
+            enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }),
           },
         },
         {

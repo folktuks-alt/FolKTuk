@@ -26,8 +26,12 @@ operational readiness or production readiness.
 - **Password changes:** `PATCH /identity/password` is protected by
   `JwtAuthGuard`. The service verifies the current password and atomically
   updates the password hash, revokes all user sessions and unrevoked refresh
-  tokens, and writes a sanitized audit event. Unit and Testing integration
-  coverage exercise this behavior; no password-change UI was added.
+  tokens, writes a sanitized audit event, and queues a password-changed
+  security notice. The Profile Settings Password & Security section now
+  provides the owner-facing change-password control; it requires fresh
+  password proof and MFA proof when MFA is enabled, then clears local
+  authentication after the server revokes sessions. Focused API and browser
+  tests cover the flow.
 - **WebSockets:** Socket.IO handshakes reuse `JwtAuthGuard` validation and
   reject missing or invalid credentials, expired/revoked sessions, ineligible
   accounts and unaccepted mandatory policies. Session/account/policy validity

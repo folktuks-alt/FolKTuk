@@ -9,12 +9,14 @@ import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostQueryDto } from './dto/post-query.dto';
 import { PostsGateway } from './posts.gateway';
+import { PostAccessService } from './post-access.service';
 
 @Injectable()
 export class PostsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly postsGateway: PostsGateway,
+    private readonly postAccess: PostAccessService,
   ) {}
 
   async create(authorId: string, dto: CreatePostDto) {
@@ -61,25 +63,7 @@ export class PostsService {
           ],
         },
         {
-          OR: [
-            { author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } } },
-            ...(viewerId
-              ? [
-                  { authorId: viewerId },
-                  {
-                    author: {
-                      profile: {
-                        visibility: 'CONNECTIONS' as const,
-                        user: {
-                          followers: { some: { followerId: viewerId } },
-                          following: { some: { followingId: viewerId } },
-                        },
-                      },
-                    },
-                  },
-                ]
-              : []),
-          ],
+          OR: this.postAccess.publicOrOwnerAuthorConditions(viewerId),
         },
       ],
     };
@@ -96,6 +80,7 @@ export class PostsService {
         author: {
           select: {
             id: true,
+            status: true,
             profile: {
               select: {
                 username: true,
@@ -103,17 +88,29 @@ export class PostsService {
                 bio: true,
                 avatarUrl: true,
                 bannerUrl: true,
+                visibility: true,
               },
             },
           },
         },
-        community: { select: { name: true, slug: true } },
+        community: { select: { id: true, name: true, slug: true, visibility: true } },
         likes: { select: { id: true, userId: true } },
         reactions: { select: { id: true, userId: true, type: true } },
       },
     });
     const hasNextPage = posts.length > query.limit;
-    const items = hasNextPage ? posts.slice(0, query.limit) : posts;
+    const items = (hasNextPage ? posts.slice(0, query.limit) : posts).map((post) => {
+      const { authorId: _authorId, author: _author, community: _community, ...postData } = post;
+      const serialized = this.postAccess.serializePostResponse(post, viewerId);
+      return {
+        ...postData,
+        ...(serialized.authorId ? { authorId: serialized.authorId } : {}),
+        author: serialized.author,
+        community: post.community
+          ? { name: post.community.name, slug: post.community.slug }
+          : null,
+      };
+    });
 
     return {
       items,
@@ -153,60 +150,17 @@ export class PostsService {
   }
 
   async findOne(id: string, viewerId?: string) {
-    const post = await this.prisma.post.findUnique({
-      where: { id },
-      include: {
-        community: true,
-        author: {
-          select: {
-            id: true,
-            status: true,
-            profile: { select: { visibility: true } },
-          },
-        },
-      },
-    });
-
-    if (!post) {
-      throw new NotFoundException('Post not found');
-    }
-    const authorVisible = post.author.status === 'ACTIVE' && (
-      post.author.profile?.visibility === 'PUBLIC'
-      || post.authorId === viewerId
-    );
-    const communityMember = viewerId && post.community
-      ? await this.prisma.communityMember.findUnique({
-          where: {
-            userId_communityId: {
-              userId: viewerId,
-              communityId: post.community.id,
-            },
-          },
-          select: { id: true },
-        })
-      : null;
-    const mutualConnection = viewerId &&
-      post.author.status === 'ACTIVE' &&
-      post.author.profile?.visibility === 'CONNECTIONS'
-      ? await this.prisma.follow.findFirst({
-          where: {
-            followerId: viewerId,
-            followingId: post.authorId,
-            following: { following: { some: { followingId: viewerId } } },
-          },
-          select: { id: true },
-        })
-      : null;
-    const authorAccessible = authorVisible || Boolean(mutualConnection);
-    const communityVisible = !post.community
-      || post.community.visibility === 'PUBLIC'
-      || Boolean(communityMember);
-    if (!post.published || !authorAccessible || !communityVisible) {
+    const post = await this.postAccess.getAuthorizedPost(id, viewerId);
+    if (!post.published) {
       throw new NotFoundException('Post not found');
     }
 
-    const { author: _author, community: _community, ...publicPost } = post;
-    return publicPost;
+    const serialized = this.postAccess.serializePostResponse(post, viewerId);
+    const { authorId: _authorId, author: _author, community: _community, ...publicPost } = post;
+    return {
+      ...publicPost,
+      ...(serialized.authorId ? { authorId: serialized.authorId } : {}),
+    };
   }
 
   async update(id: string, authorId: string, dto: UpdatePostDto) {

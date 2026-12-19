@@ -31,8 +31,8 @@ describe('RecoveryRetentionService', () => {
   it('scopes retention to recovery records and preserves held cases', async () => {
     process.env.NODE_ENV = 'production';
     process.env.APP_ENV = 'production';
-    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
-    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const deleteMany = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 });
+    const updateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 });
     const transaction = {
       recoveryToken: { deleteMany },
       passwordRecoveryRequest: { deleteMany },
@@ -44,7 +44,7 @@ describe('RecoveryRetentionService', () => {
       mfaLoginChallenge: { deleteMany },
       mfaFactor: { deleteMany },
       stepUpAssertionUse: { deleteMany },
-      $executeRaw: jest.fn().mockResolvedValue(0),
+      $executeRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(0),
     };
     const prisma = {
       $transaction: jest.fn(async (operation: (tx: typeof transaction) => Promise<unknown>) =>
@@ -122,27 +122,30 @@ describe('RecoveryRetentionService', () => {
       { id: 'at-cutoff', updatedAt: cutoff },
       { id: 'newer', updatedAt: new Date(cutoff.getTime() + 1) },
     ];
-    const deleteMany = jest.fn().mockImplementation(({ where }) => {
-      if (!where.updatedAt) return { count: 0 };
+    const deleteMany = jest.fn<(args: {
+      where: { updatedAt?: { lt: Date } };
+    }) => { count: number }>().mockImplementation(({ where }) => {
+      const cutoff = where.updatedAt?.lt;
+      if (!cutoff) return { count: 0 };
       return {
-        count: rows.filter((row) => row.updatedAt < where.updatedAt.lt).length,
+        count: rows.filter((row) => row.updatedAt < cutoff).length,
       };
     });
     const transaction = {
-      recoveryToken: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      passwordRecoveryRequest: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      accountRecoveryEvidence: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      accountRecoveryAppeal: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      recoveryToken: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+      passwordRecoveryRequest: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+      accountRecoveryEvidence: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+      accountRecoveryAppeal: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
       accountRecoveryCase: {
-        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }),
+        deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }),
       },
-      recoveryNotification: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      recoveryNotification: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
       verificationRateLimit: { deleteMany },
-      mfaLoginChallenge: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      mfaFactor: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      stepUpAssertionUse: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-      $executeRaw: jest.fn().mockResolvedValue(0),
+      mfaLoginChallenge: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+      mfaFactor: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+      stepUpAssertionUse: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+      $executeRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(0),
     };
     const prisma = {
       $transaction: jest.fn(async (operation: (tx: typeof transaction) => Promise<unknown>) =>

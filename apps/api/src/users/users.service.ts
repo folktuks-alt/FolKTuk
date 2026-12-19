@@ -296,7 +296,7 @@ export class UsersService {
 
   async updateProfile(userId: string, dto: UpdateProfileDto, sessionId: string, assertion?: string) {
     await this.prisma.$transaction((transaction) =>
-      this.stepUpService.assertActiveInTransaction(
+      this.stepUpService.consumeInTransaction(
         transaction,
         assertion,
         userId,
@@ -309,7 +309,7 @@ export class UsersService {
 
   async getActivity(userId: string, query: UserActivityQueryDto, sessionId: string, assertion?: string) {
     await this.prisma.$transaction((transaction) =>
-      this.stepUpService.assertActiveInTransaction(
+      this.stepUpService.consumeInTransaction(
         transaction,
         assertion,
         userId,

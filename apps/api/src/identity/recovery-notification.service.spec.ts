@@ -4,6 +4,15 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { AuthCryptoService } from './auth-crypto.service';
 import { RecoveryNotificationService } from './recovery-notification.service';
 
+type StoredNotification = {
+  recipientHash: string;
+  ciphertext: string;
+  nonce: string;
+  authTag: string;
+  keyVersion: string;
+  eventType?: string;
+};
+
 describe('RecoveryNotificationService', () => {
   const originalNodeEnv = process.env.NODE_ENV;
   const originalAppEnv = process.env.APP_ENV;
@@ -24,15 +33,15 @@ describe('RecoveryNotificationService', () => {
     },
     attempts = 1,
   ) {
-    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
-    const update = jest.fn().mockResolvedValue({});
-    const sendRecoveryNotice = jest.fn().mockResolvedValue(true);
+    const updateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 });
+    const update = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({});
+    const sendRecoveryNotice = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(true);
     const prisma = {
       recoveryNotification: {
         updateMany,
         update,
-        findMany: jest.fn().mockResolvedValue([{ id: 'notice-1' }]),
-        findUniqueOrThrow: jest.fn().mockResolvedValue({
+        findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([{ id: 'notice-1' }]),
+        findUniqueOrThrow: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
           ciphertext: 'encrypted-payload',
           nonce: 'nonce',
           authTag: 'tag',
@@ -56,7 +65,8 @@ describe('RecoveryNotificationService', () => {
     const crypto = new AuthCryptoService(new ConfigService({
       JWT_SECRET: 'recovery-notification-test-secret-that-is-long-enough',
     }));
-    const create = jest.fn().mockResolvedValue({ id: 'notice-1' });
+    const create = jest.fn<(args: { data: StoredNotification }) => Promise<unknown>>()
+      .mockResolvedValue({ id: 'notice-1' });
     const service = new RecoveryNotificationService(
       { recoveryNotification: { create } } as never,
       crypto,
@@ -88,7 +98,8 @@ describe('RecoveryNotificationService', () => {
     const crypto = new AuthCryptoService(new ConfigService({
       JWT_SECRET: 'recovery-notification-test-secret-that-is-long-enough',
     }));
-    const create = jest.fn().mockResolvedValue({ id: 'notice-2' });
+    const create = jest.fn<(args: { data: StoredNotification }) => Promise<unknown>>()
+      .mockResolvedValue({ id: 'notice-2' });
     const service = new RecoveryNotificationService(
       { recoveryNotification: { create } } as never,
       crypto,

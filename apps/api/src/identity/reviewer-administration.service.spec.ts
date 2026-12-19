@@ -7,23 +7,27 @@ import {
 } from '@prisma/client';
 import { ReviewerAdministrationService } from './reviewer-administration.service';
 
+type DatabaseRow = Record<string, unknown>;
+
 function createHarness() {
   const grant = {
-    findFirst: jest.fn(),
-    findMany: jest.fn(),
-    count: jest.fn(),
-    create: jest.fn(),
-    update: jest.fn(),
+    findFirst: jest.fn<(...args: unknown[]) => Promise<DatabaseRow | null>>(),
+    findMany: jest.fn<(...args: unknown[]) => Promise<DatabaseRow[]>>(),
+    count: jest.fn<(...args: unknown[]) => Promise<number>>(),
+    create: jest.fn<(...args: unknown[]) => Promise<DatabaseRow>>(),
+    update: jest.fn<(...args: unknown[]) => Promise<DatabaseRow>>(),
   };
-  const audit = { create: jest.fn().mockResolvedValue({}) };
-  const user = { findFirst: jest.fn() };
+  const audit = { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) };
+  const user = {
+    findFirst: jest.fn<(...args: unknown[]) => Promise<DatabaseRow | null>>(),
+  };
   const changeRequest = {
-    findFirst: jest.fn(),
-    findMany: jest.fn().mockResolvedValue([]),
-    findUnique: jest.fn(),
-    create: jest.fn(),
-    update: jest.fn(),
-    updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    findFirst: jest.fn<(...args: unknown[]) => Promise<DatabaseRow | null>>(),
+    findMany: jest.fn<(...args: unknown[]) => Promise<DatabaseRow[]>>().mockResolvedValue([]),
+    findUnique: jest.fn<(...args: unknown[]) => Promise<DatabaseRow | null>>(),
+    create: jest.fn<(args: { data: Record<string, unknown> }) => Promise<DatabaseRow>>(),
+    update: jest.fn<(...args: unknown[]) => Promise<DatabaseRow>>(),
+    updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }),
   };
   const transaction = {
     user,
@@ -536,7 +540,11 @@ describe('ReviewerAdministrationService', () => {
     prisma.user.findFirst.mockResolvedValue({ id: 'recipient-1' });
     prisma.recoveryReviewerGrant.findFirst.mockResolvedValue(null);
     let hasPendingRequest = false;
-    transaction.reviewerAdministratorChangeRequest.create.mockImplementation(async ({ data }) => {
+    transaction.reviewerAdministratorChangeRequest.create.mockImplementation(async ({
+      data,
+    }: {
+      data: Record<string, unknown>;
+    }) => {
       if (hasPendingRequest) {
         throw Object.assign(new Error('unique constraint'), { code: 'P2002' });
       }

@@ -8,8 +8,32 @@ const currentEmail = 'current@example.test';
 const proposedEmail = 'new@example.test';
 const expiresAt = new Date(Date.now() + 60_000);
 
+type EmailChangeRequestFixture = {
+  id: string;
+  userId: string;
+  proposedEmail: string | null;
+  status: string;
+  expiresAt: Date;
+  currentConfirmedAt: Date | null;
+  proposedConfirmedAt: Date | null;
+};
+
+type EmailChangeTokenFixture = {
+  id: string;
+  userId: string;
+  emailChangeRequestId: string;
+  emailChangeSide: string;
+};
+
+type EmailChangeRequestResult = EmailChangeRequestFixture | {
+  id: string;
+  expiresAt: Date;
+  status: string;
+  proposedEmail: string | null;
+};
+
 function createHarness() {
-  const pendingRequest = {
+  const pendingRequest: EmailChangeRequestFixture = {
     id: requestId,
     userId,
     proposedEmail,
@@ -19,7 +43,8 @@ function createHarness() {
     proposedConfirmedAt: null as Date | null,
   };
   const consumedChallengeIds = new Set<string>();
-  const queryRaw = jest.fn(async (query: TemplateStringsArray, ...values: unknown[]) => {
+  const queryRaw = jest.fn<(query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>>()
+    .mockImplementation(async (query, ...values) => {
     const sql = query.join(' ');
     if (sql.includes('FROM "EmailChangeRequest"')) return [pendingRequest];
     if (sql.includes('UPDATE "EmailVerificationToken"')) {
@@ -38,35 +63,41 @@ function createHarness() {
       }];
     }
     return [];
-  });
+    });
   const verificationAuditEvent = {
-    create: jest.fn().mockResolvedValue({}),
+    create: jest.fn<(args: { data: Record<string, unknown> }) => Promise<unknown>>()
+      .mockResolvedValue({}),
   };
   const transaction = {
     $queryRaw: queryRaw,
     authSession: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'session-1' }),
     },
     user: {
-      findUnique: jest.fn().mockResolvedValue({ emailVerifiedAt: new Date() }),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ emailVerifiedAt: new Date() }),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }),
     },
     emailChangeRequest: {
-      findMany: jest.fn().mockResolvedValue([]),
-      findFirst: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockResolvedValue({ id: requestId, expiresAt }),
-      update: jest.fn().mockResolvedValue({}),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([]),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
+      create: jest.fn<(args: {
+        data: { expiresAt: Date; proposedEmail: string };
+      }) => Promise<EmailChangeRequestResult>>().mockResolvedValue(pendingRequest),
+      update: jest.fn<(args: {
+        where: { id: string };
+        data: Record<string, unknown>;
+      }) => Promise<EmailChangeRequestResult | null>>().mockResolvedValue(pendingRequest),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }),
     },
     emailVerificationToken: {
-      createMany: jest.fn().mockResolvedValue({ count: 2 }),
-      findUnique: jest.fn(),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      createMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 2 }),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<EmailChangeTokenFixture | null>>(),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }),
     },
     verificationAuditEvent,
   };
   const prisma = {
-    $queryRaw: jest.fn().mockResolvedValue([{ attempts: 1 }]),
+    $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([{ attempts: 1 }]),
     $transaction: jest.fn(async (operation: (tx: typeof transaction) => Promise<unknown>) =>
       operation(transaction),
     ),
@@ -75,12 +106,12 @@ function createHarness() {
     verificationAuditEvent,
   };
   const verificationEmailService = {
-    send: jest.fn().mockResolvedValue(true),
-    sendEmailChangeConfirmation: jest.fn().mockResolvedValue(true),
-    sendEmailChangeNotice: jest.fn().mockResolvedValue(true),
+    send: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(true),
+    sendEmailChangeConfirmation: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(true),
+    sendEmailChangeNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(true),
   };
   const authSessionService = {
-    revokeUserSessionsWithinTransaction: jest.fn().mockResolvedValue({ count: 2 }),
+    revokeUserSessionsWithinTransaction: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 2 }),
   };
   const accountLifecycleService = {
     reactivateAfterLogin: jest.fn(),
@@ -92,9 +123,9 @@ function createHarness() {
     { hashValue: jest.fn().mockReturnValue('purpose-separated-hmac') } as never,
     accountLifecycleService as never,
     {
-      consumeStepUpInTransaction: jest.fn().mockResolvedValue(undefined),
+      consumeStepUpInTransaction: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined),
     } as never,
-    { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+    { enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }) } as never,
   );
   return {
     service,
@@ -199,7 +230,9 @@ describe('IdentityService email changes', () => {
     transaction.emailChangeRequest.findFirst.mockImplementation(async () =>
       activeRequest?.status === 'PENDING' ? activeRequest : null,
     );
-    transaction.emailChangeRequest.create.mockImplementation(async ({ data }) => {
+    transaction.emailChangeRequest.create.mockImplementation(async ({ data }: {
+      data: { expiresAt: Date; proposedEmail: string };
+    }) => {
       activeRequest = {
         id: `change-request-${++requestNumber}`,
         expiresAt: data.expiresAt,
@@ -208,7 +241,13 @@ describe('IdentityService email changes', () => {
       };
       return activeRequest;
     });
-    transaction.emailChangeRequest.update.mockImplementation(async ({ where, data }) => {
+    transaction.emailChangeRequest.update.mockImplementation(async ({
+      where,
+      data,
+    }: {
+      where: { id: string };
+      data: Record<string, unknown>;
+    }) => {
       if (activeRequest?.id === where.id) {
         activeRequest = { ...activeRequest, ...data };
       }
@@ -216,7 +255,7 @@ describe('IdentityService email changes', () => {
     });
 
     let transactionQueue = Promise.resolve();
-    prisma.$transaction.mockImplementation(async (operation) => {
+    prisma.$transaction.mockImplementation(async (operation: (tx: typeof transaction) => Promise<unknown>) => {
       const previous = transactionQueue;
       let release!: () => void;
       transactionQueue = new Promise<void>((resolve) => { release = resolve; });

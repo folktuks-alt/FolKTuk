@@ -34,9 +34,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function matches(row: Record<string, unknown>, where: Record<string, unknown>) {
+function matches(row: object, where: Record<string, unknown>) {
   return Object.entries(where).every(([field, expected]) => {
-    const actual = row[field];
+    const actual = Object.entries(row).find(([key]) => key === field)?.[1];
     if (!isRecord(expected)) return actual === expected;
     if ('in' in expected && Array.isArray(expected.in)) {
       return expected.in.includes(actual);

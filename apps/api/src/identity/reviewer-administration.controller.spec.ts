@@ -17,7 +17,7 @@ describe('ReviewerAdministrationController authorization', () => {
 describe('ReviewerAdministrationController ordinary grant directory', () => {
   it('passes the principal and validated query to the service', async () => {
     const service = {
-      listOrdinaryGrants: jest.fn().mockResolvedValue({
+      listOrdinaryGrants: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         items: [],
         nextCursor: null,
       }),
@@ -49,7 +49,7 @@ describe('ReviewerAdministrationController ordinary grant directory', () => {
 describe('ReviewerAdministrationController administrator change-request directory', () => {
   it('passes the principal and validated query to the service', async () => {
     const service = {
-      listAdministratorChangeRequests: jest.fn().mockResolvedValue({
+      listAdministratorChangeRequests: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         items: [],
         nextCursor: null,
       }),

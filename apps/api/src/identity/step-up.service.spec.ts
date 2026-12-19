@@ -5,16 +5,20 @@ import { StepUpService } from './step-up.service';
 function createHarness() {
   const transaction = {
     authSession: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }),
+      findFirst: jest
+        .fn<(args: unknown) => Promise<{ id: string } | null>>()
+        .mockResolvedValue({ id: 'session-1' }),
     },
     stepUpAssertionUse: {
-      create: jest.fn().mockResolvedValue({}),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      create: jest.fn<(args: unknown) => Promise<Record<string, unknown>>>().mockResolvedValue({}),
+      updateMany: jest.fn<(args: unknown) => Promise<{ count: number }>>().mockResolvedValue({ count: 1 }),
     },
   };
   const jwtService = {
-    signAsync: jest.fn().mockResolvedValue('signed-assertion'),
-    verifyAsync: jest.fn().mockResolvedValue({
+    signAsync: jest
+      .fn<(payload: Record<string, unknown>, options?: Record<string, unknown>) => Promise<string>>()
+      .mockResolvedValue('signed-assertion'),
+    verifyAsync: jest.fn<(token: string, options?: Record<string, unknown>) => Promise<Record<string, unknown>>>().mockResolvedValue({
       sub: 'user-1',
       sid: 'session-1',
       scope: 'mfa.disable',
@@ -147,6 +151,97 @@ describe('StepUpService', () => {
       'mfa.disable',
     )).rejects.toBeInstanceOf(ForbiddenException);
     expect(jwtService.verifyAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows only one concurrent use of a profile-settings assertion', async () => {
+    const { transaction, jwtService, service } = createHarness();
+    jwtService.verifyAsync.mockResolvedValue({
+      sub: 'user-1',
+      sid: 'session-1',
+      scope: 'profile.settings.access',
+      resource: 'user-1',
+      jti: 'profile-token',
+      exp: Math.floor(Date.now() / 1000) + 300,
+      purpose: 'step_up',
+    });
+    transaction.stepUpAssertionUse.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+
+    const attempts = await Promise.allSettled([
+      service.consumeInTransaction(
+        transaction as never,
+        'profile-assertion',
+        'user-1',
+        'session-1',
+        'profile.settings.access',
+      ),
+      service.consumeInTransaction(
+        transaction as never,
+        'profile-assertion',
+        'user-1',
+        'session-1',
+        'profile.settings.access',
+      ),
+    ]);
+
+    expect(attempts.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(attempts.filter(({ status }) => status === 'rejected')).toHaveLength(1);
+    expect(transaction.stepUpAssertionUse.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows a newly issued profile assertion after the prior assertion is consumed', async () => {
+    const { transaction, jwtService, service } = createHarness();
+    const now = new Date();
+    const claims = {
+      sub: 'user-1',
+      sid: 'session-1',
+      scope: 'profile.settings.access',
+      resource: 'user-1',
+      exp: Math.floor(now.getTime() / 1000) + 300,
+      purpose: 'step_up' as const,
+    };
+    jwtService.signAsync
+      .mockResolvedValueOnce('first-profile-assertion')
+      .mockResolvedValueOnce('second-profile-assertion');
+    jwtService.verifyAsync
+      .mockResolvedValueOnce({ ...claims, jti: 'first-token' })
+      .mockResolvedValueOnce({ ...claims, jti: 'second-token' });
+
+    await expect(service.createInTransaction(
+      transaction as never,
+      'user-1',
+      'session-1',
+      'profile.settings.access',
+      now,
+    )).resolves.toMatchObject({ assertion: 'first-profile-assertion' });
+    await expect(service.consumeInTransaction(
+      transaction as never,
+      'first-profile-assertion',
+      'user-1',
+      'session-1',
+      'profile.settings.access',
+      now,
+    )).resolves.toBeUndefined();
+
+    await expect(service.createInTransaction(
+      transaction as never,
+      'user-1',
+      'session-1',
+      'profile.settings.access',
+      now,
+    )).resolves.toMatchObject({ assertion: 'second-profile-assertion' });
+    await expect(service.consumeInTransaction(
+      transaction as never,
+      'second-profile-assertion',
+      'user-1',
+      'session-1',
+      'profile.settings.access',
+      now,
+    )).resolves.toBeUndefined();
+
+    expect(transaction.stepUpAssertionUse.create).toHaveBeenCalledTimes(2);
+    expect(transaction.stepUpAssertionUse.updateMany).toHaveBeenCalledTimes(2);
   });
 
   it('rejects missing and malformed assertions', async () => {

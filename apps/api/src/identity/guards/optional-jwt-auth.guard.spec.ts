@@ -11,9 +11,9 @@ function context(request: { headers: { authorization?: string }; user?: unknown 
 
 describe('OptionalJwtAuthGuard', () => {
   const prisma = {
-    authSession: { findFirst: jest.fn().mockResolvedValue({ id: 's1' }) },
+    authSession: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 's1' }) },
     policyAcceptance: {
-      findMany: jest.fn().mockResolvedValue(
+      findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(
         REQUIRED_POLICIES.map(({ policyId, version }) => ({ policyId, version })),
       ),
     },
@@ -40,8 +40,11 @@ describe('OptionalJwtAuthGuard', () => {
 
   it('populates the viewer only for an eligible session with current policy acceptance', async () => {
     const user = { userId: 'u1', email: 'user@example.com', sid: 's1' };
-    const verifyAsync = jest.fn().mockResolvedValue(user);
-    const request = { headers: { authorization: 'Bearer valid-token' } };
+    const verifyAsync = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(user);
+    const request: {
+      headers: { authorization: string };
+      user?: { userId: string; email: string; sid: string };
+    } = { headers: { authorization: 'Bearer valid-token' } };
     const guard = new OptionalJwtAuthGuard({ verifyAsync } as never, prisma as never);
 
     await expect(guard.canActivate(context(request))).resolves.toBe(true);
@@ -66,7 +69,7 @@ describe('OptionalJwtAuthGuard', () => {
     const user = { userId: 'u1', email: 'user@example.com', sid: 's1' };
     const request = { headers: { authorization: 'Bearer valid-token' } };
     const guard = new OptionalJwtAuthGuard(
-      { verifyAsync: jest.fn().mockResolvedValue(user) } as never,
+      { verifyAsync: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(user) } as never,
       prisma as never,
     );
 
@@ -86,7 +89,7 @@ describe('OptionalJwtAuthGuard', () => {
     };
     const guard = new OptionalJwtAuthGuard(
       {
-        verifyAsync: jest.fn().mockResolvedValue({
+        verifyAsync: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
           userId: 'u1',
           email: 'user@example.com',
           sid: 's1',
@@ -104,7 +107,7 @@ describe('OptionalJwtAuthGuard', () => {
   });
 
   it.each(['invalid-token', 'expired-token'])('rejects an %s', async (token) => {
-    const verifyAsync = jest.fn().mockRejectedValue(new Error('invalid'));
+    const verifyAsync = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockRejectedValue(new Error('invalid'));
     const request = { headers: { authorization: `Bearer ${token}` } };
     const guard = new OptionalJwtAuthGuard({ verifyAsync } as never, prisma as never);
 

@@ -47,9 +47,29 @@ async function mockSignedInProfile(page: import('@playwright/test').Page) {
     route.fulfill({ json: { enabled: false, enrollmentPending: false, activatedAt: null } }),
   );
   await page.route('**/identity/sessions', (route) => route.fulfill({ json: [] }));
+  await page.route('**/identity/mfa/step-up', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      action: 'profile.settings.access',
+      password: 'correct-password',
+    });
+    return route.fulfill({
+      json: {
+        assertion: 'profile-settings-step-up',
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      },
+    });
+  });
   await page.route('**/users/me/activity?*', (route) =>
     route.fulfill({ json: { ...user, posts: { data: [], nextCursor: null }, comments: [], postLikes: [], commentLikes: [] } }),
   );
+}
+
+async function openAccountManagement(page: import('@playwright/test').Page) {
+  await expect(page.getByRole('heading', { name: 'Confirm access to Profile Settings' })).toBeVisible();
+  await page.getByLabel('Current password', { exact: true }).fill('correct-password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Profile Settings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Account Management' }).click();
 }
 
 async function openHydratedPage(page: import('@playwright/test').Page, path: string) {
@@ -57,7 +77,7 @@ async function openHydratedPage(page: import('@playwright/test').Page, path: str
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect(page.getByLabel('Email or Folk ID')).toBeVisible();
-  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
 }
 
 test.describe('account management', () => {
@@ -65,9 +85,10 @@ test.describe('account management', () => {
     await mockSignedInProfile(page);
     await openHydratedPage(page, '/login');
     await page.getByLabel('Email or Folk ID').fill('person@example.test');
-    await page.getByLabel('Password').fill('correct-password');
+    await page.getByLabel('Password', { exact: true }).fill('correct-password');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.waitForURL(/\/profile\?accountLifecycleAction=reactivated$/);
+    await openAccountManagement(page);
     await page.getByRole('button', { name: 'Deactivate account' }).click();
     await expect(page.getByRole('dialog')).toContainText('Your account and content will be hidden');
     await page.getByRole('dialog').getByLabel('Current password').fill('correct-password');
@@ -89,9 +110,10 @@ test.describe('account management', () => {
     await mockSignedInProfile(page);
     await openHydratedPage(page, '/login');
     await page.getByLabel('Email or Folk ID').fill('person@example.test');
-    await page.getByLabel('Password').fill('correct-password');
+    await page.getByLabel('Password', { exact: true }).fill('correct-password');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.waitForURL(/\/profile\?accountLifecycleAction=reactivated$/);
+    await openAccountManagement(page);
     await page.getByRole('button', { name: 'Delete account' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('30-day cancellation period');
@@ -148,12 +170,25 @@ test.describe('account management', () => {
     await page.route('**/users/me/activity?*', (route) =>
       route.fulfill({ json: { ...user, posts: { data: [], nextCursor: null }, comments: [], postLikes: [], commentLikes: [] } }),
     );
+    await page.route('**/identity/mfa/step-up', (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        action: 'profile.settings.access',
+        password: 'correct-password',
+      });
+      return route.fulfill({
+        json: {
+          assertion: 'profile-settings-step-up',
+          expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+        },
+      });
+    });
 
     await openHydratedPage(page, '/login');
     await page.getByLabel('Email or Folk ID').fill('person@example.test');
-    await page.getByLabel('Password').fill('correct-password');
+    await page.getByLabel('Password', { exact: true }).fill('correct-password');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.waitForURL(/\/profile\?accountLifecycleAction=deletion_cancelled$/);
+    await openAccountManagement(page);
     await expect(page.getByText(
       'Your deletion request was cancelled and your account is active again.',
       { exact: true },

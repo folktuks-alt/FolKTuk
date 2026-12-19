@@ -87,8 +87,8 @@ describe('AuditRetentionService', () => {
     const now = new Date('2026-11-07T12:00:00.000Z');
     jest.useFakeTimers();
     jest.setSystemTime(now);
-    const deleteMany = jest.fn().mockResolvedValue({ count: 2 });
-    const deleteVerification = jest.fn().mockResolvedValue({ count: 3 });
+    const deleteMany = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 2 });
+    const deleteVerification = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 3 });
     const logger = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     const service = new AuditRetentionService({
       authAuditEvent: { deleteMany },
@@ -122,12 +122,14 @@ describe('AuditRetentionService', () => {
     jest.useFakeTimers();
     jest.setSystemTime(now);
     const cutoffEvent = { createdAt: cutoff };
-    const deleteMany = jest.fn().mockImplementation(({ where }) => ({
+    const deleteMany = jest.fn<(args: {
+      where: { createdAt: { lt: Date } };
+    }) => { count: number }>().mockImplementation(({ where }) => ({
       count: [cutoffEvent].filter((event) => event.createdAt < where.createdAt.lt).length,
     }));
     const service = new AuditRetentionService({
       authAuditEvent: { deleteMany },
-      verificationAuditEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      verificationAuditEvent: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
     } as never);
 
     await service.handleAuditCleanup();
@@ -140,12 +142,12 @@ describe('AuditRetentionService', () => {
 
   it('logs and rethrows cleanup failures without logging success', async () => {
     const failure = new Error('database unavailable');
-    const deleteMany = jest.fn().mockRejectedValue(failure);
+    const deleteMany = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockRejectedValue(failure);
     const errorLogger = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const successLogger = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     const service = new AuditRetentionService({
       authAuditEvent: { deleteMany },
-      verificationAuditEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      verificationAuditEvent: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
     } as never);
 
     await expect(service.handleAuditCleanup()).rejects.toBe(failure);

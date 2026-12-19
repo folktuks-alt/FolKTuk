@@ -25,26 +25,26 @@ function createService(status = 'ACTIVE', deletionScheduledAt: Date | null = nul
       }),
       delete: jest.fn(async () => undefined),
     },
-    authSession: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    authRefreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    accountLifecycleAuditEvent: { create: jest.fn().mockResolvedValue({}) },
+    authSession: { updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }) },
+    authRefreshToken: { updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }) },
+    accountLifecycleAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) },
     accountLegalHold: {
-      findFirst: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockResolvedValue({
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         id: 'hold-1',
         userId,
         reason: AccountLegalHoldReason.LEGAL_PROCESS,
         createdAt: new Date(),
       }),
-      update: jest.fn().mockResolvedValue({ id: 'hold-1', releasedAt: new Date() }),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      update: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'hold-1', releasedAt: new Date() }),
+      deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }),
     },
-    passwordRecoveryRequest: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    accountRecoveryCase: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    mfaLoginChallenge: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    mfaBackupCode: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    mfaFactor: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    stepUpAssertionUse: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    passwordRecoveryRequest: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+    accountRecoveryCase: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+    mfaLoginChallenge: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+    mfaBackupCode: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+    mfaFactor: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
+    stepUpAssertionUse: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 0 }) },
   };
   const prisma = {
     user: {
@@ -54,17 +54,17 @@ function createService(status = 'ACTIVE', deletionScheduledAt: Date | null = nul
       })),
       findMany: jest.fn(),
     },
-    accountLifecycleAuditEvent: { create: jest.fn().mockResolvedValue({}) },
+    accountLifecycleAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) },
     accountLegalHold: { deleteMany: jest.fn() },
     $transaction: jest.fn(async (operation: (tx: typeof transaction) => Promise<unknown>) =>
       operation(transaction),
     ),
   };
   const authSessionService = {
-    revokeUserSessionsWithinTransaction: jest.fn().mockResolvedValue(undefined),
+    revokeUserSessionsWithinTransaction: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined),
   };
   const verificationEmailService = {
-    sendAccountLifecycleNotice: jest.fn().mockResolvedValue(true),
+    sendAccountLifecycleNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(true),
   };
   const service = new AccountLifecycleService(
     prisma as never,

@@ -4,23 +4,49 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PostsGateway } from '../posts/posts.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 import { IdentityService } from '../identity/identity.service';
+import { StepUpService } from '../identity/step-up.service';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 describe('UsersService', () => {
   let service: UsersService;
   const prisma = {
-    profile: { update: jest.fn() },
-    user: { findUnique: jest.fn() },
-    post: { findMany: jest.fn(), count: jest.fn() },
-    follow: { findUnique: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn(), findMany: jest.fn(), count: jest.fn() },
-    $transaction: jest.fn(),
+    profile: {
+      update: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>>>(),
+    },
+    user: {
+      findUnique: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown> | null>>(),
+    },
+    post: {
+      findMany: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>[]>>(),
+      count: jest.fn<(...args: unknown[]) => Promise<number>>(),
+    },
+    follow: {
+      findUnique: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown> | null>>(),
+      upsert: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>>>(),
+      deleteMany: jest.fn<(...args: unknown[]) => Promise<{ count: number }>>(),
+      findMany: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>[]>>(),
+      count: jest.fn<(...args: unknown[]) => Promise<number>>(),
+    },
+    $transaction: jest.fn(
+      async (operation: (transaction: never) => Promise<unknown>) => operation({} as never),
+    ),
   };
   const gateway = { emitNotification: jest.fn() };
-  const notifications = { create: jest.fn() };
-  const identity = { updateProfile: jest.fn() };
+  const notifications = {
+    create: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>>>(),
+  };
+  const identity = {
+    updateProfile: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>>>(),
+  };
+  const stepUp = {
+    consumeInTransaction: jest
+      .fn<(transaction: unknown, assertion: string | undefined, userId: string, sessionId: string, action: string) => Promise<void>>()
+      .mockResolvedValue(undefined),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    stepUp.consumeInTransaction.mockResolvedValue(undefined);
     const module = await Test.createTestingModule({
       providers: [
         UsersService,
@@ -28,6 +54,7 @@ describe('UsersService', () => {
         { provide: PostsGateway, useValue: gateway },
         { provide: NotificationsService, useValue: notifications },
         { provide: IdentityService, useValue: identity },
+        { provide: StepUpService, useValue: stepUp },
       ],
     }).compile();
     service = module.get(UsersService);
@@ -45,13 +72,33 @@ describe('UsersService', () => {
       legalName: 'Alex Example',
       interests: ['Music'],
       visibility: 'PRIVATE',
-    })).resolves.toBe(updatedUser);
+    }, 'session-1', 'profile-assertion')).resolves.toBe(updatedUser);
+    expect(stepUp.consumeInTransaction).toHaveBeenCalledWith(
+      expect.any(Object),
+      'profile-assertion',
+      'u1',
+      'session-1',
+      'profile.settings.access',
+    );
     expect(identity.updateProfile).toHaveBeenCalledWith('u1', {
       displayName: 'Alex',
       legalName: 'Alex Example',
       interests: ['Music'],
       visibility: 'PRIVATE',
     });
+  });
+
+  it('does not update a profile when the step-up assertion is inactive', async () => {
+    stepUp.consumeInTransaction.mockRejectedValue(new Error('Fresh authentication is required.'));
+
+    await expect(service.updateProfile(
+      'u1',
+      { displayName: 'Alex' },
+      'session-1',
+      'expired-assertion',
+    )).rejects.toThrow('Fresh authentication is required.');
+
+    expect(identity.updateProfile).not.toHaveBeenCalled();
   });
 
   it('creates a follow, increments the target count, and notifies the target', async () => {

@@ -1,12 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { PostAccessService } from '../posts/post-access.service';
 
 type SearchType = 'all' | 'posts' | 'communities' | 'tags';
 
 @Injectable()
 export class SearchService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly postAccess: PostAccessService,
+  ) {}
 
   async search(query: string, type: SearchType, viewerId?: string) {
     const q = query.trim();
@@ -27,27 +31,7 @@ export class SearchService {
                   : []),
               ],
             },
-            {
-              OR: [
-                { author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } } },
-                ...(viewerId
-                  ? [
-                      { authorId: viewerId },
-                      {
-                        author: {
-                          profile: {
-                            visibility: 'CONNECTIONS',
-                            user: {
-                              followers: { some: { followerId: viewerId } },
-                              following: { some: { followingId: viewerId } },
-                            },
-                          },
-                        },
-                      },
-                    ]
-                  : []),
-              ],
-            },
+            { OR: this.postAccess.publicOrOwnerAuthorConditions(viewerId) },
           ],
           OR: [
             { title: { contains: q, mode: 'insensitive' } },
@@ -60,10 +44,12 @@ export class SearchService {
           author: {
             select: {
               id: true,
+              status: true,
               profile: {
                 select: {
                   username: true,
                   displayName: true,
+                  visibility: true,
                   representationType: true,
                   organizationName: true,
                   bio: true,
@@ -74,16 +60,17 @@ export class SearchService {
               },
             },
           },
-          community: { select: { name: true, slug: true } },
+          community: { select: { id: true, name: true, slug: true, visibility: true } },
           likes: { select: { id: true, userId: true } },
         },
       }),
       type === 'posts' || type === 'tags' ? [] : this.prisma.community.findMany({
         where: {
+          visibility: 'PUBLIC',
           OR: [
             { name: { contains: q, mode: 'insensitive' } },
             { description: { contains: q, mode: 'insensitive' } },
-            { visibility: 'PUBLIC', topics: { has: q.toLowerCase() } },
+            { topics: { has: q.toLowerCase() } },
           ],
         } as Prisma.CommunityWhereInput,
         orderBy: { createdAt: 'desc' },
@@ -146,7 +133,20 @@ export class SearchService {
       this.extractTags(q),
     ]);
 
-    return { query: q, type, posts, communities, users, tags };
+    const visiblePosts = posts.map((post) => {
+      const { authorId: _authorId, author: _author, community: _community, ...postData } = post;
+      const serialized = this.postAccess.serializePostResponse(post, viewerId);
+      return {
+        ...postData,
+        ...(serialized.authorId ? { authorId: serialized.authorId } : {}),
+        author: serialized.author,
+        community: post.community
+          ? { name: post.community.name, slug: post.community.slug }
+          : null,
+      };
+    });
+
+    return { query: q, type, posts: visiblePosts, communities, users, tags };
   }
 
   async trendingTags() {

@@ -443,9 +443,9 @@ M1-062 is **IMPLEMENTED AND VERIFIED** for first-release source and guarded Test
 ## 2026-11-29 Profile Settings reconciliation
 
 - **Approved UI scope:** Profile Settings uses exactly Personal Information, Profile Photo, Folk ID, Contact Information, Password & Security, Privacy Settings and Account Management in that order. Sections begin collapsed and the existing frontend uses mutually exclusive expansion.
-- **Password gate:** The signed-in `/profile` route requires password re-authentication through `/identity/mfa/step-up`, with an optional MFA or backup code when enabled. The backend issues a five-minute, purpose-bound assertion scoped to the user, active session and `profile.settings.access` resource. Protected activity and profile-update operations re-check that assertion and the active session.
-- **Concrete reconciliation correction:** `PATCH /identity/profile`, a compatibility owner-update route, previously lacked step-up enforcement. It now accepts `X-Step-Up-Assertion` and calls the same active assertion validation used by `PATCH /users/me`.
-- **UI correction:** Profile Settings now invalidates the local re-authenticated state when the assertion expires and provides Cancel/reset behavior for Personal Information, Profile Photo, Folk ID and Privacy Settings without changing nested security, lifecycle, export or verification workflows.
+- **Password gate:** The signed-in `/profile` route requires password re-authentication through `/identity/mfa/step-up`, with an optional MFA or backup code when enabled. Each protected activity read or profile update requires its own five-minute, purpose-bound assertion scoped to the user, active session and `profile.settings.access` resource; the API atomically consumes it for that operation.
+- **Concrete reconciliation correction:** The primary `/users/me` update, protected activity read and compatibility `PATCH /identity/profile` update consume their own assertions and verify the active session. Each later profile operation requires fresh verification.
+- **UI correction:** The initial activity read consumes the access assertion, and every Profile Settings save requests fresh password/MFA verification. The page invalidates local re-authenticated state at expiry and provides Cancel/reset behavior for Personal Information, Profile Photo, Folk ID and Privacy Settings without changing nested security, lifecycle, export or verification workflows.
 - **Verification boundary:** Focused unit/browser checks are recorded only after execution. No database, migration, deployment, email, SMS or server-started background operation was performed for this reconciliation.
 - **Remaining items:** The Profile Folk ID cooldown migration remains unapplied unless separately authorized, live persistence remains outstanding, and deployment/provider conditions are unchanged.
 
@@ -702,3 +702,246 @@ This work followed the approved Phase 4A to Phase 4B sequence. It made only loca
 - Existing source worktrees and branches were not deleted, reset, cleaned, or retired.
 - No Neon, Staging, Test, Development or Production database was accessed.
 - No migration command, rehearsal execution, workflow dispatch, deployment, cloud, or infrastructure change occurred.
+
+## 2026-12-17 staging-integration controlled integration
+
+### A. Work performed in this session
+
+- Confirmed canonical HEAD `db7fc51d51939bcfb4c33a36ed420bf50f02c214` before integration.
+- Confirmed staging-integration HEAD `51561a658e9b82c27b55bff7b6eb5229a346a617` and its existing dirty/untracked state.
+- Verified the preservation manifest SHA-256 remained `b4ff0c79876af2044d694d74fa9ee6e8008963a661ba4a743c8366978844dd67`.
+- Integrated 20 source-only files with no canonical equivalent, including MFA DTO/crypto/TOTP/refresh helpers, JWT guard tests, post-access implementation/tests, public-profile DTO, security settings UI, realtime socket, rehearsal compose, and staging-origin validation scripts.
+- Used three-way conflict analysis for differing tracked source/canonical files. Conflicts were preserved rather than overwritten so newer canonical implementation and security behavior remain intact.
+- Did not integrate the modified historical Component 6 migration, Playwright artifacts, generated TypeScript build-info, or test-result artifacts.
+- Validation passed API lint, Prisma generate, API build, web lint, 12/12 post-access tests, 4/4 staging-origin tests, and JavaScript syntax checks.
+
+### B. Workstream status register
+
+| Workstream | Current status | Completed in this session | Remaining actions | Blockers/dependencies |
+|---|---|---|---|---|
+| GitHub Actions PostgreSQL 18 Migration Rehearsal | In progress; replay not run | Canonical rehearsal tooling remains reconciled; staging-origin validation was integrated | Obtain separate dispatch authorization and migration-adoption approval | Replay and database evidence remain outstanding |
+| Controlled Git Worktree Reconsolidation | In progress; staging-integration source-only work integrated | MFA, post-access, web security, and staging validation source-only files integrated | Reconcile remaining tracked source/canonical conflicts in separate functional batches | Source/canonical implementations differ in Identity, posts, privacy, infrastructure and docs |
+
+### C. Agreed plan and sequence
+
+Phase 5A continued directly from the Phase 4B canonical state. No broad re-review was repeated. Genuine source/canonical conflict resolutions were left for specific implementation evidence because an overwrite would risk losing canonical security or approved behavior.
+
+### D. Outstanding tasks and next action
+
+1. Reconcile remaining tracked source/canonical feature conflicts in bounded batches.
+2. Reconcile infrastructure and documentation conflicts after explicit file-level evidence review.
+3. Obtain approval before Git staging, commits, pushes, database operations, workflow dispatch or worktree retirement.
+
+**Next action:** Await the next approved reconciliation batch or authorization to resolve specific conflict groups.
+
+### E. Decisions and approvals required
+
+- No product or security decision was changed.
+- Tracked source/canonical conflict resolution remains evidence-based.
+- PostgreSQL 18 dispatch and migration adoption remain separately authorized.
+- Git staging/commits/pushes remain outside this task.
+- Worktree retirement remains separately authorized.
+
+### F. Preservation and integrity
+
+- The staging-integration worktree remains dirty at HEAD `51561a658e9b82c27b55bff7b6eb5229a346a617`; no source file was changed.
+- The preservation snapshot remains unchanged.
+- The modified historical Component 6 source copy was not integrated or changed.
+- No database was accessed, no migration executed, no workflow dispatched, and no cloud or infrastructure setting changed.
+
+## 2026-12-18 Phase 5B functional integration
+
+### A. Reconciled application behavior
+
+- Canonical HEAD remains `db7fc51d51939bcfb4c33a36ed420bf50f02c214`; Phase 5A work and all unrelated working-tree changes were preserved. No commit was created.
+- The canonical Identity/MFA/session implementation was retained rather than replaced with the older source implementation. Canonical verification, policy acceptance, account lifecycle, step-up, session revocation, audit, and keyring protections remain authoritative.
+- The Phase 5A `PostAccessService` is now registered and used by post feed/direct lookup, community post listing, and post search. It applies the existing active-author, public/owner, and mutual-`CONNECTIONS` rules consistently. One-way follows do not grant access.
+- Restricted author identities are redacted in post feed, search, and community-post responses for private communities. Private-community membership alone does not bypass the author’s profile visibility.
+- Community browse and community search now return public communities only. Private-community direct joining is denied by the API, and the community page no longer offers a Join action to a non-member. Existing non-member detail previews remain unchanged and return no posts, topics, or rules.
+- Existing comment, reaction, and notification privacy checks were inspected and retained. The canonical WebSocket gateway was retained: it authenticates through the JWT guard, revalidates session/policy state on packet activity and outbound delivery, and scopes notifications to the intended user.
+- The shared realtime socket helper is now used by the feed, post cards, and notification bell. Authentication token changes update/reconnect the socket; logout disconnects it; component cleanup removes only its own event listeners.
+- No schema or migration changes were made.
+
+### B. Refresh-successor key decision
+
+- The canonical JWT-derived, purpose-separated refresh-successor encryption design is retained, as explicitly directed by the user. No `AUTH_REFRESH_RETRY_*` configuration or Staging/Production secret-management requirement was added.
+- The source alternative offers independently rotatable refresh-retry keys and binds encrypted successors to the session, prior token hash, and idempotency key with authenticated additional data. Adoption would require versioned/backward-compatible decryption, environment validation and examples, an approved key provisioning/rotation procedure, and focused migration/compatibility tests. This is a separate future security-design decision; no keys were provisioned or changed.
+
+### C. Verification and limits
+
+- Focused API unit verification passed: 7 suites / 42 tests across post access, post feed, community access, search, comments, reactions, and WebSocket gateway behavior.
+- API TypeScript lint and Nest build passed. Web TypeScript lint and Next.js production build passed.
+- No database-backed integration test was run; no database, migration, external provider, workflow, cloud setting, or deployment was accessed.
+- The separate refresh-retry key ring was not integrated. The source worktree and preservation snapshot were not modified; the source HEAD remains `51561a658e9b82c27b55bff7b6eb5229a346a617`.
+- No staging, commit, push, merge, or worktree-retirement operation was performed.
+
+### D. Remaining reconciliation
+
+- Phase 5B application reconciliation is complete for the inspected identity, posts/privacy/access, community/search, and realtime surfaces.
+- Infrastructure and remaining documentation reconciliation are still pending; the PostgreSQL 18 rehearsal remains unexecuted and separately authorized.
+- Before changing private-community non-member detail previews from the existing limited-preview behavior to the source version’s 404 behavior, confirm the approved visibility contract. That source behavior was not adopted because it would change the existing canonical response contract.
+
+## 2026-12-17 Phase 5C preservation recovery and source reconciliation
+
+### A. Preservation recovery
+
+- The previously reported 21 missing snapshot copies were a Windows long-path verification false positive: `Test-Path` could not resolve the deep paths. Long-path-aware SHA-256 verification established that all 76 original manifest copies already existed and matched their recorded hashes. No original copy needed restoration, and none was overwritten or removed.
+- The additional untracked source migration [`20261127110000_add_folk_id_change_tracking/migration.sql`](../../apps/api/prisma/migrations/20261127110000_add_folk_id_change_tracking/migration.sql) was absent from the original manifest by path and hash. Its SHA-256, `c0146d0b3c31899de54c3ea80cb4eba0a1a576adf05a1a7b356f68625c4f3b22`, matches the tracked canonical migration. Git history records it in `d91e8e34` and `277fa849`. A supplemental copy and recovery record were added under `supplemental-recovery-20261217/`; the original manifest and checksum were not changed.
+- Five staging-integration source entries differ from the original manifest's recorded source hashes, but their current contents are byte-identical to canonical: the PostgreSQL 18 rehearsal workflow, migration inventory and MFA migration specs, rehearsal script, and rehearsal utility spec. The source worktree was left untouched.
+
+### B. Phase 5C source reconciliation
+
+- No WebSocket-review files required integration. Its gateway, authentication, comment, reaction, test and lockfile behavior is already present in canonical; the differing gateway origin normalization and shared post-access/privacy implementation are stronger in canonical.
+- No staging-baseline files required integration. Its 17 migration files, Staging migration workflow, Staging Compose file and health controller are already present in canonical. Its remaining identity, Prisma and staging-runtime variants are older or less restrictive; its database and operational documentation contains superseded or less complete environment-status statements. Canonical schema constraints, session/MFA fields and `Profile.folkIdChangedAt` were retained.
+- The PostgreSQL 18 publication commit `277fa849` is an ancestor of canonical HEAD, and the publication worktree is clean. No publication files were reapplied.
+
+### C. Verification and boundaries
+
+- Preservation verification passed: 76/76 original snapshot copies exist and match their manifest SHA-256 values; the supplemental migration copy matches its recovery record; `manifest.json` remains at SHA-256 `b4ff0c79876af2044d694d74fa9ee6e8008963a661ba4a743c8366978844dd67`, matching `manifest.sha256`.
+- API lint and build passed. Focused API verification passed: 12 suites / 100 tests. Web lint and production build passed. `git diff --check` passed. No schema changes were made, so Prisma generation/validation was not rerun.
+- Source worktrees were not modified. Canonical HEAD remains `db7fc51d51939bcfb4c33a36ed420bf50f02c214`; only this handover record was changed for Phase 5C. No files were staged or committed; no push, migration, database access/write, workflow dispatch, cloud operation or worktree retirement occurred.
+
+## Canonical release-readiness finalization
+
+### A. Reconciliations
+
+- Canonical starting and ending HEAD: `db7fc51d51939bcfb4c33a36ed420bf50f02c214`; the branch and existing dirty work were preserved.
+- The legacy `/settings/security` page called removed `/identity/mfa/totp` endpoints and duplicated the current security interface. It now redirects to `/profile`, so access uses the canonical Profile Settings password gate.
+- Updated the API user-service and privacy test fixtures to provide the required `StepUpService`. Added explicit coverage that profile updates do not proceed with an inactive assertion and that profile activity reads validate the session-bound access assertion.
+- Updated the account-security browser tests for the Profile Settings password gate and disambiguated the password input from its show/hide control.
+- Corrected stale Component 2 and Component 6 documentation that described password-change/session controls and security notices as absent. The Component 6 record now reflects the owner-approved single-use `profile.settings.access` policy; implementation and focused verification are recorded below.
+
+### B. Focused verification
+
+- API lint and build passed.
+- Focused API identity/profile/step-up tests passed: **6 suites / 86 tests**.
+- Focused API privacy/access/realtime tests passed: **9 suites / 55 tests**.
+- Migration inventory and MFA migration-source tests passed: **2 suites / 16 tests**. The repository contains **33 migration directories**; Prisma schema validation passed. These checks read repository files only and do not establish which migrations are applied to any database.
+- Web lint and production build passed.
+- Exact Profile Settings and account-security Playwright specs passed: **19/19**. A prior broad filename selector also selected the guarded `live-profile-privacy.spec.ts`; that test was not run because its authorized fixture was not supplied. The exact focused rerun excluded it and passed.
+- `git diff --check` is recorded after the final edits below.
+
+### C. Operational and release limits
+
+- No database was accessed; no migration was applied. The last documented Development migration status (28 applied) is historical evidence from 2026-11-27, not a current database status. No present applied/pending count is asserted.
+- Staging runtime build/diagnostics/publication were not dispatched. The repository requires a protected `NEXT_PUBLIC_API_URL` value but does not establish that it points to an available, correctly configured API service. Keep the runtime build blocked until the authorized Staging owner verifies that service URL and the protected environment inputs.
+- No source worktree or preservation-snapshot file was changed. The previous Phase 5C record contains the 76/76 snapshot hash result and original manifest checksum; this task did not modify those files.
+- The owner approved the C6-09 single-use policy for `profile.settings.access`: each protected read/update consumes one session-bound assertion, and the next operation requires fresh verification. The policy conflict is resolved; this does not close unrelated Component 6 deployment or release conditions.
+- No files were staged or committed; no push, database write/migration, workflow dispatch, cloud operation, external provider action, or worktree retirement occurred.
+
+## Profile Settings single-use assertion correction
+
+- **Approved behavior:** C6-09 applies to `profile.settings.access`. Each protected profile activity read and each profile update consumes a distinct five-minute, session-bound assertion atomically. A later protected operation requires fresh password and, when enabled, MFA or backup-code verification.
+- **Backend and UI:** `/users/me/activity`, `/users/me`, and the compatibility `/identity/profile` update consume assertions. Profile entry uses its assertion for the initial activity read; each Profile Settings save requests a fresh assertion. The database-backed privacy integration spec now uses the identity service for fixture updates and supplies the new `UsersService` dependency; it was not run.
+- **Focused verification:** API profile/identity/step-up unit tests passed **7 suites / 96 tests**. API lint and build passed. Web lint passed. Web production build passed standalone. The 41-test browser selection recorded 40 passes and one timeout for the personal-data-export gate; the exact timed-out export test passed immediately on a separate rerun, giving 41/41 focused browser test coverage across the selection and rerun.
+- **Concurrent/fresh assertion verification:** The StepUpService unit suite passed and covers two concurrent uses of one profile assertion with exactly one success and one rejection, plus issuance and successful consumption of a second assertion after the first assertion was consumed.
+- **Supplementary TypeScript check:** The all-spec `npx tsc --noEmit --incremental false -p apps/api/tsconfig.json` check is not the repository-supported API lint command. Before the latest typing corrections it reported 696 diagnostics; after correcting the partial-update DTO contract and in-scope Jest mock typing it reported 669 diagnostics. The latest run reported no diagnostics in the API implementation source or `profile-privacy.integration-spec.ts`, and no diagnostic in the step-up or identity-controller profile update changes. Remaining diagnostics are concentrated in existing and unrelated Jest mock inference across test suites. No repository-wide Jest typing refactor was undertaken.
+- **Introduced issues corrected:** `UpdateProfileDto.legalName` was changed from required to optional so partial profile updates can be typed correctly. The in-scope users/privacy step-up mocks and step-up service harness received explicit Jest function signatures. The compatibility profile test DTO calls and stale assertion method mock were corrected.
+- **Final DTO tightening:** `legalName` remains optional for partial profile updates, but supplied values retain string, non-empty and 200-character validation. A final focused rerun passed **3 suites / 62 tests** and API lint passed.
+- **Issue isolated by rerun:** The combined browser/build run first showed a Next dev/production manifest race; production build was rerun standalone and passed. A later 41-test browser run had one timeout waiting for authentication on the personal-data-export case after 40 passes; that exact case passed in 22.8 seconds on immediate isolated rerun. This is recorded as test-execution evidence, not as a product defect established by the timeout.
+- **Not run:** No guarded database integration or live privacy E2E was executed. These require explicit Test-database authorization or `LIVE_E2E_FIXTURES`; no database or external service was accessed.
+- **Preservation and operations:** Canonical HEAD remains `db7fc51d51939bcfb4c33a36ed420bf50f02c214` on `reconciliation/represent-current-workspace`. Existing dirty and untracked work remains preserved. No files were staged or committed; no push, database write/migration, workflow dispatch, cloud operation, external provider action, or worktree retirement occurred.
+
+## 2026-12-18 canonical finalization
+
+- **Single-use correction finalized:** The approved C6-09 behavior is implemented in source, unit-tested, mocked-browser-tested, and documented. It requires a distinct assertion for each protected Profile Settings read/update and atomic replay rejection for concurrent reuse.
+- **Final validation:** API lint/build and 7 focused API suites / 96 tests passed. Web lint passed, web production build passed standalone, and focused browser coverage passed across 40/41 selection plus 1/1 isolated rerun. `git diff --check` passed. Prisma schema validation passed on 2026-12-18; no schema or migration changed.
+- **Genuine release blockers:** Guarded Neon Test integration and live privacy persistence remain not run, no migration is claimed as applied, production/Staging secret/provider/deployment checks remain outstanding, and the all-spec API TypeScript check remains noisy due unrelated repository-wide Jest mock typing diagnostics. These are not resolved implementation gaps unless separately authorized and verified.
+
+## 2026-12-18 final reconciliation and closure
+
+- **Canonical state:** Canonical HEAD remains `db7fc51d51939bcfb4c33a36ed420bf50f02c214` on `reconciliation/represent-current-workspace`. The staged count remains zero. The working tree remains intentionally dirty and includes existing modified and untracked reconciliation work; no unrelated existing file was discarded or overwritten.
+- **Phase 5C status:** Reconciliation is complete. No additional WebSocket-review or staging-baseline work required integration; canonical implementations are newer or stricter for the reconciled security, realtime, migration and infrastructure surfaces. The PostgreSQL 18 publication commit `277fa8490a967239343ea3a3b11780a698dcee2e` is an ancestor of canonical HEAD and was not reapplied.
+- **Source worktree preservation:** WebSocket review remains at `ed78f398e348750b4a3793cf796c6a190d934ddc` with its recorded dirty state. Staging baseline remains at `3efb5ec91df6b396b266b546326759d87b0ab8ea` with its recorded dirty/untracked state. Staging integration remains at `51561a658e9b82c27b55bff7b6eb5229a346a617` with its recorded dirty state. The publication worktree remains clean at `277fa8490a967239343ea3a3b11780a698dcee2e`. No source worktree was modified or retired.
+- **Preservation recovery:** Direct verification found 21 of the 76 manifest snapshot copies absent. All 21 originals were verified against their manifest source hashes, restored only at their exact `snapshotRelativePath`, and immediately hash-verified. Long-path-safe final verification found **76/76 snapshot copies present and matching**. The manifest SHA-256 remains `b4ff0c79876af2044d694d74fa9ee6e8008963a661ba4a743c8366978844dd67`, and `manifest.sha256` matches `manifest.json`. No existing snapshot file was overwritten.
+- **Component 6 closure:** The single-use `profile.settings.access` contract is implemented and consistent across source, unit tests, browser mocks, Component 6 documentation, the decisions register, and this handover. It is not reopened or redesigned.
+- **Readiness boundary:** Implementation-focused validation is complete within the authorized local scope. Remaining release blockers are deployment/database/secret/provider/operator evidence, guarded live or Test-persistence verification, and deployment-only operational rehearsal; these require separate authorization and cannot be inferred from repository-only checks.
+- **Authorization boundaries:** No files were staged or committed. No push, merge, rebase, reset, migration, database write, workflow dispatch, cloud operation, external provider action, branch deletion, or worktree retirement occurred during this reconciliation.
+
+## 2026-12-18 API typing and pre-deployment readiness
+
+- **Starting diagnostic artifact:** The existing `api-tsc-diagnostics-after.txt` contained 669 diagnostics and was byte-identical to the fresh regeneration at the start of this task.
+- **Fresh all-spec check:** `npx tsc --noEmit --incremental false -p apps/api/tsconfig.json` was rerun and completed with **661 diagnostic lines**, exit code 2.
+- **Diagnostic root cause:** 507 are `TS2345` argument/type mismatches, predominantly untyped Jest `jest.fn()` mocks whose resolved/rejected values infer `never` or implementation arguments become `unknown`. The remaining 154 lines are test typing, union narrowing, module-mode, and fixture/type issues; no production implementation diagnostic is reported in the final output.
+- **Affected latest suites:** The final output has no diagnostics in `profile-privacy.integration-spec.ts`, the Profile/Step-up implementation, or the new single-use implementation. Remaining diagnostics remain in 48 test/spec files, with the largest concentrations in identity and MFA suites.
+- **Actionable correction applied:** Added explicit typed Step-up mocks to the Identity compatibility and users/privacy suites. Added explicit Promise/void mock types to the Comments service suite, eliminating all comments-suite diagnostics. No compiler settings or test exclusions were weakened.
+- **Broad typing experiment reverted:** A repository-wide replacement of `jest.fn()` with Promise-returning signatures produced 189 diagnostics and introduced incorrect sync-return typing, so it was reverted before verification. It was not retained.
+- **Appropriate check boundary:** The repository-supported API lint remains `tsc --noEmit -p tsconfig.build.json` and excludes test files. The supplementary all-spec command is a repository-wide test typing check, not a passing project lint/build check.
+- **Fresh verification:** Focused API profile/identity/MFA/step-up/comments suites passed **7 suites / 98 tests**. API lint and Nest build passed. Prisma validation and generation passed. Web lint and standalone production build passed. Exact Profile Privacy and Account Security browser specs passed **19/19**.
+- **Historical evidence preserved:** Earlier profile/step-up verification was 7 suites / 96 tests and 3 suites / 62 tests; browser evidence was 40/41 plus an isolated 1/1 rerun. They are not presented as new runs.
+- **Remaining actionable scope:** The all-spec test typing debt remains, currently 661 diagnostics across 45 test/spec files. It is actionable but broad and would require targeted typed fixture/mock correction across those suites. It does not indicate a production build or runtime defect in the supported lint/build.
+- **Production readiness:** Local implementation and automated validation are substantially complete, but deployment readiness is not established. Guarded Neon Test integration and live privacy persistence remain not run; migration applied status and actual Staging/Production environment configuration are unverified; provider delivery, monitoring, alerting, recovery rehearsal and deployed API URL are outstanding; deployment remains unauthorized.
+
+## API all-spec TypeScript remediation follow-up
+
+- **Canonical state:** Started on `reconciliation/represent-current-workspace` at `db7fc51d51939bcfb4c33a36ed420bf50f02c214`, with zero staged files and 91 dirty status entries. The earlier handover's 57-entry estimate was stale. At the end of this follow-up, the branch and HEAD were unchanged, no files were staged, and the worktree had 93 status entries. Existing modifications and untracked files were preserved.
+- **Diagnostic verification:** The user's prior all-spec evidence was 661 diagnostics. The resumed command `npx tsc --noEmit --incremental false -p apps/api/tsconfig.json` initially reproduced 37 diagnostics with the then-present Jest declaration augmentation. That augmentation was inspected, found to globally widen mock method signatures, and removed. The unaugmented check then exposed 187 `TS2345` mock typing errors. Targeted unsuppressed checks reduced them through 135, 121, 102, 79, 51, 10 and finally **0 diagnostics**, exit 0. No permissive Jest augmentation, suppression, exclusion, or strictness reduction remains.
+- **Root causes corrected:** In-scope test fixtures had default `jest.fn()` mocks, causing resolved values to infer as `never` and mock implementations to use `UnknownFunction`. Other defects included incomplete session/union narrowing, nullable integration fixture shapes, unsupported ES2022 `Error` options under the configured ES2021 target, callback argument types, and a CJS test guard with no declaration.
+- **Corrections made:** Added the precise `apps/api/test/database-test-guard.d.cts` declaration; corrected the JWT guard spec to exercise the current guard/Prisma session lookup contract; typed mock return values and callbacks in the Identity, MFA, email-change, recovery, reviewer-administration, privacy, user, post-access, posts, gateway, phone-verification, personal-data-export and retention specs; and fixed the affected integration fixtures. Touched specs include `account-lifecycle.integration-spec.ts`, `auth-session.integration-spec.ts`, `auth-session.service.spec.ts`, `audit-retention.service.spec.ts`, `email-change.service.spec.ts`, `identity.service.spec.ts`, `jwt-auth.guard.spec.ts`, `mfa-rate-limiter.integration.spec.ts`, `mfa.integration-spec.ts`, `mfa.service.spec.ts`, `personal-data-export.service.spec.ts`, `phone-verification.service.spec.ts`, `recovery-notification.service.spec.ts`, `recovery-retention.service.spec.ts`, `recovery-review.controller.spec.ts`, `recovery.integration-spec.ts`, `verification.integration-spec.ts`, `privacy.service.spec.ts`, `users.service.spec.ts`, `post-access.service.spec.ts`, `posts.service.spec.ts` and `posts.gateway.spec.ts`. `apps/api/test/jest-type-safety.d.ts` was removed and is not retained. API all-spec TypeScript config remains ESM/Bundler for Jest `import.meta`, while the build config explicitly retains CommonJS/Node output.
+- **Fresh verification:** Full API all-spec TypeScript check: **0 diagnostics, exit 0**. Affected API unit selection: **15 suites / 168 tests passed**. API lint passed; Nest production build passed; Prisma schema validation passed; `git diff --check` passed. The guarded database integration specs were not run.
+- **Remaining engineering gap:** None identified in the authorized API all-spec typing remediation. This result is limited to repository code and automated local checks; it does not establish database-backed or deployment readiness.
+- **Release conditions:** No database environment was accessed and no migration status was queried. Guarded Neon Test integration, live privacy persistence, migration applied-status verification, actual Staging/Production API URL and secret/provider checks, deployment, monitoring/alerting, and recovery controls remain unverified or outstanding. Deployment remains unauthorized.
+- **Preservation and operations:** No files were staged or committed; no push, branch/ref change, migration, database write, cloud/workflow action, deployment, snapshot change, or worktree retirement occurred. The preservation snapshot was not accessed or modified in this follow-up.
+
+## 2026-12-18 remaining source-worktree reconciliation
+
+- **Canonical state:** Branch `reconciliation/represent-current-workspace`; HEAD `db7fc51d51939bcfb4c33a36ed420bf50f02c214`; zero staged files; **93 dirty status entries** at final pre-handover verification. Existing canonical modifications and untracked files were preserved.
+- **Worktree state:** Verified registered roots and heads for the canonical repository, `FolkTuk-staging-integration` at `51561a658e9b82c27b55bff7b6eb5229a346a617`, `FolkTuk-staging-baseline` at `3efb5ec91dfb6b396b266b546326759d87b0ab8ea`, `FolkTuk-websocket-review` at `ed78f398e348750b4a3793cf796c6a190d934ddc`, and `FolkTuk-postgres18-rehearsal-publication` at `277fa8490a967239343ea3a3b11780a698dcee2e`. Publication is a strict ancestor of canonical HEAD. No worktree was modified or retired.
+- **Final worktree counts:** Canonical 93 status entries and zero staged; staging integration 104 status entries and zero staged; staging baseline 43 status entries and zero staged; WebSocket review 11 status entries and zero staged; PostgreSQL rehearsal publication zero status entries and zero staged. Staging baseline and WebSocket review remain detached at their recorded heads. No worktree has a staged change.
+- **Preservation verification:** The source-preservation manifest at `.copilot/session-state/8bb6e992-d28e-46ad-b7be-b7142101fba5/files/folktuk-source-preservation-20261215T170412Z-32d6c04c-5cc8-468d-92ff-c7ab6013c4e0/manifest.json` remains present and its SHA-256 is `b4ff0c79876af2044d694d74fa9ee6e8008963a661ba4a743c8366978844dd67`. Prior long-path-safe verification remains 76/76 snapshot copies matching. The snapshot was not modified.
+
+| Source worktree | Compared paths | Hash-equal with canonical | Canonical-mismatched or stale/superseded | Missing in canonical | Resolution |
+|---|---:|---:|---:|---:|---|
+| Staging integration | 96 | 25 | 71 | 0 | 20 source-only MFA, post-access, realtime, rehearsal, staging-origin and public-profile items were already integrated. Remaining differences are older canonical variants or explicitly excluded deployment/key-ring content. |
+| Staging baseline | 40 | 22 | 18 | 0 | Migration, Docker and health/JWT baseline files were already present or superseded by newer canonical implementation. |
+| WebSocket review | 11 | 4 | 7 | 0 | Already superseded canonical guard, gateway, post, reaction and test implementations were retained. |
+| PostgreSQL rehearsal publication | 0 dirty/untracked entries | N/A | N/A | 0 | Clean publication commit is already an ancestor of canonical and was not reapplied. |
+
+- **Staging integration reconciliation:** Exact hash comparison found no unrecorded source path absent from canonical. The 25 equal paths include the Folk ID migration, MFA DTO/crypto/TOTP/refresh helpers, migration inventory/rehearsal tooling, public-profile DTO, realtime socket, and staging-origin validation scripts. The 71 mismatches were semantically compared. Canonical implementations were retained for registration/identity, MFA, session, guard, post access, gateway and post/reaction behavior because they are newer and stricter, including policy acceptance and the single-use step-up contract.
+- **Proposed migration reconciliation:** Canonical and staging-integration copies of `20261211143000_add_auth_session_last_activity`, `20261213150000_add_mfa_verification_attempts`, `20261214010000_add_mfa_attempt_reservations`, and `20261214020000_backfill_auth_session_last_activity` are semantically identical after normalizing CRLF/LF line endings. Canonical migration bytes and migration history were retained unchanged. No migration was applied or modified.
+- **Staging integration exclusions:** The source `.env.staging.example` and Docker/workflow variants introduce refresh-retry key-ring and deployment inputs. They are intentionally excluded because this task does not authorize new Staging/Production refresh-retry secrets or external deployment. The source `apps/web/app/settings/security/page.tsx` duplicate is stale; canonical routes use the Profile Settings environment and password gate. Historical Component 6 migration SQL additions remain excluded or preserved as historical source-only content, not substituted for canonical migrations.
+- **Staging baseline reconciliation:** Exact migration copies and baseline Docker/health content are already present or older than canonical. Canonical application modules, Prisma configuration, JWT guard, gateway, database config and JWT/TOTP keyring implementations are retained because they include newer environment guards and session/MFA behavior.
+- **WebSocket review reconciliation:** `posts.gateway.ts` source differences are superseded by canonical packet/session revalidation and policy checks. Canonical CORS parsing via `new URL(WEB_APP_URL).origin` is retained over the source raw-origin value. Canonical post/reaction implementations include newer privacy, post-access and response behavior. Source test differences were accounted for and no unique passing behavior was missing.
+- **Publication reconciliation:** `277fa8490a967239343ea3a3b11780a698dcee2e` is clean and an ancestor of canonical. No publication files or commit history were reapplied or modified.
+- **Fresh canonical verification:** Full API all-spec TypeScript check passed **0 diagnostics, exit 0**. API lint passed, API production build passed, Prisma schema validation passed, and `git diff --check` passed.
+- **Completion status:** All remaining source work has been accounted for. No valuable compatible implementation was found that is both absent from canonical and safe to integrate under the authorized scope. Final folder consolidation is complete; no source worktree content was integrated in this pass because source-only differences were already present or intentionally superseded/excluded. Existing worktrees remain intact.
+- **Preservation and operations:** No source worktree was edited. No files were staged or committed, no branch/ref or worktree state changed, no database/migration/cloud/workflow/deployment/provider operation occurred, and the preservation snapshot was not modified.
+
+## 2026-12-18 final consolidation acceptance review
+
+- **Acceptance state:** Canonical HEAD remains `db7fc51d51939bcfb4c33a36ed420bf50f02c214` at the `reconciliation/represent-current-workspace` branch; zero staged entries remain. Canonical status contains **93 status entries**: 72 tracked modified files and 21 untracked files/directories. This matches the reconciled state reported by the immediately preceding reconciliation pass.
+- **Dirty-entry classification:** 69 entries are authorized API implementation/specification reconciliation work, 3 are canonical project documentation/handover changes, and 21 are authorized untracked implementation, test, fixture, rehearsal, or staging-origin support files. No generated build artifact, discarded temporary file, or unresolved in-scope change was found. No pre-existing unrelated dirty file was identified as disposable; all existing work was preserved.
+- **Tracked implementation classification:** The tracked 69 entries comprise API source/spec/configuration, Web source/E2E, and documentation. The API and Web changes are connected to the reconciled identity, MFA, privacy, post-access, search, community, realtime and TypeScript work. The 3 documentation entries are [COMPONENT_2_AUTHENTICATION_COMPLETION.md](../../COMPONENT_2_AUTHENTICATION_COMPLETION.md), [COMPONENT_6_ACCOUNT_SECURITY.md](../../COMPONENT_6_ACCOUNT_SECURITY.md), and [PROJECT_DECISIONS_REGISTER.md](../project-governance/PROJECT_DECISIONS_REGISTER.md).
+- **Untracked classification:** The 21 untracked entries are source-only reconciliation or implementation artifacts already identified in the worktree accounting: MFA DTO/crypto/TOTP/refresh helpers, MFA/post-access source and tests, public-profile DTO, realtime socket, database test guard typing, Profile Settings UI folder, rehearsal Compose/tooling, staging-origin validators, and the source `apps/web/app/settings/` folder. They were not discarded or silently excluded.
+- **Source reconciliation acceptance:** The staging-integration, staging-baseline, WebSocket-review and PostgreSQL-publication worktrees remain intact at `51561a658e9b82c27b55bff7b6eb5229a346a617`, `3efb5ec91dfb6b396b266b546326759d87b0ab8ea`, `ed78f398e348750b4a3793cf796c6a190d934ddc`, and `277fa8490a967239343ea3a3b11780a698dcee2e`. The hash matrix and focused diffs establish that source-only files not already equal are older variants or excluded deployment/key-ring variants. The four proposed migration copies are semantically identical after CRLF/LF normalization.
+- **Preservation acceptance:** The preservation manifest SHA-256 remains `b4ff0c79876af2044d694d74fa9ee6e8008963a661ba4a743c8366978844dd67`. The snapshot and manifest were not modified.
+
+### Acceptance verification evidence
+
+- **API all-spec TypeScript:** Fresh rerun: **0 diagnostics, exit 0**.
+- **Affected API suites:** Fresh rerun: **15 suites / 168 tests passed**.
+- **API lint:** Passed.
+- **API production build:** Passed.
+- **Prisma schema validation:** Passed.
+- **Web lint:** Passed.
+- **Web production build:** Passed.
+- **Exact local browser journeys:** **19/19 passed** for Profile Privacy and Account Security specs.
+- **Guarded live browser boundary:** The live-profile spec was not accepted as passing evidence because `LIVE_E2E_FIXTURES` was not supplied. The live test is intentionally fail-closed and requires separate guarded fixtures; it was excluded from the 19/19 local rerun.
+- **Whitespace:** `git diff --check` passed.
+
+### Functional gap assessment
+
+- Identity, MFA, recovery, lifecycle and session behavior remain covered by the reconciled source and focused unit/spec evidence. Guarded database behavior remains separately unverified.
+- Reciprocal follow authorization is implemented for `CONNECTIONS` profiles and posts using the same mutual-follow predicate across profile, feed, direct-post, community, search, reaction and notification surfaces.
+- Post search and community feed use canonical public/owner/reciprocal author conditions, direct lookup applies publication, author and private-community membership checks, and search excludes private communities.
+- Restricted author identities are redacted in post response serialization for private-community views.
+- Public community browsing/search remains visibility-limited in the canonical community/search implementations.
+- No in-scope functional defect, missing implementation, or unresolved reconciliation gap was found during this acceptance pass.
+
+### Remaining external release blockers
+
+- Guarded Neon Test integration and live privacy persistence remain not run.
+- Migration applied status and live provider delivery remain unverified.
+- Staging/Production secrets, API URL verification, deployment, monitoring, alerting and recovery rehearsal remain external prerequisites.
+- No database, migration, cloud, provider, workflow or deployment action was performed during acceptance.
+- **Conclusion:** Final source consolidation and acceptance review is complete for repository-local implementation and automated validation. Existing source worktrees and dirty canonical work are preserved.

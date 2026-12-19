@@ -22,6 +22,8 @@ type ServerMiddleware = (
   socket: Socket,
   next: (error?: Error) => void,
 ) => void;
+type SessionLookup = jest.Mock<(...args: unknown[]) => Promise<{ id: string } | null>>;
+type PolicyLookup = jest.Mock<(...args: unknown[]) => Promise<{ policyId: string; version: string }[]>>;
 
 function createSocket(token?: string, socketId = 'socket-1') {
   let packetMiddleware: SocketMiddleware | undefined;
@@ -29,7 +31,7 @@ function createSocket(token?: string, socketId = 'socket-1') {
     id: socketId,
     data: {},
     handshake: { auth: token ? { token } : {} },
-    join: jest.fn().mockResolvedValue(undefined),
+    join: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined),
     emit: jest.fn(),
     disconnect: jest.fn(),
     use: jest.fn((middleware: SocketMiddleware) => {
@@ -44,8 +46,10 @@ function createSocket(token?: string, socketId = 'socket-1') {
 }
 
 function createGateway(
-  sessionResult: ReturnType<typeof jest.fn> = jest.fn().mockResolvedValue(activeSession),
-  policyResult: ReturnType<typeof jest.fn> = jest.fn().mockResolvedValue(acceptedPolicies),
+  sessionResult: SessionLookup = jest.fn<(...args: unknown[]) => Promise<{ id: string } | null>>()
+    .mockResolvedValue(activeSession),
+  policyResult: PolicyLookup = jest.fn<(...args: unknown[]) => Promise<{ policyId: string; version: string }[]>>()
+    .mockResolvedValue(acceptedPolicies),
 ) {
   const jwtService = new JwtService(jwtModuleOptions(secret));
   const prisma = {
@@ -99,7 +103,8 @@ describe('PostsGateway authentication sessions', () => {
   });
 
   it('rejects revoked or expired sessions and ineligible accounts', async () => {
-    const sessionLookup = jest.fn().mockResolvedValue(null);
+    const sessionLookup: SessionLookup = jest.fn<(...args: unknown[]) => Promise<{ id: string } | null>>()
+      .mockResolvedValue(null);
     const { getHandshakeMiddleware, prisma } = createGateway(sessionLookup);
     const { socket } = createSocket(await createToken(new JwtService(jwtModuleOptions(secret))));
 
@@ -120,8 +125,9 @@ describe('PostsGateway authentication sessions', () => {
 
   it('rejects a connection when mandatory policies are not accepted', async () => {
     const { getHandshakeMiddleware } = createGateway(
-      jest.fn().mockResolvedValue(activeSession),
-      jest.fn().mockResolvedValue([{ policyId: 'terms-of-use', version: '1.0' }]),
+      jest.fn<(...args: unknown[]) => Promise<{ id: string } | null>>().mockResolvedValue(activeSession),
+      jest.fn<(...args: unknown[]) => Promise<{ policyId: string; version: string }[]>>()
+        .mockResolvedValue([{ policyId: 'terms-of-use', version: '1.0' }]),
     );
     const { socket } = createSocket(await createToken(new JwtService(jwtModuleOptions(secret))));
 
@@ -146,7 +152,7 @@ describe('PostsGateway authentication sessions', () => {
   });
 
   it('disconnects and withholds events when a connected session is revoked', async () => {
-    const sessionLookup = jest.fn()
+    const sessionLookup: SessionLookup = jest.fn<(...args: unknown[]) => Promise<{ id: string } | null>>()
       .mockResolvedValueOnce(activeSession)
       .mockResolvedValueOnce(null);
     const { gateway, jwtService, getHandshakeMiddleware } = createGateway(sessionLookup);
@@ -161,11 +167,11 @@ describe('PostsGateway authentication sessions', () => {
   });
 
   it('disconnects and withholds events when mandatory policy acceptance is revoked', async () => {
-    const policyLookup = jest.fn()
+    const policyLookup: PolicyLookup = jest.fn<(...args: unknown[]) => Promise<{ policyId: string; version: string }[]>>()
       .mockResolvedValueOnce(acceptedPolicies)
       .mockResolvedValueOnce([]);
     const { gateway, jwtService, getHandshakeMiddleware } = createGateway(
-      jest.fn().mockResolvedValue(activeSession),
+      jest.fn<(...args: unknown[]) => Promise<{ id: string } | null>>().mockResolvedValue(activeSession),
       policyLookup,
     );
     const { socket } = createSocket(await createToken(jwtService));
@@ -203,7 +209,7 @@ describe('PostsGateway authentication sessions', () => {
   });
 
   it('rejects packets and removes sockets when their session becomes invalid', async () => {
-    const sessionLookup = jest.fn()
+    const sessionLookup: SessionLookup = jest.fn<(...args: unknown[]) => Promise<{ id: string } | null>>()
       .mockResolvedValueOnce(activeSession)
       .mockResolvedValueOnce(null);
     const { gateway, jwtService, getHandshakeMiddleware } = createGateway(sessionLookup);

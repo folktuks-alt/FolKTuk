@@ -3,26 +3,34 @@ import { GoneException, NotFoundException, ServiceUnavailableException } from '@
 import { strFromU8, unzipSync } from 'fflate';
 import { PersonalDataExportService } from './personal-data-export.service';
 
+type ExportRow = Record<string, unknown>;
+type ExportRequestFixture = {
+  id: string;
+  status: string;
+  expiresAt: Date;
+  createdAt?: Date;
+};
+
 function createService() {
   const prisma = {
     user: {
-      findUnique: jest.fn(),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<ExportRow | null>>(),
     },
     personalDataExport: {
-      create: jest.fn(),
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-      updateMany: jest.fn(),
+      create: jest.fn<(...args: unknown[]) => Promise<ExportRequestFixture>>(),
+      findMany: jest.fn<(...args: unknown[]) => Promise<ExportRequestFixture[]>>(),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<ExportRequestFixture | null>>(),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<{ count: number }>>(),
     },
-    authAuditEvent: { create: jest.fn() },
-    post: { findMany: jest.fn() },
-    comment: { findMany: jest.fn() },
-    postLike: { findMany: jest.fn() },
-    postReaction: { findMany: jest.fn() },
-    commentLike: { findMany: jest.fn() },
-    communityMember: { findMany: jest.fn() },
-    community: { findMany: jest.fn() },
-    notification: { findMany: jest.fn() },
+    authAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
+    post: { findMany: jest.fn<(...args: unknown[]) => Promise<ExportRow[]>>() },
+    comment: { findMany: jest.fn<(...args: unknown[]) => Promise<ExportRow[]>>() },
+    postLike: { findMany: jest.fn<(...args: unknown[]) => Promise<ExportRow[]>>() },
+    postReaction: { findMany: jest.fn<(...args: unknown[]) => Promise<ExportRow[]>>() },
+    commentLike: { findMany: jest.fn<(...args: unknown[]) => Promise<ExportRow[]>>() },
+    communityMember: { findMany: jest.fn<(...args: unknown[]) => Promise<ExportRow[]>>() },
+    community: { findMany: jest.fn<(...args: unknown[]) => Promise<ExportRow[]>>() },
+    notification: { findMany: jest.fn<(...args: unknown[]) => Promise<ExportRow[]>>() },
   };
   return {
     prisma,

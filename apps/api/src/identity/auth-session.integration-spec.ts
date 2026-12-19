@@ -99,8 +99,8 @@ describe('authentication session database integration', () => {
     getRuntimeDatabaseUrl();
     prisma = new PrismaService();
     await prisma.$connect().catch((cause: unknown) => {
-      throw new Error(
-        'Authentication session integration tests require the dedicated TEST_DATABASE_URL database.',
+      throw Object.assign(
+        new Error('Authentication session integration tests require the dedicated TEST_DATABASE_URL database.'),
         { cause },
       );
     });
@@ -115,7 +115,7 @@ describe('authentication session database integration', () => {
       prisma,
       jwtService,
       authCrypto,
-      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+      { enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }) } as never,
     );
     mfaService = new MfaService(
       prisma,
@@ -124,7 +124,7 @@ describe('authentication session database integration', () => {
       authCrypto,
       authSessionService,
       new StepUpService(jwtService, authCrypto),
-      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+      { enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }) } as never,
     );
     identityService = new IdentityService(
       prisma,
@@ -137,7 +137,7 @@ describe('authentication session database integration', () => {
         {} as VerificationEmailService,
       ),
       mfaService,
-      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+      { enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }) } as never,
     );
   });
 
@@ -185,6 +185,9 @@ describe('authentication session database integration', () => {
       { identifier: user.email, password },
       ipAddress,
     );
+    if (!('accessToken' in result) || !('refreshToken' in result) || !('user' in result)) {
+      throw new Error('Login unexpectedly required MFA.');
+    }
     const claims = await jwtService.verifyAsync<{ sid: string; userId: string }>(
       result.accessToken,
     );

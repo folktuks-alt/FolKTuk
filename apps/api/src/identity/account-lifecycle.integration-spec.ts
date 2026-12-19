@@ -64,7 +64,7 @@ let lifecycleNoticeDelivery = true;
 let lifecycleNotices: Array<{
   email: string;
   eventType: string;
-  deletionScheduledAt?: Date;
+  deletionScheduledAt?: Date | null;
 }> = [];
 const fixtureUserIds = new Set<string>();
 const fixtureLifecycleAuditEventIds = new Set<string>();
@@ -75,6 +75,9 @@ function createLifecycleService(scope?: LifecycleQueryScope) {
       accountLifecycleAuditEvent: {
         async create({ args, query }) {
           const event = await query(args);
+          if (typeof event.id !== 'string') {
+            throw new Error('Lifecycle audit event did not include its identifier.');
+          }
           fixtureLifecycleAuditEventIds.add(event.id);
           return event;
         },
@@ -244,8 +247,8 @@ describe('account lifecycle database integration', () => {
 
     prisma = new PrismaService();
     await prisma.$connect().catch((cause: unknown) => {
-      throw new Error(
-        'Account lifecycle integration tests require the verified Test folktuk database.',
+      throw Object.assign(
+        new Error('Account lifecycle integration tests require the verified Test folktuk database.'),
         { cause },
       );
     });
@@ -257,13 +260,17 @@ describe('account lifecycle database integration', () => {
       prisma,
       jwtService,
       authCrypto,
-      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+      { enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }) } as never,
     );
     passwordHash = await hashPassword(TEST_PASSWORD);
 
     verificationEmailService = new VerificationEmailService(config);
     jest.spyOn(verificationEmailService, 'sendAccountLifecycleNotice')
-      .mockImplementation(async (email, eventType, deletionScheduledAt) => {
+      .mockImplementation(async (
+        email: string,
+        eventType: string,
+        deletionScheduledAt?: Date,
+      ) => {
         lifecycleNotices.push({ email, eventType, deletionScheduledAt });
         return lifecycleNoticeDelivery;
       });
@@ -276,7 +283,7 @@ describe('account lifecycle database integration', () => {
       authCrypto,
       lifecycleService,
       {} as never,
-      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+      { enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }) } as never,
     );
 
     const testingModule = await Test.createTestingModule({

@@ -7,7 +7,7 @@ describe('ReviewerAdministratorGuard', () => {
   it('allows an authenticated active reviewer administrator grant', async () => {
     const prisma = {
       recoveryReviewerGrant: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'grant-1' }),
+        findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'grant-1' }),
       },
     };
     const guard = new ReviewerAdministratorGuard(prisma as never);
@@ -31,10 +31,10 @@ describe('ReviewerAdministratorGuard', () => {
   it('rejects ordinary and community-only authorization with an audit failure', async () => {
     const prisma = {
       recoveryReviewerGrant: {
-        findFirst: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
       },
       recoveryAuditEvent: {
-        create: jest.fn().mockResolvedValue({}),
+        create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
       },
     };
     const guard = new ReviewerAdministratorGuard(prisma as never);

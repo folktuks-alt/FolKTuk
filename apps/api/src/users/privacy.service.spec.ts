@@ -5,15 +5,64 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PostsGateway } from '../posts/posts.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 import { IdentityService } from '../identity/identity.service';
+import { StepUpService } from '../identity/step-up.service';
+
+type PrivacyUserFixture = {
+  id: string;
+  status?: string;
+  email?: string;
+  createdAt?: Date;
+  profile?: {
+    username?: string;
+    displayName?: string;
+    legalName?: string;
+    bio?: string;
+    avatarUrl?: string | null;
+    bannerUrl?: string | null;
+    interests?: string[];
+    visibility?: string;
+  };
+  _count?: Record<string, number>;
+  comments?: Record<string, unknown>[];
+  communityMemberships?: Record<string, unknown>[];
+  postLikes?: Record<string, unknown>[];
+  commentLikes?: Record<string, unknown>[];
+};
 
 function createService() {
   const prisma = {
-    profile: { update: jest.fn(), findUnique: jest.fn() },
-    user: { findUnique: jest.fn() },
-    post: { findMany: jest.fn(), count: jest.fn() },
-    communityMember: { findUnique: jest.fn() },
-    follow: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn(), count: jest.fn() },
-    $transaction: jest.fn(),
+    profile: {
+      update: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>>>(),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown> | null>>(),
+    },
+    user: {
+      findUnique: jest.fn<(...args: unknown[]) => Promise<PrivacyUserFixture | null>>(),
+    },
+    post: {
+      findMany: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>[]>>(),
+      count: jest.fn<(...args: unknown[]) => Promise<number>>(),
+    },
+    communityMember: {
+      findUnique: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown> | null>>(),
+    },
+    follow: {
+      findUnique: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown> | null>>(),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown> | null>>(),
+      findMany: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>[]>>(),
+      upsert: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown>>>(),
+      deleteMany: jest.fn<(...args: unknown[]) => Promise<{ count: number }>>(),
+      count: jest.fn<(...args: unknown[]) => Promise<number>>(),
+    },
+    $transaction: jest.fn(
+      async (operation: unknown) => typeof operation === 'function'
+        ? (operation as (transaction: never) => Promise<unknown>)({} as never)
+        : [[], 0],
+    ),
+  };
+  const stepUp = {
+    consumeInTransaction: jest
+      .fn<(transaction: unknown, assertion: string | undefined, userId: string, sessionId: string, action: string) => Promise<void>>()
+      .mockResolvedValue(undefined),
   };
   return Test.createTestingModule({
     providers: [
@@ -22,8 +71,9 @@ function createService() {
       { provide: PostsGateway, useValue: { emitNotification: jest.fn() } },
       { provide: NotificationsService, useValue: { create: jest.fn() } },
       { provide: IdentityService, useValue: { updateProfile: jest.fn() } },
+      { provide: StepUpService, useValue: stepUp },
     ],
-  }).compile().then((module) => ({ service: module.get(UsersService), prisma }));
+  }).compile().then((module) => ({ service: module.get(UsersService), prisma, stepUp }));
 }
 
 const profile = {
@@ -81,7 +131,7 @@ describe('UsersService privacy', () => {
   });
 
   it('returns legal name to the authenticated profile activity response', async () => {
-    const { service, prisma } = await createService();
+    const { service, prisma, stepUp } = await createService();
     prisma.user.findUnique.mockResolvedValue({
       id: 'u1',
       email: 'private@example.com',
@@ -92,11 +142,17 @@ describe('UsersService privacy', () => {
       postLikes: [],
       commentLikes: [],
     });
-    prisma.$transaction.mockResolvedValue([[], 0]);
 
-    const result = await service.getActivity('u1', { page: 1, limit: 10 });
+    const result = await service.getActivity('u1', { page: 1, limit: 10 }, 'session-1', 'profile-assertion');
 
     expect(result.profile).toHaveProperty('legalName', 'Alex Example');
+    expect(stepUp.consumeInTransaction).toHaveBeenCalledWith(
+      expect.any(Object),
+      'profile-assertion',
+      'u1',
+      'session-1',
+      'profile.settings.access',
+    );
   });
 
   it('allows a mutual connection to view a connections-only profile', async () => {

@@ -2,7 +2,7 @@
 
 **Status:** AUTHORITATIVE DECISION INDEX
 **Version:** 1.0
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-17
 
 ## Confirmed decisions
 
@@ -32,6 +32,7 @@
 | 2026-11-27 | Implement `PLATFORM_OWNER` as a dedicated platform-level authorization grant in the existing role/grant model, with a dedicated backend guard and role-aware Admin Frontend overview/context. The role has no implicit recovery, reviewer-administration, legal-hold, moderation, private-profile, private-message or impersonation access. Provisioning remains an external protected operation; no database migration or owner grant has been applied. | Implementation source and focused repository tests; live provisioning and migration are outstanding |
 | 2026-11-27 | Existing unverified accounts in either `PENDING_VERIFICATION` or `ACTIVE` status may request the normal activation verification challenge through the existing generic, rate-limited resend flow. Confirmation records email verification without changing an already-active account's status; all existing verified-email authorization guards remain in force. | Explicit user approval; implementation and focused test evidence recorded in [`PROJECT_PROGRESS_AND_HANDOVER.md`](./PROJECT_PROGRESS_AND_HANDOVER.md) |
 | 2026-12-09 | Approve the Staging direction for managed media: private GCS quarantine and approved buckets in `europe-west2`, Neon metadata, Pub/Sub scanning coordination, and Cloud Run as the proposed application/scanner runtime. Initial formats are JPEG, PNG and WebP only, maximum 10 MB and 8,192 × 8,192 pixels; verify signatures and decoded content, and require a clean scan before availability. New arbitrary external avatar/banner URLs are not accepted once managed uploads are enabled; existing URLs are not trusted or imported automatically. Delete and verify quarantine copies after clean promotion or rejection; unresolved assets expire after seven days; retain minimal restricted file-security audit evidence for twelve months. Private delivery rechecks current authorization; public signed delivery is short-lived and generation-bound. Uploads stay disabled until end-to-end implementation and verification. No feature resources are provisioned. Regional availability, current pricing, Staging budget, approved-file retention, and reconciliation with the existing DigitalOcean hosting direction remain pre-provisioning conditions. | Explicit user-approved decisions in the Staging File Security Implementation Plan task; see [`PROJECT_BASELINE.md`](../PROJECT_BASELINE.md) and [`OPEN_DECISIONS.md`](../OPEN_DECISIONS.md) |
+| 2026-12-17 | C6-09 applies single-use enforcement to `profile.settings.access`: each protected Profile Settings read or update atomically consumes its own five-minute, session-bound assertion; each later operation requires fresh verification. The five-minute period is a maximum assertion lifetime, not a reusable settings grant. | Explicit user approval; implementation and focused verification recorded in [`COMPONENT_6_ACCOUNT_SECURITY.md`](../COMPONENT_6_ACCOUNT_SECURITY.md) and [`PROJECT_PROGRESS_AND_HANDOVER.md`](./PROJECT_PROGRESS_AND_HANDOVER.md) |
 
 ## Pending product/legal decisions
 | Requirement | Pending decision | Current implementation boundary |

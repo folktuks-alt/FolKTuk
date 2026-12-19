@@ -94,7 +94,7 @@ describe('optional phone verification database integration', () => {
       APP_ENV: 'test',
     });
     provider = {
-      sendVerificationCode: jest.fn().mockResolvedValue(true),
+      sendVerificationCode: jest.fn<(phoneNumber: string, code: string, expiresAt: Date) => Promise<boolean>>().mockResolvedValue(true),
     };
 
     const testingModule = await Test.createTestingModule({

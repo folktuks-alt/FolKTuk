@@ -1,0 +1,23 @@
+services:
+  postgres18-rehearsal:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: folktuk_rehearsal
+      POSTGRES_USER: folktuk_rehearsal
+      POSTGRES_PASSWORD: folktuk_rehearsal
+    ports:
+      - "5438:5432"
+    volumes:
+      - postgres18-rehearsal-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U folktuk_rehearsal -d folktuk_rehearsal",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres18-rehearsal-data:

@@ -4,13 +4,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCommunityDto } from './dto/create-community.dto';
 import { CommunityPostQueryDto } from './dto/community-post-query.dto';
+import { PostAccessService } from '../posts/post-access.service';
 
 @Injectable()
 export class CommunitiesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly postAccess: PostAccessService,
+  ) {}
 
   async create(creatorId: string, dto: CreateCommunityDto) {
     const existing = await this.prisma.community.findFirst({
@@ -51,6 +56,7 @@ export class CommunitiesService {
 
   findAll() {
     return this.prisma.community.findMany({
+      where: { visibility: 'PUBLIC' },
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
@@ -60,13 +66,9 @@ export class CommunitiesService {
         topics: true,
         bannerUrl: true,
         avatarUrl: true,
-        visibility: true,
         createdAt: true,
       },
-    }).then((communities) => communities.map(({ visibility, ...community }) => ({
-      ...community,
-      topics: visibility === 'PUBLIC' ? community.topics : [],
-    })));
+    });
   }
 
   findJoined(userId: string) {
@@ -111,6 +113,7 @@ export class CommunitiesService {
         id: community.id,
         name: community.name,
         slug: community.slug,
+        visibility: community.visibility,
         description: community.description,
         topics: [],
         rules: [],
@@ -123,10 +126,13 @@ export class CommunitiesService {
       };
     }
 
-    const where = {
+    const where: Prisma.PostWhereInput = {
       communityId: community.id,
       published: true,
-      author: { status: 'ACTIVE' as const },
+      AND: [
+        { author: { status: 'ACTIVE' } },
+        { OR: this.postAccess.publicOrOwnerAuthorConditions(viewerId) },
+      ],
     };
     const skip = (query.page - 1) * query.limit;
     const [data, total] = await this.prisma.$transaction([
@@ -135,6 +141,32 @@ export class CommunitiesService {
         orderBy: { createdAt: 'desc' },
         skip,
         take: query.limit,
+        include: {
+          author: {
+            select: {
+              id: true,
+              status: true,
+              profile: {
+                select: {
+                  username: true,
+                  displayName: true,
+                  bio: true,
+                  avatarUrl: true,
+                  bannerUrl: true,
+                  visibility: true,
+                },
+              },
+            },
+          },
+          community: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              visibility: true,
+            },
+          },
+        },
       }),
       this.prisma.post.count({ where }),
     ]);
@@ -143,7 +175,7 @@ export class CommunitiesService {
       ...community,
       memberCount: community._count.members,
       posts: {
-        data,
+        data: data.map((post) => this.postAccess.serializePostResponse(post, viewerId)),
         total,
         page: query.page,
         limit: query.limit,
@@ -152,7 +184,10 @@ export class CommunitiesService {
   }
 
   async join(userId: string, communityId: string) {
-    await this.ensureCommunity(communityId);
+    const community = await this.ensureCommunity(communityId);
+    if (community.visibility === 'PRIVATE') {
+      throw new ForbiddenException('Private communities are not open for direct joining');
+    }
 
     return this.prisma.communityMember.upsert({
       where: { userId_communityId: { userId, communityId } },
@@ -175,5 +210,6 @@ export class CommunitiesService {
     if (!community) {
       throw new NotFoundException('Community not found');
     }
+    return community;
   }
 }

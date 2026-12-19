@@ -103,6 +103,26 @@ async function hydrateProfile(page: Page, mfaEnabled = false) {
       json: { enabled: mfaEnabled, enrollmentPending: false, activatedAt: null },
     }),
   );
+  await page.route('**/identity/mfa/step-up', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      action: 'profile.settings.access',
+      password: 'current-password',
+    });
+    await route.fulfill({
+      json: {
+        assertion: 'profile-settings-step-up',
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      },
+    });
+  });
+}
+
+async function openSecuritySettings(page: Page) {
+  await page.goto('/profile');
+  await page.getByLabel('Current password').fill('current-password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Profile Settings', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Password & Security', exact: true }).click();
 }
 
 test.describe('account security settings', () => {
@@ -111,6 +131,15 @@ test.describe('account security settings', () => {
     await page.route('**/identity/sessions', (route) => route.fulfill({ json: [] }));
     await page.route('**/identity/mfa/step-up', async (route) => {
       const body = route.request().postDataJSON();
+      if (body.action === 'profile.settings.access') {
+        await route.fulfill({
+          json: {
+            assertion: 'profile-settings-step-up',
+            expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+          },
+        });
+        return;
+      }
       expect(body.action).toMatch(/^mfa\.enrollment\.(start|confirm)$/);
       expect(body.password).toBe('current-password');
       await route.fulfill({ json: { assertion: `assertion-${body.action}` } });
@@ -135,7 +164,7 @@ test.describe('account security settings', () => {
       });
     });
 
-    await page.goto('/profile');
+    await openSecuritySettings(page);
     const mfa = page.getByRole('region', { name: 'Two-factor authentication' });
     await mfa.getByLabel('Current password').fill('current-password');
     await mfa.getByRole('button', { name: 'Set up authenticator' }).click();
@@ -160,7 +189,17 @@ test.describe('account security settings', () => {
       route.fulfill({ json: sessionFixtures }),
     );
     await page.route('**/identity/mfa/step-up', async (route) => {
-      expect(route.request().postDataJSON()).toEqual({
+      const body = route.request().postDataJSON();
+      if (body.action === 'profile.settings.access') {
+        await route.fulfill({
+          json: {
+            assertion: 'profile-settings-step-up',
+            expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+          },
+        });
+        return;
+      }
+      expect(body).toEqual({
         action: 'password.change',
         password: 'current-password',
         code: '123456',
@@ -177,7 +216,7 @@ test.describe('account security settings', () => {
       await route.fulfill({ json: { changed: true } });
     });
 
-    await page.goto('/profile');
+    await openSecuritySettings(page);
     const security = page.getByRole('region', { name: 'Account security' });
     await expect(security.getByRole('heading', { name: 'Active sessions' })).toBeVisible();
     await security.getByLabel('Current password').fill('current-password');
@@ -215,7 +254,7 @@ test.describe('account security settings', () => {
       await route.fulfill({ json: { revokedCount: 1 } });
     });
 
-    await page.goto('/profile');
+    await openSecuritySettings(page);
     const security = page.getByRole('region', { name: 'Account security' });
     const targetSession = security.locator('li').nth(1);
     await targetSession.getByLabel('Label for Chrome 142').fill('Work laptop');
@@ -254,7 +293,7 @@ test('clears an MFA challenge after failure and keeps it out of browser storage'
 
   await page.goto('/login');
   await page.getByLabel('Email or Folk ID').fill('person@example.test');
-  await page.getByLabel('Password').fill('current-password');
+  await page.getByLabel('Password', { exact: true }).fill('current-password');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByLabel('Authenticator or backup code')).toBeVisible();
   const stored = await page.evaluate(() => JSON.stringify({
@@ -264,7 +303,7 @@ test('clears an MFA challenge after failure and keeps it out of browser storage'
   expect(stored).not.toContain('transient-mfa-challenge');
   await page.getByLabel('Authenticator or backup code').fill('000000');
   await page.getByRole('button', { name: 'Verify and log in' }).click();
-  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
   await expect(page.locator('p[role="alert"]')).toContainText('Invalid or expired MFA challenge.');
   await expect(page.getByLabel('Authenticator or backup code')).toHaveCount(0);
 });
@@ -306,7 +345,7 @@ test('requires MFA proof before completing sign-in', async ({ page }) => {
 
   await page.goto('/login');
   await page.getByLabel('Email or Folk ID').fill('person@example.test');
-  await page.getByLabel('Password').fill('current-password');
+  await page.getByLabel('Password', { exact: true }).fill('current-password');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0);
   await page.getByLabel('Authenticator or backup code').fill('654321');
@@ -331,9 +370,9 @@ test('expires the MFA challenge and returns to credential sign-in', async ({ pag
 
   await page.goto('/login');
   await page.getByLabel('Email or Folk ID').fill('person@example.test');
-  await page.getByLabel('Password').fill('current-password');
+  await page.getByLabel('Password', { exact: true }).fill('current-password');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Authenticator or backup code')).toHaveCount(0);
   await expect(page.locator('p[role="alert"]')).toContainText('challenge expired');
 });

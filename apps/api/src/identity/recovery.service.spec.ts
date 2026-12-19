@@ -31,37 +31,38 @@ function createService(options: FixtureOptions = {}) {
   const txQueryResults = [options.tokenLock ?? [], options.userLock ?? []];
   const transaction = {
     passwordRecoveryRequest: {
-      create: jest.fn().mockResolvedValue({ id: 'request-1' }),
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'request-1' }),
     },
     recoveryToken: {
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      create: jest.fn().mockResolvedValue({}),
-      findUnique: jest.fn().mockResolvedValue(options.token ?? null),
-      findFirst: jest.fn().mockResolvedValue(options.tokenAccess ?? null),
-      update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }),
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(options.token ?? null),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(options.tokenAccess ?? null),
+      update: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
     },
     user: {
-      findUnique: jest.fn().mockResolvedValue(transactionUser),
-      findFirst: jest.fn().mockResolvedValue(null),
-      update: jest.fn().mockResolvedValue({}),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(transactionUser),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
+      update: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
     },
-    authAuditEvent: { create: jest.fn().mockResolvedValue({}) },
-    mfaLoginChallenge: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    recoveryAuditEvent: { create: jest.fn().mockResolvedValue({}) },
+    authAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) },
+    mfaLoginChallenge: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }) },
+    recoveryAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) },
     accountRecoveryCase: {
-      create: jest.fn().mockResolvedValue({ id: 'case-1' }),
-      findUnique: jest.fn().mockResolvedValue(caseRecord),
-      update: jest.fn().mockResolvedValue({}),
+      create: jest.fn<(args: { data: Record<string, unknown> }) => Promise<unknown>>()
+        .mockResolvedValue({ id: 'case-1' }),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(caseRecord),
+      update: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
     },
     recoveryDecisionRecord: {
-      create: jest.fn().mockResolvedValue({ id: 'decision-1' }),
-      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'decision-1' }),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
     },
     accountRecoveryAppeal: {
-      findFirst: jest.fn().mockResolvedValue(options.pendingAppeal ?? null),
-      create: jest.fn().mockResolvedValue({ id: 'appeal-1' }),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(options.pendingAppeal ?? null),
+      create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'appeal-1' }),
     },
-    recoveryNotification: { create: jest.fn().mockResolvedValue({ id: 'notification-1' }) },
+    recoveryNotification: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notification-1' }) },
     $queryRaw: jest.fn((query: TemplateStringsArray) =>
       Promise.resolve(
         query[0].includes('"AccountRecoveryCase"')
@@ -71,15 +72,15 @@ function createService(options: FixtureOptions = {}) {
     ),
   };
   const prisma = {
-    $queryRaw: jest.fn().mockResolvedValue([{ attempts: 1 }]),
-    user: { findFirst: jest.fn().mockResolvedValue(user) },
-    recoveryToken: { findFirst: jest.fn().mockResolvedValue(options.tokenAccess ?? null) },
+    $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([{ attempts: 1 }]),
+    user: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(user) },
+    recoveryToken: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(options.tokenAccess ?? null) },
     accountRecoveryCase: {
-      findUnique: jest.fn().mockResolvedValue(caseRecord),
-      findFirst: jest.fn().mockResolvedValue(null),
-      findMany: jest.fn().mockResolvedValue([]),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(caseRecord),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
+      findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([]),
     },
-    recoveryAuditEvent: { create: jest.fn().mockResolvedValue({}) },
+    recoveryAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) },
     $transaction: jest.fn(async (
       operation: ((tx: typeof transaction) => Promise<unknown>) | typeof transaction,
       options?: { maxWait: number; timeout: number },
@@ -101,7 +102,7 @@ function createService(options: FixtureOptions = {}) {
     ),
   };
   const notifications = {
-    enqueue: jest.fn().mockResolvedValue({ id: 'notification-1' }),
+    enqueue: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notification-1' }),
   };
   const sessions = { revokeUserSessionsWithinTransaction: jest.fn() };
   return {

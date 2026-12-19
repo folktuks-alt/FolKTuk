@@ -48,6 +48,7 @@ export type Community = {
   id: string;
   name: string;
   slug: string;
+  visibility?: 'PUBLIC' | 'PRIVATE';
   createdAt: string;
   description?: string | null;
   topics?: string[];

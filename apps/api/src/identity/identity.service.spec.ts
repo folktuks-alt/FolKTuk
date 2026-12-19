@@ -1,50 +1,97 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { BadRequestException, HttpException, UnauthorizedException } from '@nestjs/common';
 import { Prisma, RecoveryReviewerRole } from '@prisma/client';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { IdentityService, PRIVACY_VERSION, TERMS_VERSION } from './identity.service';
 import { hashPassword, verifyPassword } from './password-hasher';
 
+type ProfileFixture = {
+  id?: string;
+  userId?: string;
+  username?: string;
+  displayName?: string;
+  legalName?: string;
+  representationType?: string;
+  organizationName?: string | null;
+  bio?: string;
+  avatarUrl?: string | null;
+  bannerUrl?: string | null;
+  interests?: string[];
+  visibility?: string;
+  folkIdChangedAt?: Date | null;
+};
+
+type UserFixture = {
+  id: string;
+  email?: string;
+  emailVerifiedAt?: Date | null;
+  passwordHash?: string | null;
+  status?: string;
+  deactivatedAt?: Date | null;
+  deletionScheduledAt?: Date | null;
+  recoveryRestrictedAt?: Date | null;
+  createdAt?: Date;
+  profile?: ProfileFixture;
+  mfaFactor?: { status: string };
+};
+
 function createService() {
-  const consumeVerificationToken = jest.fn().mockResolvedValue([
+  const consumeVerificationToken = jest.fn<(query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>>().mockResolvedValue([
     { userId: 'u1', usedAt: new Date() },
   ]);
-  const updateUserMany = jest.fn().mockResolvedValue({ count: 1 });
+  const updateUserMany = jest.fn<(args: { where: Record<string, unknown>; data: Record<string, unknown> }) => Promise<{ count: number }>>()
+    .mockResolvedValue({ count: 1 });
   const updateUser = jest.fn();
   const transactionClient = {
     $queryRaw: consumeVerificationToken,
     user: {
-      findUnique: jest.fn(),
-      findFirst: jest.fn(),
-      create: jest.fn(),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<UserFixture | null>>(),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<UserFixture | null>>(),
+      create: jest.fn<(input: {
+        data: { email: string; profile: { create: { username: string } } };
+      }) => Promise<UserFixture>>(),
       update: updateUser,
       updateMany: updateUserMany,
     },
     authSession: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }),
-      updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+      findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'session-1' }),
+      updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 2 }),
     },
-    authRefreshToken: { updateMany: jest.fn().mockResolvedValue({ count: 3 }) },
-    mfaLoginChallenge: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
-    authAuditEvent: { create: jest.fn().mockResolvedValue({}) },
-    accountLifecycleAuditEvent: { create: jest.fn().mockResolvedValue({}) },
-    verificationAuditEvent: { create: jest.fn().mockResolvedValue({}) },
-    profile: { findUnique: jest.fn(), update: jest.fn().mockResolvedValue({}) },
-    policyAcceptance: { createMany: jest.fn(), findMany: jest.fn() },
+    authRefreshToken: { updateMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 3 }) },
+    mfaLoginChallenge: { deleteMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 1 }) },
+    authAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) },
+    accountLifecycleAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) },
+    verificationAuditEvent: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}) },
+    profile: {
+      findUnique: jest.fn<(...args: unknown[]) => Promise<ProfileFixture | null>>(),
+      update: jest.fn<(...args: unknown[]) => Promise<ProfileFixture>>().mockResolvedValue({}),
+    },
+    policyAcceptance: {
+      createMany: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      findMany: jest.fn<(...args: unknown[]) => Promise<{
+        policyId: string;
+        version: string;
+        acceptedAt: Date;
+      }[]>>(),
+    },
     marketingConsentRecord: { create: jest.fn() },
     emailVerificationToken: {
       deleteMany: jest.fn(),
-      create: jest.fn(),
-      findUnique: jest.fn(),
+      create: jest.fn<(args: { data: Record<string, unknown> }) => Promise<{ id: string }>>(),
+      findUnique: jest.fn<(...args: unknown[]) => Promise<{ id: string; userId?: string } | null>>(),
       findFirst: jest.fn(),
       update: jest.fn(),
-      createMany: jest.fn().mockResolvedValue({ count: 2 }),
+      createMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ count: 2 }),
     },
   };
   const prisma = {
-    user: transactionClient.user,
+    user: {
+      ...transactionClient.user,
+      findUnique: jest.fn<(...args: unknown[]) => Promise<UserFixture | null>>(),
+    },
     profile: transactionClient.profile,
     recoveryReviewerGrant: {
-      findMany: jest.fn(),
+      findMany: jest.fn<(...args: unknown[]) => Promise<{ role: RecoveryReviewerRole }[]>>(),
     },
     policyAcceptance: transactionClient.policyAcceptance,
     marketingConsentRecord: transactionClient.marketingConsentRecord,
@@ -52,22 +99,28 @@ function createService() {
     verificationAuditEvent: transactionClient.verificationAuditEvent,
     authAuditEvent: transactionClient.authAuditEvent,
     accountLifecycleAuditEvent: transactionClient.accountLifecycleAuditEvent,
-    $queryRaw: jest.fn().mockResolvedValue([{ attempts: 1 }]),
+    $queryRaw: jest.fn<(query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>>()
+      .mockResolvedValue([{ attempts: 1 }]),
     $transaction: jest.fn(async (operation: (transaction: typeof transactionClient) => Promise<unknown>) =>
       operation(transactionClient),
     ),
   };
   const emailService = {
-    send: jest.fn().mockResolvedValue(false),
+    send: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(false),
     isConfigured: jest.fn().mockReturnValue(false),
   };
   const authSessionService = {
-    createSession: jest.fn().mockResolvedValue({
+    createSession: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
     }),
-    recordLoginFailure: jest.fn().mockResolvedValue(undefined),
-    revokeUserSessionsWithinTransaction: jest.fn().mockImplementation(
+    recordLoginFailure: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined),
+    revokeUserSessionsWithinTransaction: jest.fn<(
+      transaction: typeof transactionClient,
+      userId: string,
+      reason: string,
+      now: Date,
+    ) => Promise<void>>().mockImplementation(
       async (transaction: typeof transactionClient, userId: string, reason: string, now: Date) => {
         await transaction.authSession.updateMany({
           where: { userId, revokedAt: null },
@@ -81,7 +134,7 @@ function createService() {
     ),
   };
   const accountLifecycleService = {
-    reactivateAfterLogin: jest.fn().mockResolvedValue({
+    reactivateAfterLogin: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       action: 'reactivated',
       notificationSent: true,
     }),
@@ -90,9 +143,10 @@ function createService() {
     hashValue: jest.fn().mockReturnValue('keyed-hash'),
   };
   const mfaService = {
-    consumeStepUpInTransaction: jest.fn().mockResolvedValue(undefined),
-    assertStepUpInTransaction: jest.fn().mockResolvedValue(undefined),
-    createLoginChallenge: jest.fn().mockResolvedValue({
+    consumeStepUpInTransaction: jest
+      .fn<(transaction: unknown, assertion: string | undefined, userId: string, sessionId: string, action: string) => Promise<void>>()
+      .mockResolvedValue(undefined),
+    createLoginChallenge: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       mfaRequired: true,
       challenge: 'mfa-challenge',
       expiresAt: new Date(),
@@ -100,7 +154,7 @@ function createService() {
     verifyLoginChallenge: jest.fn(),
   };
   const recoveryNotifications = {
-    enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }),
+    enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }),
   };
   const service = new IdentityService(
     prisma as never,
@@ -243,7 +297,7 @@ describe('IdentityService authenticated current user', () => {
 describe('IdentityService registration', () => {
   it('rejects login before email verification activates the account', async () => {
     const { service, prisma } = createService();
-    prisma.user.findFirst = jest.fn().mockResolvedValue({
+    prisma.user.findFirst = jest.fn<(...args: unknown[]) => Promise<UserFixture | null>>().mockResolvedValue({
       id: 'u1',
       email: validInput.email,
       emailVerifiedAt: null,
@@ -358,7 +412,10 @@ describe('IdentityService registration', () => {
   it('rate limits repeated failed logins by IP and normalized identifier', async () => {
     const { service, prisma, authSessionService } = createService();
     const attempts = new Map<string, number>();
-    prisma.$queryRaw.mockImplementation(async (query, ...values) => {
+    prisma.$queryRaw.mockImplementation(async (
+      query: TemplateStringsArray,
+      ...values: unknown[]
+    ) => {
       const sql = query.join(' ');
       if (sql.includes('SELECT "attempts"')) {
         const key = `${String(values[0])}:${String(values[1])}`;
@@ -447,6 +504,7 @@ describe('IdentityService registration', () => {
       password: validInput.password,
     });
 
+    if (!('user' in result)) throw new Error('Login unexpectedly required MFA.');
     expect(result.user.profile).not.toHaveProperty('legalName');
     expect(prisma.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       select: expect.objectContaining({
@@ -542,7 +600,11 @@ describe('IdentityService registration', () => {
     expect(updateCall.where).toEqual({ id: 'u1', passwordHash: currentHash });
     expect(updateCall.data.passwordHash).not.toBe('new-password');
     expect(updateCall.data.passwordHash).not.toBe(currentHash);
-    await expect(verifyPassword('new-password', updateCall.data.passwordHash)).resolves.toBe(true);
+    const updatedPasswordHash = updateCall.data.passwordHash;
+    if (typeof updatedPasswordHash !== 'string') {
+      throw new Error('Password update did not persist a string hash.');
+    }
+    await expect(verifyPassword('new-password', updatedPasswordHash)).resolves.toBe(true);
     expect(transactionClient.mfaLoginChallenge.deleteMany).toHaveBeenCalledWith({
       where: { userId: 'u1' },
     });
@@ -670,7 +732,9 @@ describe('IdentityService registration', () => {
       return { count: 1 };
     });
     transactionClient.authAuditEvent.create.mockRejectedValue(new Error('Audit write failed'));
-    prisma.$transaction.mockImplementation(async (operation) => {
+    prisma.$transaction.mockImplementation(async (
+      operation: (transaction: typeof transactionClient) => Promise<unknown>,
+    ) => {
       const before = { ...state };
       try {
         return await operation(transactionClient);
@@ -775,9 +839,7 @@ describe('IdentityService registration', () => {
     prisma.profile.findUnique.mockResolvedValue(null);
     let baseClaimed = false;
     let createdCount = 0;
-    prisma.user.create.mockImplementation(async (input: {
-      data: { email: string; profile: { create: { username: string } } };
-    }) => {
+    prisma.user.create.mockImplementation(async (input) => {
       const username = input.data.profile.create.username;
       if (username === 'f@alex.person') {
         if (baseClaimed) {
@@ -801,7 +863,13 @@ describe('IdentityService registration', () => {
       service.createUser({ ...validInput, email: 'second@example.com' }, testClientAddress),
     ]);
 
-    expect(results.map((result) => result.folkId).sort()).toEqual([
+    const folkIds = results.map((result) => {
+      if (!('folkId' in result)) {
+        throw new Error('Registration result did not include its Folk ID.');
+      }
+      return result.folkId;
+    });
+    expect(folkIds.sort()).toEqual([
       'f@alex.person',
       'f@alex.person.2',
     ]);
@@ -1150,7 +1218,7 @@ describe('IdentityService registration', () => {
     });
   });
 
-  it('requires an active profile-settings step-up assertion before compatibility profile updates', async () => {
+  it('consumes a profile-settings step-up assertion before compatibility profile updates', async () => {
     const { service, mfaService, transactionClient } = createService();
     transactionClient.profile.update.mockResolvedValue({ userId: 'u1' });
     transactionClient.user.findUnique.mockResolvedValue({
@@ -1172,10 +1240,10 @@ describe('IdentityService registration', () => {
       'u1',
       'session-1',
       'profile-step-up',
-      { displayName: 'New name' },
+      Object.assign(new UpdateProfileDto(), { displayName: 'New name' }),
     );
 
-    expect(mfaService.assertStepUpInTransaction).toHaveBeenCalledWith(
+    expect(mfaService.consumeStepUpInTransaction).toHaveBeenCalledWith(
       transactionClient,
       'profile-step-up',
       'u1',
@@ -1202,7 +1270,13 @@ describe('IdentityService registration', () => {
       },
     });
 
-    await service.updateProfile('u1', { displayName: 'New name', bio: 'Updated bio' });
+    await service.updateProfile(
+      'u1',
+      Object.assign(new UpdateProfileDto(), {
+        displayName: 'New name',
+        bio: 'Updated bio',
+      }),
+    );
 
     expect(transactionClient.profile.update).toHaveBeenCalledWith({
       where: { userId: 'u1' },

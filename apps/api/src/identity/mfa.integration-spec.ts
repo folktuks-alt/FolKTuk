@@ -40,8 +40,8 @@ describe('MFA database integration', () => {
     getRuntimeDatabaseUrl();
     prisma = new PrismaService();
     await prisma.$connect().catch((cause: unknown) => {
-      throw new Error(
-        'MFA integration tests require the dedicated TEST_DATABASE_URL database.',
+      throw Object.assign(
+        new Error('MFA integration tests require the dedicated TEST_DATABASE_URL database.'),
         { cause },
       );
     });
@@ -189,7 +189,7 @@ describe('MFA database integration', () => {
       { identifier: (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).email, password: TEST_PASSWORD },
       TEST_IP_ADDRESS,
     );
-    if (!passwordResult.mfaRequired) {
+    if (!('mfaRequired' in passwordResult) || !passwordResult.mfaRequired) {
       throw new Error('Password-only login incorrectly bypassed MFA.');
     }
     expect(passwordResult).toMatchObject({ mfaRequired: true });
@@ -275,7 +275,7 @@ describe('MFA database integration', () => {
       { identifier: user.email, password: TEST_PASSWORD },
       TEST_IP_ADDRESS,
     );
-    if (!login.mfaRequired) {
+    if (!('mfaRequired' in login) || !login.mfaRequired) {
       throw new Error('Password-only login incorrectly bypassed MFA.');
     }
 
@@ -434,7 +434,12 @@ describe('MFA database integration', () => {
       identityService.login({ identifier: email, password: TEST_PASSWORD }, TEST_IP_ADDRESS),
       identityService.login({ identifier: email, password: TEST_PASSWORD }, TEST_IP_ADDRESS),
     ]);
-    if (!firstLogin.mfaRequired || !secondLogin.mfaRequired) {
+    if (
+      !('mfaRequired' in firstLogin) ||
+      !firstLogin.mfaRequired ||
+      !('mfaRequired' in secondLogin) ||
+      !secondLogin.mfaRequired
+    ) {
       throw new Error('MFA login did not return pre-authentication challenges.');
     }
 
@@ -513,15 +518,19 @@ describe('MFA database integration', () => {
 
   it('scopes step-up authorization to an active session and consumes it once under concurrency', async () => {
     if (!prisma || !userId) throw new Error('MFA integration fixture was not initialized.');
+    const verifiedUserId = userId;
     const user = await prisma.user.findUniqueOrThrow({
-      where: { id: userId },
+      where: { id: verifiedUserId },
       select: { id: true, email: true },
     });
     await authSessionService.createSession(user, {});
     const sessionId = await prisma.authSession.findFirstOrThrow({
-      where: { userId, revokedAt: null },
+      where: { userId: verifiedUserId, revokedAt: null },
       select: { id: true },
     });
+    if (typeof sessionId.id !== 'string') {
+      throw new Error('MFA integration session did not include its identifier.');
+    }
     const factor = await prisma.mfaFactor.findUniqueOrThrow({ where: { userId } });
     const currentCounter = BigInt(Math.floor(Date.now() / 30_000));
     const counter = factor.lastAcceptedCounter !== null &&
@@ -529,7 +538,7 @@ describe('MFA database integration', () => {
       ? factor.lastAcceptedCounter + 1n
       : currentCounter;
     const stepUp = await mfaService.issueStepUp(
-      userId,
+      verifiedUserId,
       sessionId.id,
       'password.change',
       TEST_PASSWORD,
@@ -540,8 +549,8 @@ describe('MFA database integration', () => {
     await expect(prisma.$transaction((transaction) =>
       stepUpService.consumeInTransaction(
         transaction,
-        stepUp.assertion,
-        userId,
+        stepUp.assertion!,
+        verifiedUserId,
         sessionId.id,
         'email.change.request',
       ),

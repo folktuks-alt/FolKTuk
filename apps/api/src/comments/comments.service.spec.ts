@@ -16,12 +16,15 @@ describe('CommentsService', () => {
     };
     const comment = { id: 'c1', postId: 'p1', authorId: 'commenter', content: 'Nice!' };
     const prisma = {
-      post: { findUnique: jest.fn().mockResolvedValue(post) },
-      communityMember: { findUnique: jest.fn() },
-      comment: { create: jest.fn().mockResolvedValue(comment) },
+      post: { findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(post) },
+      communityMember: { findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
+      comment: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(comment) },
     };
-    const gateway = { emitPostCommented: jest.fn(), emitNotification: jest.fn() };
-    const notifications = { create: jest.fn().mockResolvedValue({ id: 'n1' }) };
+    const gateway = {
+      emitPostCommented: jest.fn<(...args: unknown[]) => void>(),
+      emitNotification: jest.fn<(...args: unknown[]) => void>(),
+    };
+    const notifications = { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'n1' }) };
     const module = await Test.createTestingModule({
       providers: [
         CommentsService,
@@ -40,7 +43,7 @@ describe('CommentsService', () => {
     const comment = { id: 'c1', postId: 'p1', authorId: 'owner', content: 'Self note' };
     const prisma = {
       post: {
-        findUnique: jest.fn().mockResolvedValue({
+        findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
           id: 'p1',
           authorId: 'owner',
           published: true,
@@ -48,11 +51,14 @@ describe('CommentsService', () => {
           author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } },
         }),
       },
-      communityMember: { findUnique: jest.fn() },
-      comment: { create: jest.fn().mockResolvedValue(comment) },
+      communityMember: { findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
+      comment: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(comment) },
     };
-    const gateway = { emitPostCommented: jest.fn(), emitNotification: jest.fn() };
-    const notifications = { create: jest.fn() };
+    const gateway = {
+      emitPostCommented: jest.fn<(...args: unknown[]) => void>(),
+      emitNotification: jest.fn<(...args: unknown[]) => void>(),
+    };
+    const notifications = { create: jest.fn<(...args: unknown[]) => Promise<unknown>>() };
     const module = await Test.createTestingModule({
       providers: [
         CommentsService,
@@ -77,17 +83,22 @@ describe('CommentsService', () => {
         author: { id: 'owner', status: 'ACTIVE', profile: { visibility } },
       };
       const prisma = {
-        post: { findUnique: jest.fn().mockResolvedValue(post) },
-        follow: { findFirst: jest.fn().mockResolvedValue(null) },
-        communityMember: { findUnique: jest.fn() },
-        comment: { create: jest.fn() },
+        post: { findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(post) },
+        follow: { findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null) },
+        communityMember: { findUnique: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
+        comment: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
       };
       const module = await Test.createTestingModule({
         providers: [
           CommentsService,
           { provide: PrismaService, useValue: prisma },
-          { provide: PostsGateway, useValue: { emitPostCommented: jest.fn(), emitNotification: jest.fn() } },
-          { provide: NotificationsService, useValue: { create: jest.fn() } },
+          { provide: PostsGateway, useValue: {
+            emitPostCommented: jest.fn<(...args: unknown[]) => void>(),
+            emitNotification: jest.fn<(...args: unknown[]) => void>(),
+          } },
+          { provide: NotificationsService, useValue: {
+            create: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+          } },
         ],
       }).compile();
 

@@ -7,29 +7,29 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 function createController(config: Record<string, unknown> = {}) {
   const identityService = {
-    login: jest.fn().mockResolvedValue({
+    login: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
       user: { id: 'user-1' },
     }),
-    verifyMfaLogin: jest.fn().mockResolvedValue({
+    verifyMfaLogin: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       accessToken: 'mfa-access-token',
       refreshToken: 'mfa-refresh-token',
       user: { id: 'user-1' },
     }),
-    getAuthenticatedUser: jest.fn().mockResolvedValue({
+    getAuthenticatedUser: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       id: 'user-1',
       email: 'person@example.test',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       profile: { username: 'f@person', displayName: 'Person' },
     }),
-    getReviewerRoles: jest.fn().mockResolvedValue([
+    getReviewerRoles: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([
       'INVESTIGATOR',
       'REVIEWER_ADMINISTRATOR',
     ]),
-    updateProfileWithStepUp: jest.fn().mockResolvedValue({ id: 'user-1' }),
-    changePassword: jest.fn().mockResolvedValue({ changed: true }),
-    getVerificationStatus: jest.fn().mockResolvedValue({
+    updateProfileWithStepUp: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'user-1' }),
+    changePassword: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ changed: true }),
+    getVerificationStatus: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       email: { verified: true, verifiedAt: new Date() },
       emailChange: {
         pending: false,
@@ -39,51 +39,51 @@ function createController(config: Record<string, unknown> = {}) {
         proposedAddressConfirmed: false,
       },
     }),
-    requestEmailChange: jest.fn().mockResolvedValue({ requested: true }),
-    confirmEmailChange: jest.fn().mockResolvedValue({
+    requestEmailChange: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ requested: true }),
+    confirmEmailChange: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       confirmed: true,
       completed: true,
       notificationsSent: true,
     }),
   };
   const authSessionService = {
-    refresh: jest.fn().mockResolvedValue({
+    refresh: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       accessToken: 'refreshed-access-token',
       refreshToken: 'rotated-refresh-token',
     }),
   };
   const recoveryService = {
-    requestPasswordReset: jest.fn().mockResolvedValue({ requested: true }),
-    completePasswordReset: jest.fn().mockResolvedValue({ completed: true, signInRequired: true }),
-    submitCase: jest.fn().mockResolvedValue({ submitted: true, caseReference: 'case-1' }),
-    getCaseStatus: jest.fn().mockResolvedValue({ caseReference: 'case-1', status: 'SUBMITTED' }),
-    confirmLostEmail: jest.fn().mockResolvedValue({ confirmed: true, reviewRequired: true }),
-    submitAppeal: jest.fn().mockResolvedValue({ submitted: true }),
+    requestPasswordReset: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ requested: true }),
+    completePasswordReset: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ completed: true, signInRequired: true }),
+    submitCase: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ submitted: true, caseReference: 'case-1' }),
+    getCaseStatus: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ caseReference: 'case-1', status: 'SUBMITTED' }),
+    confirmLostEmail: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ confirmed: true, reviewRequired: true }),
+    submitAppeal: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ submitted: true }),
   };
   const accountLifecycleService = {
-    deactivate: jest.fn().mockResolvedValue({ deactivated: true, notificationSent: true }),
-    requestDeletion: jest.fn().mockResolvedValue({
+    deactivate: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ deactivated: true, notificationSent: true }),
+    requestDeletion: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       deletionScheduled: true,
       deletionScheduledAt: new Date(),
       notificationSent: true,
     }),
   };
   const mfaService = {
-    factorStatus: jest.fn().mockResolvedValue({ enabled: false }),
-    issueStepUp: jest.fn().mockResolvedValue({ assertion: 'step-up', expiresAt: new Date() }),
-    startEnrollment: jest.fn().mockResolvedValue({ qrCodeDataUrl: 'data:image/png;base64,test' }),
-    confirmEnrollment: jest.fn().mockResolvedValue({ enabled: true, backupCodes: [] }),
-    disable: jest.fn().mockResolvedValue({ disabled: true }),
-    regenerateBackupCodes: jest.fn().mockResolvedValue({ backupCodes: [] }),
+    factorStatus: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ enabled: false }),
+    issueStepUp: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ assertion: 'step-up', expiresAt: new Date() }),
+    startEnrollment: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ qrCodeDataUrl: 'data:image/png;base64,test' }),
+    confirmEnrollment: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ enabled: true, backupCodes: [] }),
+    disable: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ disabled: true }),
+    regenerateBackupCodes: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ backupCodes: [] }),
   };
   const personalDataExportService = {
-    requestExport: jest.fn().mockResolvedValue({
+    requestExport: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
       id: 'export-1',
       status: 'READY',
       expiresAt: new Date(),
     }),
-    listExports: jest.fn().mockResolvedValue([]),
-    getDownload: jest.fn().mockResolvedValue(Buffer.from('export-zip')),
+    listExports: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([]),
+    getDownload: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(Buffer.from('export-zip')),
   };
   const controller = new IdentityController(
     identityService as never,

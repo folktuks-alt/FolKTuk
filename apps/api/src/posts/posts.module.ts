@@ -3,11 +3,12 @@ import { IdentityModule } from '../identity/identity.module';
 import { PostsController } from './posts.controller';
 import { PostsGateway } from './posts.gateway';
 import { PostsService } from './posts.service';
+import { PostAccessService } from './post-access.service';
 
 @Module({
   imports: [IdentityModule],
   controllers: [PostsController],
-  providers: [PostsService, PostsGateway],
-  exports: [PostsGateway],
+  providers: [PostsService, PostsGateway, PostAccessService],
+  exports: [PostsGateway, PostAccessService],
 })
 export class PostsModule {}

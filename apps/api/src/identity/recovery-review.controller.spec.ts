@@ -8,7 +8,7 @@ import { RecoveryReviewerGuard } from './guards/recovery-reviewer.guard';
 describe('RecoveryReviewController authorization', () => {
   it('passes queue pagination to the recovery service for the authenticated Investigator', async () => {
     const service = {
-      listReviewQueuePaginated: jest.fn().mockResolvedValue({
+      listReviewQueuePaginated: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({
         items: [],
         limit: 50,
         nextCursor: null,
@@ -30,7 +30,7 @@ describe('RecoveryReviewController authorization', () => {
     expect(guards).toEqual(expect.arrayContaining([JwtAuthGuard, RecoveryReviewerGuard]));
   });
 
-  it.each([
+  const roleCases = [
     ['listCases', [RecoveryReviewerRole.INVESTIGATOR]],
     ['listCaseQueue', [RecoveryReviewerRole.INVESTIGATOR]],
     ['getCase', [
@@ -48,8 +48,11 @@ describe('RecoveryReviewController authorization', () => {
     ['decideCase', [RecoveryReviewerRole.DECISION_MAKER]],
     ['decideAppeal', [RecoveryReviewerRole.APPEAL_REVIEWER]],
     ['setLegalHold', [RecoveryReviewerRole.LEGAL_PRIVACY_OFFICER]],
-  ] as const)('limits %s to its declared role(s)', (methodName, roles) => {
+  ] as const;
+  for (const [methodName, roles] of roleCases) {
+    it(`limits ${methodName} to its declared role(s)`, () => {
     const method = RecoveryReviewController.prototype[methodName];
     expect(Reflect.getMetadata('recoveryReviewerRoles', method)).toEqual(roles);
-  });
+    });
+  }
 });

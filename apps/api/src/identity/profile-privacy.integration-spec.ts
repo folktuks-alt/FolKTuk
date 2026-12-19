@@ -9,6 +9,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { IdentityService } from './identity.service';
 import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
+import { PostAccessService } from '../posts/post-access.service';
 import { CommentsService } from '../comments/comments.service';
 import { ReactionsService } from '../reactions/reactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -101,8 +102,9 @@ describe('profile and privacy database integration', () => {
       postsGateway as never,
       notificationsService,
       identityService,
+      {} as never,
     );
-    searchService = new SearchService(prisma);
+    searchService = new SearchService(prisma, new PostAccessService(prisma));
     commentsService = new CommentsService(prisma, postsGateway as never, notificationsService);
     reactionsService = new ReactionsService(prisma, postsGateway as never, notificationsService);
   }, DATABASE_TEST_TIMEOUT_MS);
@@ -184,7 +186,7 @@ describe('profile and privacy database integration', () => {
     expect(dto.interests).toEqual(['Music', 'Photography', 'Reading']);
     await expect(validate(dto)).resolves.toEqual([]);
 
-    await usersService.updateProfile(owner.id, dto);
+    await identityService.updateProfile(owner.id, dto);
 
     const profile = await prisma!.profile.findUnique({
       where: { userId: owner.id },
@@ -195,7 +197,7 @@ describe('profile and privacy database integration', () => {
       visibility: 'PUBLIC',
     });
 
-    await usersService.updateProfile(owner.id, plainToInstance(UpdateProfileDto, {
+    await identityService.updateProfile(owner.id, plainToInstance(UpdateProfileDto, {
       legalName: 'Legal Interests',
       interests: ['Reading'],
       visibility: 'PRIVATE',
@@ -207,7 +209,7 @@ describe('profile and privacy database integration', () => {
       interests: ['Reading'],
       visibility: 'PRIVATE',
     });
-    await usersService.updateProfile(owner.id, plainToInstance(UpdateProfileDto, {
+    await identityService.updateProfile(owner.id, plainToInstance(UpdateProfileDto, {
       legalName: 'Legal Interests',
       interests: [],
       visibility: 'PRIVATE',
@@ -245,7 +247,7 @@ describe('profile and privacy database integration', () => {
     });
     fixtureFollowIds.push(followOwnerViewer.id);
 
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Legal Visibility',
       visibility: 'CONNECTIONS',
     });
@@ -254,14 +256,14 @@ describe('profile and privacy database integration', () => {
     await expect(usersService.getPublicProfile(owner.id, { page: 1, limit: 10 }, mutual.id))
       .rejects.toThrow();
 
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Legal Visibility',
       visibility: 'PRIVATE',
     });
     await expect(usersService.getPublicProfile(owner.id, { page: 1, limit: 10 }, viewer.id))
       .rejects.toThrow();
 
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Legal Visibility',
       visibility: 'PUBLIC',
     });
@@ -281,7 +283,7 @@ describe('profile and privacy database integration', () => {
     const owner = await createFixtureUser('search');
     const outsider = await createFixtureUser('search-outsider');
 
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Private Search Legal Name',
       visibility: 'PRIVATE',
     });
@@ -293,7 +295,7 @@ describe('profile and privacy database integration', () => {
     const publicSearch = await searchService.search(ownerProfile!.displayName, 'all', outsider.id);
     expect(publicSearch.users).toEqual([]);
 
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Private Search Legal Name',
       visibility: 'PUBLIC',
     });
@@ -310,7 +312,7 @@ describe('profile and privacy database integration', () => {
       data: { followerId: oneWay.id, followingId: owner.id },
     });
     fixtureFollowIds.push(oneWayFollow.id);
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Legal Follow',
       visibility: 'CONNECTIONS',
     });
@@ -399,15 +401,15 @@ describe('profile and privacy database integration', () => {
     const oneWay = await createFixtureUser('nested-one-way');
     const mutual = await createFixtureUser('nested-mutual');
 
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Private Nested Legal Name',
       visibility: 'CONNECTIONS',
     });
-    await usersService.updateProfile(oneWay.id, {
+    await identityService.updateProfile(oneWay.id, {
       legalName: 'Private Nested One Way',
       visibility: 'PRIVATE',
     });
-    await usersService.updateProfile(mutual.id, {
+    await identityService.updateProfile(mutual.id, {
       legalName: 'Connections Nested Mutual',
       visibility: 'CONNECTIONS',
     });
@@ -443,7 +445,7 @@ describe('profile and privacy database integration', () => {
     expect(notifications.data).toHaveLength(1);
     expect(notifications.data[0].actor.profile).not.toBeNull();
 
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Private Nested Legal Name',
       visibility: 'PRIVATE',
     });
@@ -477,7 +479,7 @@ describe('profile and privacy database integration', () => {
     const outsider = await createFixtureUser('reaction-outsider');
     const mutual = await createFixtureUser('reaction-mutual');
 
-    await usersService.updateProfile(owner.id, {
+    await identityService.updateProfile(owner.id, {
       legalName: 'Legal Reaction',
       visibility: 'CONNECTIONS',
     });

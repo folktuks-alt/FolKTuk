@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
-import { API_URL, get } from '../lib/api';
+import { get } from '../lib/api';
+import { getRealtimeSocket } from '../lib/realtime-socket';
 import type { CursorPage, Post } from '../lib/types';
 import { PostCard } from './post-card';
 import { CreatePostForm } from './create-post-form';
@@ -51,7 +51,8 @@ export function PostFeed({ communityId, topic, authorId }: { communityId?: strin
   }
 
   useEffect(() => {
-    const socket = io(API_URL, { auth: { token } });
+    if (!token) return;
+    const socket = getRealtimeSocket();
     const handlePostCreated = (newPost: Post) => {
       if (!newPost.published || (authorId && newPost.authorId !== authorId) || (communityId && newPost.communityId !== communityId)) return;
       if (topic && !`${newPost.title} ${newPost.content}`.toLowerCase().includes(topic.toLowerCase())) return;
@@ -62,11 +63,8 @@ export function PostFeed({ communityId, topic, authorId }: { communityId?: strin
     };
 
     socket.on('post:created', handlePostCreated);
-    socket.on('connect_error', () => undefined);
     return () => {
       socket.off('post:created', handlePostCreated);
-      socket.off('connect_error');
-      socket.disconnect();
     };
   }, [authorId, communityId, token, topic]);
 

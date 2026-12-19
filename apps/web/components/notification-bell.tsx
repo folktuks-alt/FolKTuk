@@ -2,10 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
 import { get, patch } from '../lib/api';
 import type { Notification } from '../lib/types';
-import { API_URL } from '../lib/api';
+import { getRealtimeSocket } from '../lib/realtime-socket';
 import { useAuth } from './auth-context';
 
 type NotificationResult = { data: Notification[]; unreadCount: number };
@@ -36,7 +35,7 @@ export function NotificationBell() {
       setUnreadCount(result.unreadCount);
     }).catch(() => undefined);
 
-    const socket = io(API_URL, { auth: { token } });
+    const socket = getRealtimeSocket();
     const handleNotification = (notification: Notification) => {
       setItems((current) => current.some((item) => item.id === notification.id)
         ? current
@@ -44,11 +43,8 @@ export function NotificationBell() {
       setUnreadCount((count) => count + 1);
     };
     socket.on('notification:received', handleNotification);
-    socket.on('connect_error', () => undefined);
     return () => {
       socket.off('notification:received', handleNotification);
-      socket.off('connect_error');
-      socket.disconnect();
     };
   }, [token]);
 

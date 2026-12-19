@@ -1550,7 +1550,7 @@ export class IdentityService {
     dto: UpdateProfileDto,
   ) {
     await this.prisma.$transaction((transaction) =>
-      this.mfaService.assertStepUpInTransaction(
+      this.mfaService.consumeStepUpInTransaction(
         transaction,
         assertion,
         userId,

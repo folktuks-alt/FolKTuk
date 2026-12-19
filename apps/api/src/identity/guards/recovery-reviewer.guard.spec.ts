@@ -11,7 +11,7 @@ describe('RecoveryReviewerGuard', () => {
   const controller = class {};
 
   it('requires an active grant for one of the route roles', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+    const findMany = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([]);
     const reflector = {
       getAllAndOverride: jest.fn().mockReturnValue([RecoveryReviewerRole.DECISION_MAKER]),
     };
@@ -38,7 +38,7 @@ describe('RecoveryReviewerGuard', () => {
   });
 
   it('allows an active grant matching a declared route role', async () => {
-    const findMany = jest.fn().mockResolvedValue([
+    const findMany = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([
       { role: RecoveryReviewerRole.INVESTIGATOR },
     ]);
     const reflector = {
@@ -63,7 +63,7 @@ describe('RecoveryReviewerGuard', () => {
   });
 
   it('does not allow a grant for another role to authorize the route', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
+    const findMany = jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([]);
     const guard = new RecoveryReviewerGuard({
       getAllAndOverride: jest.fn().mockReturnValue([RecoveryReviewerRole.DECISION_MAKER]),
     } as never, {

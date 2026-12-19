@@ -149,8 +149,8 @@ describe('account recovery database integration', () => {
     getRuntimeDatabaseUrl();
     prisma = new PrismaService();
     await prisma.$connect().catch((cause: unknown) => {
-      throw new Error(
-        'Account recovery integration tests require the dedicated TEST_DATABASE_URL database.',
+      throw Object.assign(
+        new Error('Account recovery integration tests require the dedicated TEST_DATABASE_URL database.'),
         { cause },
       );
     });
@@ -162,12 +162,12 @@ describe('account recovery database integration', () => {
       prisma,
       jwtService,
       crypto,
-      { enqueueSecurityNotice: jest.fn().mockResolvedValue({ id: 'notice-1' }) } as never,
+      { enqueueSecurityNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'notice-1' }) } as never,
     );
     const notificationService = new RecoveryNotificationService(
       prisma,
       crypto,
-      { sendRecoveryNotice: jest.fn().mockResolvedValue(true) } as never,
+      { sendRecoveryNotice: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(true) } as never,
     );
     recovery = new RecoveryService(prisma, crypto, sessions, notificationService);
   }, DATABASE_TEST_TIMEOUT_MS);
@@ -506,7 +506,10 @@ describe('account recovery database integration', () => {
       evidenceReviewer.id,
       [RecoveryReviewerRole.EVIDENCE_REVIEWER],
     );
-    expect(review.evidence[0].statement).toContain('additional private history');
+    const statementEvidence = review.evidence.find((item) => 'statement' in item);
+    expect(statementEvidence && 'statement' in statementEvidence
+      ? statementEvidence.statement
+      : '').toContain('additional private history');
     await expect(prisma!.recoveryAuditEvent.findFirstOrThrow({
       where: {
         caseId,

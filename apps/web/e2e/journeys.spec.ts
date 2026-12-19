@@ -71,7 +71,7 @@ test.describe('FolkTuk user journeys', () => {
     await page.getByRole('textbox', { name: 'Display name' }).fill('Alex');
     await page.getByRole('textbox', { name: 'Email address' }).fill(user.email);
     await page.getByRole('textbox', { name: /^Date of birth/ }).fill('1990-01-01');
-    await page.getByLabel('Password').fill('Password123!');
+    await page.getByLabel('Password', { exact: true }).fill('Password123!');
     const terms = page.getByRole('checkbox', { name: /Terms of Service/ });
     const privacy = page.getByRole('checkbox', { name: /Privacy Policy/ });
     await page.getByRole('button', { name: /create account/i }).click();
@@ -219,27 +219,65 @@ test.describe('FolkTuk user journeys', () => {
     await expect(page.getByRole('button', { name: /liked/i })).toBeVisible();
   });
 
-  test('updates the profile display name and bio in the header area', async ({ page }) => {
+  test('updates the profile display name and bio through Profile Settings', async ({ page }) => {
     await authenticate(page);
     await page.route('http://localhost:3000/users/me/activity?*', async (route) => route.fulfill({ json: { ...user, posts: { data: [], total: 0, page: 1, limit: 20 }, comments: [], postLikes: [], commentLikes: [] } }));
-    await page.route('http://localhost:3000/users/me', async (route) => {
+    let assertionNumber = 0;
+    await page.route('**/identity/mfa/step-up', async (route) => {
       expect(route.request().postDataJSON()).toMatchObject({
+        action: 'profile.settings.access',
+        password: 'current-password',
+      });
+      assertionNumber += 1;
+      await route.fulfill({
+        json: {
+          assertion: `profile-settings-step-up-${assertionNumber}`,
+          expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        },
+      });
+    });
+    let savedProfile: Record<string, unknown> | undefined;
+    await page.route('http://localhost:3000/users/me', async (route) => {
+      expect(route.request().headers()['x-step-up-assertion']).toBe('profile-settings-step-up-2');
+      savedProfile = route.request().postDataJSON() as Record<string, unknown>;
+      expect(savedProfile).toMatchObject({
+        displayName: 'Updated Alex',
         legalName: 'Alex Example',
         interests: ['Music', 'Photography'],
-        visibility: 'CONNECTIONS',
       });
-      await route.fulfill({ json: { ...user, profile: { ...user.profile, displayName: 'Updated Alex', legalName: 'Alex Example', bio: 'Updated bio', interests: ['Music', 'Photography'], visibility: 'CONNECTIONS' } } });
+      await route.fulfill({
+        json: {
+          ...user,
+          profile: {
+            ...user.profile,
+            displayName: 'Updated Alex',
+            legalName: 'Alex Example',
+            bio: 'Updated bio',
+            interests: ['Music', 'Photography'],
+          },
+        },
+      });
     });
     await page.goto('/profile');
-    await page.getByRole('button', { name: /edit profile/i }).click();
+    await page.getByLabel('Current password').fill('current-password');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { name: 'Profile Settings', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Personal Information', exact: true }).click();
     await page.getByLabel(/display name/i).fill('Updated Alex');
     await page.getByLabel(/legal name/i).fill('Alex Example');
-    await page.locator('textarea').first().fill('Updated bio');
+    await page.getByLabel('Bio').fill('Updated bio');
     await page.getByLabel(/interests/i).fill('Music\nPhotography');
-    await page.getByLabel(/profile visibility/i).selectOption('CONNECTIONS');
-    await page.getByRole('button', { name: /save changes/i }).click();
-    await expect(page.getByRole('heading', { name: 'Updated Alex' })).toBeVisible();
-    await expect(page.getByText('Updated bio')).toBeVisible();
+    await page.getByRole('button', { name: 'Save personal information' }).click();
+    await page.getByLabel('Current password to save profile changes', { exact: true }).fill('current-password');
+    const updateResponsePromise = page.waitForResponse((response) =>
+      response.url() === 'http://localhost:3000/users/me' &&
+      response.request().method() === 'PATCH',
+    );
+    await page.getByRole('button', { name: 'Confirm and save changes' }).click();
+    await updateResponsePromise;
+    await expect(page.getByRole('link', { name: 'Updated Alex' })).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('Changes saved.');
+    expect(savedProfile).toMatchObject({ bio: 'Updated bio' });
   });
 
   test('searches and selects a trending tag', async ({ page }) => {

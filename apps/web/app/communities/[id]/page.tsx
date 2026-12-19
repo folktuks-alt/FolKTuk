@@ -67,9 +67,11 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
                 <h1 className="text-3xl font-black">{community.name}</h1>
               </div>
             </div>
-            <button className="button-primary" onClick={toggleMembership} disabled={!token || busy}>
-              {!token ? 'Log in to join' : busy ? 'Updating...' : joined ? 'Leave' : 'Join'}
-            </button>
+            {community.visibility !== 'PRIVATE' || joined
+              ? <button className="button-primary" onClick={toggleMembership} disabled={!token || busy}>
+                  {!token ? 'Log in to join' : busy ? 'Updating...' : joined ? 'Leave' : 'Join'}
+                </button>
+              : <span className="text-sm font-semibold text-ink/60">Private community</span>}
           </div>
           <p className="mt-5 text-ink/65">{community.description || 'A place to connect and share.'}</p>
           <div className="mt-5 flex flex-wrap gap-4 text-sm text-ink/60">

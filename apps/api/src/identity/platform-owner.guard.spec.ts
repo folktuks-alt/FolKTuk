@@ -7,7 +7,7 @@ describe('PlatformOwnerGuard', () => {
   it('allows an explicitly provisioned active Platform Owner', async () => {
     const prisma = {
       recoveryReviewerGrant: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'owner-grant-1' }),
+        findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({ id: 'owner-grant-1' }),
       },
     };
     const guard = new PlatformOwnerGuard(prisma as never);
@@ -31,10 +31,10 @@ describe('PlatformOwnerGuard', () => {
   it('rejects ordinary, reviewer, and community-only users with an audit failure', async () => {
     const prisma = {
       recoveryReviewerGrant: {
-        findFirst: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
       },
       recoveryAuditEvent: {
-        create: jest.fn().mockResolvedValue({}),
+        create: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue({}),
       },
     };
     const guard = new PlatformOwnerGuard(prisma as never);
