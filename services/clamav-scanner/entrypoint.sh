@@ -35,11 +35,16 @@ if ! node -e '
   exit 1
 fi
 
-clamd --foreground >/dev/null 2>&1 &
+clamd_log=/tmp/folktuk-clamd-start.log
+: > "$clamd_log"
+clamd --foreground >"$clamd_log" 2>&1 &
 clamd_pid=$!
 
 ready=false
 for _ in $(seq 1 30); do
+  if ! kill -0 "$clamd_pid" 2>/dev/null; then
+    break
+  fi
   if clamdscan --ping=1 >/dev/null 2>&1; then
     ready=true
     break
@@ -49,6 +54,9 @@ done
 
 if [ "$ready" != true ]; then
   echo "ClamAV daemon did not become ready" >&2
+  if [ -s "$clamd_log" ]; then
+    sed 's/[[:cntrl:]]//g' "$clamd_log" >&2
+  fi
   kill -TERM "$clamd_pid" 2>/dev/null || true
   wait "$clamd_pid" 2>/dev/null || true
   exit 1
