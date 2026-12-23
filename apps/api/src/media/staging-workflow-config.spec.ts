@@ -59,7 +59,7 @@ describe('Scanner container verification workflow', () => {
     expect(dockerfile.indexOf('useradd --system')).toBeGreaterThan(
       dockerfile.indexOf('groupadd --system clamav'),
     );
-    expect(dockerfile.indexOf('clamav-daemon clamav-freshclam')).toBeGreaterThan(
+    expect(dockerfile.indexOf('clamav clamav-daemon clamav-freshclam')).toBeGreaterThan(
       dockerfile.indexOf('useradd --system'),
     );
     expect(entrypoint).toContain(
