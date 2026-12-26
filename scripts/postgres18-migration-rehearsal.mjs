@@ -721,7 +721,7 @@ async function verifyDatabase(
     const checkConstraints = await client.query(`
       SELECT conname AS name, relation.relname AS table_name,
              contype AS type, convalidated AS validated,
-             pg_get_constraintdef(oid, true) AS definition
+             pg_get_constraintdef(pg_constraint.oid, true) AS definition
       FROM pg_constraint
       JOIN pg_class relation ON relation.oid = conrelid
       WHERE connamespace = 'public'::regnamespace
