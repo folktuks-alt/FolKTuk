@@ -37,15 +37,24 @@ fi
 
 clamd_log=/tmp/folktuk-clamd-start.log
 : > "$clamd_log"
-clamd --foreground >"$clamd_log" 2>&1 &
+probe_log=/tmp/folktuk-clamd-ping.log
+: > "$probe_log"
+clamd --config-file=/etc/clamav/clamd.conf --foreground >"$clamd_log" 2>&1 &
 clamd_pid=$!
 
 ready=false
+last_ping_status=1
+last_ping_stderr=
 for _ in $(seq 1 30); do
   if ! kill -0 "$clamd_pid" 2>/dev/null; then
     break
   fi
-  if clamdscan --ping=1 >/dev/null 2>&1; then
+  set +e
+  clamdscan --config-file=/etc/clamav/clamd.conf --ping=1 >/dev/null 2>"$probe_log"
+  last_ping_status=$?
+  set -e
+  last_ping_stderr="$(sed 's/[[:cntrl:]]//g' "$probe_log")"
+  if [ "$last_ping_status" -eq 0 ]; then
     ready=true
     break
   fi
@@ -54,6 +63,27 @@ done
 
 if [ "$ready" != true ]; then
   echo "ClamAV daemon did not become ready" >&2
+  echo "daemon_pid=$clamd_pid" >&2
+  if kill -0 "$clamd_pid" 2>/dev/null; then
+    echo "daemon_process_state=running" >&2
+  else
+    echo "daemon_process_state=exited" >&2
+  fi
+  echo "probe_exit_status=$last_ping_status" >&2
+  if [ -n "$last_ping_stderr" ]; then
+    echo "probe_stderr=$last_ping_stderr" >&2
+  fi
+  if [ -S /run/clamav/clamd.ctl ]; then
+    echo "socket_state=socket" >&2
+    stat -c 'socket_owner=%U socket_group=%G socket_mode=%a' /run/clamav/clamd.ctl >&2 || true
+  else
+    echo "socket_state=missing-or-not-a-socket" >&2
+  fi
+  if [ -d /run/clamav ]; then
+    stat -c 'run_dir_owner=%U run_dir_group=%G run_dir_mode=%a' /run/clamav >&2 || true
+  fi
+  getent passwd clamav >&2 || echo "runtime_user=missing" >&2
+  getent group clamav >&2 || echo "runtime_group=missing" >&2
   if [ -s "$clamd_log" ]; then
     sed 's/[[:cntrl:]]//g' "$clamd_log" >&2
   fi
