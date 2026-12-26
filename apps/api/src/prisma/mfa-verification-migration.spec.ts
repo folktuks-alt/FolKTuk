@@ -120,8 +120,9 @@ describe('Prisma migration consistency', () => {
 
   it('preserves the proposed session-activity SQL for explicit rehearsal', () => {
     expect(sessionActivityForwardMigrationSql).toMatch(
-      /^\s*BEGIN;\s*UPDATE "AuthSession"\s+SET "lastActivityAt" = "lastRefreshedAt"\s+WHERE "lastActivityAt" < "lastRefreshedAt";\s*COMMIT;\s*$/,
+      /^\s*BEGIN;\s*UPDATE "AuthSession"\s+SET "lastActivityAt" = "lastRefreshedAt";\s*COMMIT;\s*$/,
     );
+    expect(sessionActivityForwardMigrationSql).not.toMatch(/\bWHERE\b/i);
     expect(sessionActivityForwardMigrationSql).not.toContain(
       'IS DISTINCT FROM',
     );

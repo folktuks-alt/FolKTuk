@@ -296,7 +296,7 @@ function runPrismaSchemaDiff() {
       'migrate',
       'diff',
       '--from-config-datasource',
-      '--to-schema-datamodel',
+      '--to-schema',
       schemaPath,
       '--script',
       '--exit-code',
@@ -682,7 +682,7 @@ async function verifyDatabase(
 
     const enumRows = await client.query(`
       SELECT t.typname AS name,
-             array_agg(e.enumlabel ORDER BY e.enumsortorder) AS labels
+             array_to_json(array_agg(e.enumlabel ORDER BY e.enumsortorder)) AS labels
       FROM pg_type t
       JOIN pg_namespace n ON n.oid = t.typnamespace
       LEFT JOIN pg_enum e ON e.enumtypid = t.oid
