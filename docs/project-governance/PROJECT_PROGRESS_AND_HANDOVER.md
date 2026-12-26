@@ -2,7 +2,7 @@
 
 **Status:** CURRENT PROJECT RECORD
 **Version:** 1.1
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-19
 
 ## Required handover fields
 
@@ -626,7 +626,7 @@ This later update supersedes the earlier checksum-blocker status for the rehears
 
 | Workstream | Current status | Completed in this session | Remaining actions | Blockers/dependencies |
 |---|---|---|---|---|
-| GitHub Actions PostgreSQL 18 Migration Rehearsal | In progress; local integrity checks pass, controlled replay not run | Historical replay/test now use Git `HEAD`; 33-migration inventory and session eligibility checks retained; all permitted local checks passed | Obtain authorization before publishing; verify publication; obtain separate dispatch authorization; inspect the disposable-PostgreSQL evidence; make a migration-adoption decision | The proposed session-activity SQL's real PostgreSQL behavior remains unverified. The rehearsal was not run. |
+| GitHub Actions PostgreSQL 18 Migration Rehearsal | In progress; local integrity checks pass, controlled replay not run | Historical replay/test now use Git `HEAD`; 34-migration inventory and session eligibility checks retained; all permitted local checks passed | Obtain authorization before publishing; verify publication; obtain separate dispatch authorization; inspect the disposable-PostgreSQL evidence; make a migration-adoption decision | Proposed session-activity and managed-media migration SQL remain unapplied and unverified. The rehearsal was not run. |
 | Controlled Git Worktree Reconsolidation | In progress; unchanged | No reconciliation performed; previous preservation snapshot and its evidence remain intact | Reconcile application/security/WebSocket changes; reconcile infrastructure/workflows; reconcile tests/database/docs; verify and account for all source changes; obtain approval before retiring worktrees | Worktrees remain divergent; this session did not advance reconciliation. |
 
 ### C. Agreed plan and sequence
@@ -672,7 +672,7 @@ Work followed the authorized local-correction and validation scope. No scope or 
 
 | Workstream | Current status | Completed in this session | Remaining actions | Blockers/dependencies |
 |---|---|---|---|---|
-| GitHub Actions PostgreSQL 18 Migration Rehearsal | In progress; replay not run | PR #7 merge, canonical replay tooling, 33-migration inventory, strict historical checksum, and session-eligibility tests are reconciled locally | Obtain separate dispatch authorization, run the disposable replay, inspect evidence, and obtain migration-adoption approval | The replay remains unexecuted and proposed migration behavior is unverified |
+| GitHub Actions PostgreSQL 18 Migration Rehearsal | In progress; replay not run | PR #7 merge, canonical replay tooling, 34-migration inventory, strict historical checksum, and session-eligibility tests are reconciled locally | Obtain separate dispatch authorization, run the disposable replay, inspect evidence, and obtain migration-adoption approval | The replay remains unexecuted and proposed migration behavior is unverified |
 | Controlled Git Worktree Reconsolidation | In progress; canonical merge completed | Verified merge of `origin/main`, five-document and SQL evidence checkpoint, conflict reconciliation, and local API validation | Continue source-worktree reconciliation where approved, reconcile remaining worktree evidence, verify integrated behavior, and obtain approval before worktree retirement | The staging integration, staging baseline, WebSocket review, and source worktrees remain independently divergent |
 
 ### C. Agreed plan and sequence
@@ -907,11 +907,118 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
 - **Completion status:** All remaining source work has been accounted for. No valuable compatible implementation was found that is both absent from canonical and safe to integrate under the authorized scope. Final folder consolidation is complete; no source worktree content was integrated in this pass because source-only differences were already present or intentionally superseded/excluded. Existing worktrees remain intact.
 - **Preservation and operations:** No source worktree was edited. No files were staged or committed, no branch/ref or worktree state changed, no database/migration/cloud/workflow/deployment/provider operation occurred, and the preservation snapshot was not modified.
 
+## 2026-12-19 approved Admin Frontend verification and test-gap correction
+
+- **Selected workstream:** Existing approved Admin Frontend implementation and verification only. This did not reopen Components 1-6 or add blocked admin directory, moderation, general audit-log, role-specific recovery discovery, platform community, or cross-domain dashboard capabilities.
+- **Starting checkpoint:** Canonical HEAD `8d7e21988b2ef569fb6be5b615c59169e464f8bd` on `reconciliation/represent-current-workspace`.
+- **Gap found:** The complete mocked 39-test Admin browser selection initially exposed three failures in retry/navigation timing: the recovery retry mock depended on an unreliable request-count threshold under React Strict Mode, the security loading test asserted a simultaneously loaded MFA label rather than the independent retry state, and the Legal Privacy Officer test did not wait explicitly for client-side navigation.
+- **Correction:** Updated only the three affected Playwright specs:
+  - `apps/web/e2e/admin-recovery.spec.ts` now uses an explicit success-armed retry mock and accepts the initial effect/retry request count boundary.
+  - `apps/web/e2e/admin-security.spec.ts` now observes the independent retry states without racing the MFA loading label.
+  - `apps/web/e2e/admin-users.spec.ts` now waits for `/admin/users` before asserting the role-specific page.
+- **Fresh verification:** The complete existing Admin browser selection passed **39/39**. Web TypeScript lint passed. Web production build passed. `git diff --check` passed. No API implementation or database behavior changed.
+- **Remaining blockers:** General user directory/search, reports/moderation, general audit logs, non-Investigator recovery discovery, platform community operations, and cross-domain dashboard/monitoring data remain blocked pending explicit owner product/security decisions and approved contracts. Guarded database, live provider, deployed origin/cookie/TOTP/key/monitoring, and external operational evidence remain separately gated.
+- **Git state:** Only the three corrected Playwright spec files are modified. No files were staged or committed. No push, migration, database/cloud/provider/deployment/worktree operation occurred.
+
+## 2026-12-19 managed-media required-first-release implementation plan
+
+- **Superseding decision:** Managed-media infrastructure is required for first production release. The previous deferral is superseded.
+- **Profile scope:** Profile picture and banner uploads are mandatory first-release features. External profile image URL entry/editing is prohibited.
+- **Requirements mapping:** M1-034 maps profile picture/banner uploads to the shared profile responsibility connected to Component 1. The owner explicitly approved post-image uploads for the existing Posts module and community-image uploads for the existing Communities module for first release. Existing text posts, community text and link-sharing behavior remain preserved. “Component 7” is not an approved component label.
+- **Approved architecture:** NestJS API and Next.js web runtime move to Cloud Run. GCS quarantine and approved buckets, Neon media metadata, Pub/Sub notifications, and a ClamAV Cloud Run scanner run in `europe-west2`. The modular monolith remains approved; the scanner is a bounded external worker, not an API architecture rewrite.
+- **Approved cost control:** Combined Staging managed-media budget ceiling is USD $20/month across GCS, Pub/Sub, Cloud Run, data transfer and scanner operations. GCP budget alerts are required at 50%, 80% and 100%. The ceiling cannot be increased without explicit owner authorization.
+- **Implementation plan:** [MANAGED_MEDIA_IMPLEMENTATION_PLAN.md](./MANAGED_MEDIA_IMPLEMENTATION_PLAN.md) records the storage, upload authorization, validation, quarantine, scanning, metadata, delivery, deletion, recovery, configuration, test and release acceptance plan.
+- **Platform engine architecture:** [MEDIA_AND_REALTIME_ENGINE_ARCHITECTURE.md](./MEDIA_AND_REALTIME_ENGINE_ARCHITECTURE.md) establishes the FolkTuk Media Engine and Real-time Communications Engine. It covers future chat, attachments, WebRTC voice/video, SFU routing, live streaming and conference rooms without making them first-release commitments.
+- **Post/community assessment:** Post/community images share storage, validation, scanning, metadata and delivery primitives. The owner has approved post/community image uploads for first release; implementation is pending and remains mapped to the existing Posts/Communities modules.
+- **Complete implementation plan:** [`MANAGED_MEDIA_IMPLEMENTATION_PLAN.md`](./MANAGED_MEDIA_IMPLEMENTATION_PLAN.md) records storage, upload authorization, validation, quarantine, scanning, callback, delivery, deletion, recovery, configuration, tests and acceptance criteria.
+- **Genuine provisioning decisions remaining:** project identity
+  `project-b34c4fa4-3cc5-4cf6-95b` is confirmed, but billing-account association
+  and Staging spend authorization remain separate. Exact bucket names,
+  service-account identities, Cloud Run domains/DNS, secrets, Pub/Sub
+  topic/subscription names, production budget and production deployment timing
+  require separate authorization. No live GCP resource or billing action is
+  authorized now.
+- **Component 7 reconciliation:** Repository authority establishes fixed Components 1-6 and no Component 7. The owner-approved text/image/link scope is reconciled to existing Posts/Communities functionality: post and community images are first-release scope, and no new component is created.
+- **Regional and pricing assessment:** Official GCS documentation confirms `EUROPE-WEST2`/London availability. Official Cloud Run documentation confirms `europe-west2` availability, subject to its regional/Tier 2 pricing. GCS storage, Cloud Run compute, Pub/Sub throughput and network transfer require a billing-account-specific estimate and actual usage assumptions before provisioning. The approved USD $20 Staging ceiling remains a planning and alerting limit, not a guarantee against overspend.
+- **DigitalOcean direction:** The prior DigitalOcean application-runtime direction is superseded in favor of Cloud Run for API and web. DigitalOcean is not an active coexistence dependency. GCP billing, regional cost and live deployment remain outside repository implementation until separately authorized.
+- **No external operations:** No GCS, Cloud Run, Pub/Sub, billing, Neon, database, migration or provider action occurred.
+- **Technical contracts:** Source inspection confirms an isolated `MediaModule`, provider interfaces, Prisma media model source, local test storage, Sharp processing, GCS/Pub/Sub/ClamAV adapters and live-delivery source. GCS, Pub/Sub and ClamAV live provider infrastructure remains unimplemented and unverified.
+- **Community URL preservation:** Existing community text, links and URL fields remain preserved; only external profile-picture/banner URL entry/editing is prohibited.
+- **Phase 1 implementation:** An isolated `MediaModule` provides domain categories, lifecycle transitions, provider interfaces, profile step-up authorization, post/community resource authorization and attachment routes. Prisma schema/source migration artifacts are added, but the migration remains unapplied.
+- **Phase 2 implementation:** Local test storage, Sharp image processing, test scanner freshness behavior, processing-event acknowledgment/retry contracts, duplicate-event claiming, stuck/abandoned recovery and private delivery cache-control are implemented. GCS, Pub/Sub, real ClamAV and live delivery remain unimplemented.
+- **Phase 3 implementation:** Production-oriented GCS, Pub/Sub and ClamAV adapters are implemented and mock-tested. GCS uses ADC, private quarantine/approved buckets and V4 signed URLs. Pub/Sub uses pull subscription ADC and ack/nack. ClamAV uses OIDC-authenticated HTTP, timeout and fresh-signature fail closed behavior. Live provider verification remains blocked.
+- **Phase 4 frontend:** Profile picture/banner upload, publish and removal; community-post image attachment; community image attachment; public profile managed-media delivery; invalid-file and retry behavior are implemented and covered by eight mocked Playwright journeys. Live GCS/Pub/Sub/ClamAV provider execution remains unverified.
+- **Frontend helper:** `uploadMediaFile` and `completeMediaUpload` implement the provider-neutral upload-session, signed PUT and completion contracts. Profile, post and community upload UI is implemented and mock-tested; live GCS configuration and end-to-end verification remain unavailable.
+- **Dependency corrections:** Targeted compatible upgrades moved Next to 15.5.31, engine.io-client to 6.6.9, ws to 8.23.4, @nestjs/cli to 12.0.15, socket.io-adapter to 2.5.9 and cross-spawn to 7.1.2. Remaining high findings require breaking Prisma 6 downgrade or Next 16 migration; they are not silently applied.
+- **Dependency audit:** Current `npm audit` reports 27 findings — 2 low, 21 moderate, 4 high, 0 critical. The critical finding was removed by compatible upgrades. Remaining high findings require a breaking Prisma 6 downgrade or Next 16 migration and are recorded for separate approval.
+- **Community post creation:** Implemented. `CreatePostDto` accepts `communityId`; `PostsService.create` requires the authenticated user to be the community creator or an `ADMIN`, `MODERATOR` or `MEMBER`. Eligible Visitors/non-members are denied. Private-community membership is enforced. Platform reviewer/platform-owner roles are not considered.
+- **Community update finding:** Resolved within the existing community creator/`ADMIN` role policy. `PATCH /communities/:id` and `CommunitiesService.update` enforce the specific-community role boundary; creator, admin and ordinary-member tests pass.
+- **Central module register:** [MANAGED_MEDIA_ENGINE_MODULE_REGISTER.md](./MANAGED_MEDIA_ENGINE_MODULE_REGISTER.md) is the authoritative progress and handover record for the Managed Media Engine. It records completed Phase 1 foundations, verified resource-binding corrections, partial provider work and unapplied migration status.
+- **Staging readiness checklist:** [MANAGED_MEDIA_STAGING_READINESS_CHECKLIST.md](./MANAGED_MEDIA_STAGING_READINESS_CHECKLIST.md) is the definitive readiness record. It concludes that Staging is not ready because live GCP, migration, recovery, cost and operational evidence remain unavailable.
+- **Staging approval package:** Resource inventory, deployment/dependency plan, IAM/security matrix, cost/budget assessment, migration rehearsal plan, operational recovery/rollback plan and external approval register are complete for repository-side preparation. They do not authorize provisioning or spending.
+- **Staging approval package:** The definitive checklist links the resource inventory, deployment/dependency plan, IAM/security matrix, cost assessment, migration rehearsal plan, operational recovery/rollback plan and external approval register. The package is complete for repository-side preparation; it does not authorize provisioning or deployment.
+- **Staging preparation closure:** Repository-side infrastructure approval-preparation is complete. ST-01 billing/budget, ST-03 GCS and ST-04 Pub/Sub have live evidence. ST-05 API GCS/PubSub IAM is partial; ST-06, ST-07, ST-09, ST-10, ST-11 and ST-12 retain separate implementation or live-evidence gates.
+- **Overall staging reconciliation:** The current classification is **STAGING PREPARED — LIVE EXECUTION PENDING**. Billing/budget, GCS buckets and Pub/Sub resources are live; the database secret, scanner, migration, deployment and end-to-end recovery remain pending.
+- **Master staging reconciliation:** [STAGING_MASTER_RECONCILIATION_PLAN.md](../staging/STAGING_MASTER_RECONCILIATION_PLAN.md) is the central repository coordination record for ST-01 through ST-12 and both GCP and Neon staging. It does not add or expand approval scope.
+- **Live Neon read-only evidence (2026-12-25):** The approved pooled Staging host connected successfully to `neondb`. The `_prisma_migrations` ledger contains 10 completed baseline migrations through `20261103093000_add_feed_indexes`; no migration was executed and the managed-media migration remains unapplied.
+- **Live GCP evidence (2026-12-25):** Project `project-b34c4fa4-3cc5-4cf6-95b` is ACTIVE and billing-enabled under `billingAccounts/015399-7E64D1-E11ABC`. WIF pool/provider and publisher/deployer impersonation bindings are live; Artifact Registry `folktuk-staging` exists. Publisher/deployer/API/Web identities and Secret Manager names were reconciled from live inventory. `billingbudgets.googleapis.com` is enabled. Budget `26714a62-4581-4059-9dde-6dba11a1dee1` exists for USD $20 with 50/80/100% current-spend thresholds.
+- **Budget and ST-07 follow-up (2026-12-25):** The USD $20 project budget `26714a62-4581-4059-9dde-6dba11a1dee1` was created with 50/80/100% current-spend thresholds and is live-listed. ST-07 database secret `folktuk-staging-database-url` was created with enabled version 1 and API-runtime secretAccessor. Migration direct URL and origins remain separate.
+- **ST-07 origin/direct preparation (2026-12-25):** Web origin `https://staging.folktuk.com`, API origin `https://api-staging.folktuk.com`, private scanner/no public scanner DNS and direct host `ep-autumn-dew-zat0182t.c-2.eu-west-2.aws.neon.tech` are resolved for review. No direct secret, DNS record or origin resource was changed.
+- **ST-07 DNS/direct verification (2026-12-26):** Direct Neon host accepted read-only connection to `neondb`. DNS lookups found no resolved record for `staging.folktuk.com` or `api-staging.folktuk.com`; no DNS or secret change occurred.
+- **ST-04 settings approval (2026-12-25):** Pub/Sub settings approved as 60-second ack deadline, 10/600-second backoff, 5 maximum delivery attempts, 7-day processing/dead-letter retention and review subscription `folktuk-staging-media-dead-letter-review`. Settings approval itself did not authorize provisioning; GCS/PubSub provisioning was later separately approved and completed.
+- **Live GCS/Pub/Sub evidence (2026-12-25):** Both private regional buckets, two Pub/Sub topics, processing/review subscriptions and quarantine OBJECT_FINALIZE notification are live. Processing settings and dead-letter forwarding IAM are verified. API runtime subscription IAM and end-to-end delivery/recovery remain pending.
+- **GCP project verification:** The owner confirmed GCP project ID `project-b34c4fa4-3cc5-4cf6-95b` and project number `471360516161` on 2026-12-20. ST-01 billing/budget, ST-03 GCS and ST-04 Pub/Sub have live evidence; ST-02, ST-06, ST-07, ST-09, ST-10, ST-11 and ST-12 retain separate gates.
+- **ST-09 decision (2026-12-25):** Disposable PostgreSQL 18 rehearsal publication/dispatch was explicitly denied. No commit, push or workflow dispatch occurred and no live Neon migration was performed.
+- **ST-01 approved scope (2026-12-24):** The owner approved billing-account association and the USD $20/month Staging spending boundary with 50/80/100% notification thresholds. The approval does not authorize API enablement, resource creation, IAM/WIF, secret creation, deployment, migration or spending beyond the ceiling. The exact billing account and live billing implementation remain external follow-up.
+- **Decision 3 approval and execution:** ST-03 names and provisioning were approved; both private `europe-west2` Standard buckets are live with uniform access, public-access prevention and the quarantine 7-day lifecycle. Runtime signed-upload/delivery verification remains pending.
+- **Decision 4 approval and execution:** ST-04 names, settings and provisioning were approved. Both topics, processing/review subscriptions and GCS notification are live; API runtime delivery/recovery verification remains pending.
+- **Decision 5 preparation history (2026-12-20):** The API/scanner runtime, publisher/deployer and WIF identities and permission scopes were prepared from repository evidence. The earlier preparation status was pending; it is superseded by the owner decision below. No separate Pub/Sub processor identity is justified.
+- **Decision 5 IAM evidence:** [`STAGING_IAM_AND_SECURITY_MATRIX.md`](./STAGING_IAM_AND_SECURITY_MATRIX.md) records proposed GCS permissions including quarantine `storage.objects.create`, API-runtime `iam.serviceAccounts.signBlob`, the three Secret Manager IDs referenced by the deployer workflow, mandatory and conditional Cloud Run permissions, and separate GCS/dead-letter forwarding identities. Live identity, grant, signing, WIF and service-agent verification remains outstanding.
+- **Decision 5 owner decision (2026-12-21):** ST-05 is APPROVED IN PRINCIPLE — SUBJECT TO LIVE VERIFICATION. This approves the proposed model only; it does not authorize identity or IAM changes, WIF configuration, API enablement, billing or secret changes, resource provisioning/deployment, or database/migration work. No live configuration was changed.
+- **Decision 6 owner-review package:** ST-06 remains PENDING overall. ST-06-A is **APPROVED — DESIGN ONLY**; ST-06-B is **APPROVED — PROVISIONAL DESIGN ONLY, SUBJECT TO LIVE VALIDATION**. GitHub-hosted run `51361404807` completed real Docker build and clean/EICAR, malformed, stale-signature, daemon-unavailable, missing-signature and startup-failure checks. Live Cloud Run, ingress/IAM, resource/cost and operational verification remain pending. ST-06-C, ST-06-E and ST-06-F remain pending; Staging remains NOT STAGING-READY.
+- **ST-06 C–F consolidation:** Repository signature-state digest/contract, bounded startup timeout and Docker verification harness are repository work. GitHub-hosted run `51361404807` completed actual container build and clean/EICAR, malformed, stale-signature, daemon-unavailable, missing-signature and startup-failure checks. Live provenance, Cloud Run, live recovery, monitoring/cost and operational rehearsal remain blocked or live-verification-required. The external approval register contains the consolidated C–F owner questions and separate authorization boundaries.
+- **Repository Staging deployment workflow:** `.github/workflows/staging-deployer.yml` now implements repository-side API/Web/scanner deployment sequencing, WIF authentication, immutable image checks, Secret Manager references and safe fail-closed input validation. `.github/workflows/staging-runtime.yml` provides `deploy-staging` mode and reuses the publisher/deployer workflows. It was not executed.
+- **Scanner container:** `services/clamav-scanner/` implements a repository-owned ClamAV HTTP `/health` and `/scan` service on port 8080. GitHub-hosted run `51361404807` passed actual Docker build and clean/EICAR, malformed, stale-signature, daemon-unavailable, missing-signature and startup-failure checks. Live Cloud Run, signature provenance and operational behavior remain unverified.
+- **Provider independence:** The architecture and module register now distinguish FolkTuk-owned media business logic from Google GCS/Pub/Sub/Cloud Run/IAM/Secret Manager adapters. Migration to another provider requires adapter/deployment replacement and object/metadata/event/retention/recovery migration evidence, not engine-core rewrite.
+- **Earlier ST-05 proposal superseded:** The earlier proposal stated that the API signer did not need quarantine `storage.objects.create` and proposed Artifact Registry reads for the deployer. Source reconciliation supersedes those statements: the API service account signs the quarantine V4 PUT and needs `storage.objects.create` on that bucket; the deployer workflow passes image digests and performs no registry pull, so deployer Artifact Registry read is not justified. Its `actAs` scope remains limited to the exact API, scanner and Web runtime service accounts attached by the workflow.
+- **ST-05 approval-in-principle boundary (2026-12-21):** The owner approved the least-privilege model subject to live verification. This approves the proposal only; applying IAM bindings, configuring WIF, provisioning, spending, deployment and database/migration actions each require separate explicit authorization. The authoritative matrix distinguishes required, conditional, unnecessary and live-unverified permissions. ST-04 remains approved; no GCP or database action occurred.
+- **Independent verification:** YAML for Compose and four Staging workflows parsed locally. The current workflow contract test passed 3/3, including diagnostic-only deployer permissions and normal deployment image inputs. Media/database/migration focused tests passed 47/47, deployment recovery tests passed 8/8, and API lint/typecheck/build passed. Live GCP/billing/deployment/migration evidence remains unavailable.
+- **Owner decision register:** `STAGING_EXTERNAL_APPROVAL_REGISTER.md` contains 12 numbered decisions with current statuses, including ST-05 approved in principle subject to live verification and ST-06-A approved as design only. ST-06 remains pending overall; no status authorizes unrelated provisioning, spending, deployment or migration.
+- **Approval package documents:** [`STAGING_INFRASTRUCTURE_RESOURCE_INVENTORY.md`](./STAGING_INFRASTRUCTURE_RESOURCE_INVENTORY.md), [`STAGING_DEPLOYMENT_DEPENDENCY_PLAN.md`](./STAGING_DEPLOYMENT_DEPENDENCY_PLAN.md), [`STAGING_IAM_AND_SECURITY_MATRIX.md`](./STAGING_IAM_AND_SECURITY_MATRIX.md), [`STAGING_COST_AND_BUDGET_ASSESSMENT.md`](./STAGING_COST_AND_BUDGET_ASSESSMENT.md), [`MANAGED_MEDIA_MIGRATION_REHEARSAL_PLAN.md`](./MANAGED_MEDIA_MIGRATION_REHEARSAL_PLAN.md), [`STAGING_OPERATIONAL_RECOVERY_PLAN.md`](./STAGING_OPERATIONAL_RECOVERY_PLAN.md), and [`STAGING_EXTERNAL_APPROVAL_REGISTER.md`](./STAGING_EXTERNAL_APPROVAL_REGISTER.md) establish the exact repository-side approval package.
+- **Staging readiness corrections:** Sharp decoding now rejects truncated/malformed media, GCS promotion verifies exact generation/content type and rolls back on cleanup failure, delivery verifies approved metadata, profile deletion clears profile references and Pub/Sub unavailable messages fail closed. 7 readiness suites / 55 tests pass.
+- **Workflow correction verification:** Staging runtime workflow, Compose and four workflow YAML files parse locally. The focused contract test verifies the diagnostic-only deployer call has no image inputs, grants the reusable workflow's required `contents: read`/`id-token: write` permissions, cannot enter the deployment job, and preserves required image inputs for normal deployment. It also verifies the normal caller passes all three immutable digests.
+- **Build correction:** Added the direct `app/not-found.tsx` route; API/Web lint and the Web build now complete.
+- **Phase 4 validation:** 15 focused API suites / 98 tests pass; full API suite 68 suites / 561 tests pass with 1 skipped; 8 media-upload Playwright journeys and 9 existing user journeys pass; API/Web lint/build and Prisma validation pass; `git diff --check` passes. GitHub-hosted run `51361404807` completed container-level scanner verification; live GCP/Pub/Sub/ClamAV deployment and operational verification remains unavailable.
+
+### Definitive first-release release-readiness checklist
+
+| Area | Current status | Close condition |
+|---|---|---|
+| Canonical implementation and reconciliation | Complete | Canonical checkpoint and handover evidence are retained |
+| API all-spec TypeScript/lint/build | Pass for repository state | Full check and supported lint/build remain green |
+| Prisma schema | Pass | Schema validates; no media migration is inferred or applied |
+| Web lint/build | Pass for repository state | Production build passes |
+| Profile text/links | Implemented | Existing profile and privacy behavior remains verified |
+| Profile picture/banner uploads | Frontend and local contracts implemented; live provider verification pending | Mocked upload/publish/removal journeys pass; GCS, quarantine, scan and live delivery remain unverified |
+| External profile image URL fields | API/frontend editing removed; legacy stored values preserved | Migration/clearance remains separately authorized; no database value was changed |
+| Post-image uploads | Frontend and local contracts implemented; live provider verification pending | Mocked community-post image journey passes; preserve text/link behavior and live GCS/Pub/Sub/ClamAV verification remains |
+| Community-image uploads | Frontend and local contracts implemented; live provider verification pending | Mocked community image journey passes; preserve existing community text, links and URL fields |
+| Managed media infrastructure | Required; implementation pending | GCS/PubSub/CloudRun/ClamAV/provisioning and live end-to-end verification |
+| Combined Staging media budget | Approved planning ceiling: USD $20/month | 50/80/100 percent alerts and budget controls configured before provisioned spend |
+| Guarded Neon Test integration | Outstanding external gate | Separate exact-target authorization and traceable green scope |
+| Live privacy/profile persistence | Outstanding external gate | Separate guarded fixture and pinned-Target authorization |
+| Migration applied-status verification | Outstanding external gate | Verify target migration history independently of Git |
+| Staging/Production API URLs | Outstanding external gate | Exact HTTPS origins, CORS/cookie behavior and trusted proxy evidence |
+| Secrets and provider delivery | Outstanding external gate | Protected environment configuration and live provider evidence |
+| Monitoring and recovery | Outstanding external gate | Live scanner, Pub/Sub, GCS, backup and operator evidence |
+| Deployment | Not authorized | No migration or deployment |
+| Production release recommendation | **Not ready** | Managed media implementation and external target/operational evidence remain incomplete |
+
 ## 2026-12-18 final consolidation acceptance review
 
 - **Acceptance state:** Canonical HEAD remains `db7fc51d51939bcfb4c33a36ed420bf50f02c214` at the `reconciliation/represent-current-workspace` branch; zero staged entries remain. Canonical status contains **93 status entries**: 72 tracked modified files and 21 untracked files/directories. This matches the reconciled state reported by the immediately preceding reconciliation pass.
 - **Dirty-entry classification:** 69 entries are authorized API implementation/specification reconciliation work, 3 are canonical project documentation/handover changes, and 21 are authorized untracked implementation, test, fixture, rehearsal, or staging-origin support files. No generated build artifact, discarded temporary file, or unresolved in-scope change was found. No pre-existing unrelated dirty file was identified as disposable; all existing work was preserved.
-- **Tracked implementation classification:** The tracked 69 entries comprise API source/spec/configuration, Web source/E2E, and documentation. The API and Web changes are connected to the reconciled identity, MFA, privacy, post-access, search, community, realtime and TypeScript work. The 3 documentation entries are [COMPONENT_2_AUTHENTICATION_COMPLETION.md](../../COMPONENT_2_AUTHENTICATION_COMPLETION.md), [COMPONENT_6_ACCOUNT_SECURITY.md](../../COMPONENT_6_ACCOUNT_SECURITY.md), and [PROJECT_DECISIONS_REGISTER.md](../project-governance/PROJECT_DECISIONS_REGISTER.md).
+- **Tracked implementation classification:** The tracked 69 entries comprise API source/spec/configuration, Web source/E2E, and documentation. The API and Web changes are connected to the reconciled identity, MFA, privacy, post-access, search, community, realtime and TypeScript work. The 3 documentation entries are [COMPONENT_2_AUTHENTICATION_COMPLETION.md](../COMPONENT_2_AUTHENTICATION_COMPLETION.md), [COMPONENT_6_ACCOUNT_SECURITY.md](../COMPONENT_6_ACCOUNT_SECURITY.md), and [PROJECT_DECISIONS_REGISTER.md](./PROJECT_DECISIONS_REGISTER.md).
 - **Untracked classification:** The 21 untracked entries are source-only reconciliation or implementation artifacts already identified in the worktree accounting: MFA DTO/crypto/TOTP/refresh helpers, MFA/post-access source and tests, public-profile DTO, realtime socket, database test guard typing, Profile Settings UI folder, rehearsal Compose/tooling, staging-origin validators, and the source `apps/web/app/settings/` folder. They were not discarded or silently excluded.
 - **Source reconciliation acceptance:** The staging-integration, staging-baseline, WebSocket-review and PostgreSQL-publication worktrees remain intact at `51561a658e9b82c27b55bff7b6eb5229a346a617`, `3efb5ec91dfb6b396b266b546326759d87b0ab8ea`, `ed78f398e348750b4a3793cf796c6a190d934ddc`, and `277fa8490a967239343ea3a3b11780a698dcee2e`. The hash matrix and focused diffs establish that source-only files not already equal are older variants or excluded deployment/key-ring variants. The four proposed migration copies are semantically identical after CRLF/LF normalization.
 - **Preservation acceptance:** The preservation manifest SHA-256 remains `b4ff0c79876af2044d694d74fa9ee6e8008963a661ba4a743c8366978844dd67`. The snapshot and manifest were not modified.
@@ -945,3 +1052,71 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
 - Staging/Production secrets, API URL verification, deployment, monitoring, alerting and recovery rehearsal remain external prerequisites.
 - No database, migration, cloud, provider, workflow or deployment action was performed during acceptance.
 - **Conclusion:** Final source consolidation and acceptance review is complete for repository-local implementation and automated validation. Existing source worktrees and dirty canonical work are preserved.
+
+## 2026-12-20 media scanner and deployment verification handover
+
+- **Scanner boundary:** The API now sends only processed image bytes to the
+  scanner. The HTTP service accepts the full approved 10 MiB decoded image after
+  Base64 encoding, bounds request size and concurrent scans, uses independent
+  private temporary paths, and removes scan files after completion, scanner
+  failure or client cancellation. Response codes are fixed and do not expose
+  paths or ClamAV diagnostics.
+- **Readiness and fail-closed behavior:** Startup requires a successful
+  signature update, installed main signatures and a fresh daily database.
+  Periodic update failures keep health unready until a later update succeeds.
+  Health requires fresh signatures and a responsive daemon. The API adapter
+  validates exact result/status pairings and requires daemon readiness for its
+  health check.
+- **Deployment workflow at this verification point:** Scanner, API and Web
+  revisions were deployed with tagged candidate URLs and readiness probes, but
+  cross-service automatic rollback was still a gap. The later
+  **Staging deployment rollback and recovery hardening** section below records
+  the repository implementation that closes this gap; live Cloud Run behavior
+  and recovery rehearsal remain unverified.
+- **Provider-independence record:** The architecture now includes an evidence-
+  based replacement matrix for object storage, events, hosting, secrets,
+  malware scanning and FolkTuk-owned Sharp processing. Managed GCP services
+  remain the first-release direction; self-management is not assumed to be
+  cheaper and requires measured total-cost and operations evidence.
+- **Focused evidence:** API lint/type-check and build passed. All API media
+  suites passed: 12 suites / 82 tests. Scanner JavaScript and shell syntax
+  passed; all four Staging workflow YAML files parsed. GitHub-hosted run
+  `51361404807` completed actual Docker build and clean/EICAR, malformed,
+  stale-signature, daemon-unavailable, missing-signature and startup-failure
+  checks. Live Cloud Run, ingress/IAM, resource/cost and operational evidence
+  remain pending. Workflow tests are local/static and do not prove live WIF,
+  IAM or Cloud Run behavior.
+- **Approval and operation boundary:** ST-04 remains approved and ST-05 remains
+  pending. The $20/month Staging planning ceiling and all four media categories
+  are unchanged. No GCP provisioning, billing, IAM/WIF, secret, deployment,
+  database or migration operation occurred. No changes were staged, committed
+  or pushed.
+
+## Staging deployment rollback and recovery hardening
+
+- **Workflow behavior:** The deployer now captures and validates the Scanner,
+  API and Web primary traffic allocations before candidate deployment. All
+  tagged no-traffic candidates must pass readiness before the existing
+  Scanner-then-API-then-Web promotion sequence begins.
+- **Recovery behavior:** A promotion attempt is tracked before the Cloud Run
+  update command. On failure, the helper restores every attempted service in
+  reverse order, including the service whose update may have applied despite a
+  failed command. The workflow then retries and verifies all three captured
+  allocations in an `always()` recovery step. Split percentages are restored
+  exactly; each service receives an independent result, and partial/failed
+  recovery keeps the workflow failed with an explicit report. No revision is
+  deleted. Staging deployer jobs are serialized.
+- **Automated evidence:** Offline Node simulations cover baseline capture and
+  invalid state, every promotion stage, per-service and multiple restoration
+  failures, split allocations, original-error preservation, candidate-free
+  restoration targets, workflow-level retry and final candidate verification.
+  The tests use injected fake operations and do not invoke Google Cloud.
+- **Verification:** Recovery simulations passed 8/8; the targeted API Staging
+  workflow configuration suite passed 13/13. API TypeScript lint passed, all
+  four Staging workflow YAML files parsed, every inline Bash step passed
+  `bash -n`, and both recovery JavaScript files passed `node --check`.
+- **Release boundary:** Repository implementation and simulation do not prove
+  live Cloud Run behavior or a live recovery rehearsal. A forced runner
+  termination before the `always()` recovery step can execute still requires
+  operator inspection. No GCP, IAM/WIF, billing, secret, deployment, database,
+  migration, commit or push operation occurred in this task.
