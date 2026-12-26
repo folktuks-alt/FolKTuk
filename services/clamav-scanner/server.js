@@ -173,7 +173,11 @@ function runCommand(command, args, timeoutMs, signal) {
 }
 
 async function clamdReady() {
-  const result = await runCommand('clamdscan', ['--ping=1'], 1500);
+  const result = await runCommand(
+    'clamdscan',
+    ['--config-file=/etc/clamav/clamd.conf', '--ping=1'],
+    1500,
+  );
   return result.code === 0;
 }
 
