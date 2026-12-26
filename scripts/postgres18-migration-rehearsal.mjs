@@ -987,7 +987,7 @@ async function verifyDatabase(
       });
 
     results.checksumReport = checksumReport;
-    results.migrationHistoryResult = migrationRows.rows.length === names.length;
+    results.migrationHistoryResult = migrationRows.length === names.length;
     results.schemaResult = false;
     results.baselineLog = baselineLog;
     results.pendingLog = pendingLog;
