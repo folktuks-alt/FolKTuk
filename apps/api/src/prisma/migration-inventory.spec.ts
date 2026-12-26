@@ -80,6 +80,16 @@ describe('Prisma migration inventory', () => {
     );
   });
 
+  it('keeps the Folk ID timestamp migration consistent with Prisma schema', () => {
+    const schema = readFileSync(
+      resolve(apiDirectory, 'prisma/schema.prisma'),
+      'utf8',
+    );
+    expect(schema).toMatch(
+      /folkIdChangedAt\s+DateTime\s+@default\(now\(\)\)/,
+    );
+  });
+
   it('contains no duplicate migration timestamps or migration directories', () => {
     const names = readdirSync(migrationsDirectory, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
