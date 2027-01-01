@@ -153,6 +153,11 @@ async function logIn(
   await unlockProfileSettings(page, fixtures.password);
 }
 
+test.skip(
+  !process.env.LIVE_E2E_FIXTURES,
+  'Guarded live E2E fixtures are not configured for ordinary CI.',
+);
+
 test('rejects forged cross-owner updates and enforces profile privacy', async ({
   browser,
 }) => {
