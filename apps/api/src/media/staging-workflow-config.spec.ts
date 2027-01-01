@@ -74,7 +74,6 @@ describe('Scanner container verification workflow', () => {
       "'--config-file=/etc/clamav/clamd.conf'",
     );
   });
-
   it('supports a diagnostic-only deployer identity call without image inputs', () => {
     const runtime = readFileSync(
       resolve(repositoryRoot, '.github/workflows/staging-runtime.yml'),
