@@ -1,5 +1,6 @@
 import type { JwtModuleOptions } from '@nestjs/jwt';
 import { validateMfaTotpKeyConfiguration } from './mfa-totp-keyring';
+import { validateMediaEnvironment } from '../media/media-config';
 
 export const JWT_ALGORITHM = 'HS256' as const;
 export const MIN_JWT_SECRET_LENGTH = 32;
@@ -11,14 +12,31 @@ const KNOWN_JWT_PLACEHOLDERS = [
 ];
 
 export function validateEnvironment(config: Record<string, unknown>) {
-  const secret =
-    typeof config.JWT_SECRET === 'string' ? config.JWT_SECRET.trim() : '';
+  const mfaRateLimitAttempts = config.MFA_RATE_LIMIT_MAX_ATTEMPTS;
+  if (mfaRateLimitAttempts !== undefined) {
+    const value = typeof mfaRateLimitAttempts === 'number'
+      ? String(mfaRateLimitAttempts)
+      : mfaRateLimitAttempts;
+    if (
+      typeof value !== 'string' ||
+      !/^[1-9]\d*$/.test(value) ||
+      Number(value) > 100
+    ) {
+      throw new Error('MFA_RATE_LIMIT_MAX_ATTEMPTS must be an integer from 1 to 100.');
+    }
+  }
+
+  const jwtSecretValue = typeof config.JWT_SECRET === 'string'
+    ? config.JWT_SECRET
+    : '';
+  const jwtSecret = jwtSecretValue.trim();
+
   if (
-    secret.length < MIN_JWT_SECRET_LENGTH ||
-    KNOWN_JWT_PLACEHOLDERS.includes(secret)
+    jwtSecret.length < MIN_JWT_SECRET_LENGTH ||
+    KNOWN_JWT_PLACEHOLDERS.includes(jwtSecret)
   ) {
     throw new Error(
-      `JWT_SECRET must be configured with at least ${MIN_JWT_SECRET_LENGTH} characters.`,
+      `JWT_SECRET must be configured with at least ${MIN_JWT_SECRET_LENGTH} characters`,
     );
   }
 
@@ -32,31 +50,83 @@ export function validateEnvironment(config: Record<string, unknown>) {
     throw new Error(`WEB_APP_URL must be configured for ${config.APP_ENV}.`);
   }
   if (webAppUrl) {
-    let parsedUrl: URL;
+    let parsedWebAppUrl: URL;
     try {
-      parsedUrl = new URL(webAppUrl);
+      parsedWebAppUrl = new URL(webAppUrl);
     } catch {
       throw new Error('WEB_APP_URL must be a valid web origin.');
     }
     const isLocalHttp =
-      parsedUrl.protocol === 'http:' &&
-      ['localhost', '127.0.0.1'].includes(parsedUrl.hostname);
+      parsedWebAppUrl.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(parsedWebAppUrl.hostname);
     if (
-      !['https:', 'http:'].includes(parsedUrl.protocol) ||
-      (parsedUrl.protocol !== 'https:' && !isLocalHttp) ||
-      parsedUrl.username ||
-      parsedUrl.password ||
-      parsedUrl.pathname !== '/' ||
-      parsedUrl.search ||
-      parsedUrl.hash
+      !['https:', 'http:'].includes(parsedWebAppUrl.protocol) ||
+      (parsedWebAppUrl.protocol !== 'https:' && !isLocalHttp) ||
+      parsedWebAppUrl.username ||
+      parsedWebAppUrl.password ||
+      parsedWebAppUrl.pathname !== '/' ||
+      parsedWebAppUrl.search ||
+      parsedWebAppUrl.hash
     ) {
-      throw new Error(
-        'WEB_APP_URL must be an HTTPS origin (HTTP is allowed only for localhost).',
-      );
+      throw new Error('WEB_APP_URL must be an HTTPS origin (HTTP is allowed only for localhost).');
     }
   }
 
-  validateMfaTotpKeyConfiguration(config, secret);
+  const webhookUrl = typeof config.EMAIL_VERIFICATION_WEBHOOK_URL === 'string'
+    ? config.EMAIL_VERIFICATION_WEBHOOK_URL.trim()
+    : '';
+  const webhookSecret = typeof config.EMAIL_VERIFICATION_WEBHOOK_SECRET === 'string'
+    ? config.EMAIL_VERIFICATION_WEBHOOK_SECRET.trim()
+    : '';
+  if (Boolean(webhookUrl) !== Boolean(webhookSecret)) {
+    throw new Error(
+      'EMAIL_VERIFICATION_WEBHOOK_URL and EMAIL_VERIFICATION_WEBHOOK_SECRET must be configured together.',
+    );
+  }
+  if (webhookUrl) {
+    let parsedWebhookUrl: URL;
+    try {
+      parsedWebhookUrl = new URL(webhookUrl);
+    } catch {
+      throw new Error('EMAIL_VERIFICATION_WEBHOOK_URL must be a valid HTTPS URL.');
+    }
+    if (
+      parsedWebhookUrl.protocol !== 'https:' ||
+      parsedWebhookUrl.username ||
+      parsedWebhookUrl.password
+    ) {
+      throw new Error('EMAIL_VERIFICATION_WEBHOOK_URL must be HTTPS without embedded credentials.');
+    }
+    if (!webAppUrl) {
+      throw new Error('WEB_APP_URL must be configured when email verification delivery is enabled.');
+    }
+    if (parsedWebhookUrl.hostname.toLowerCase() === 'api.resend.com') {
+      if (config.APP_ENV !== 'development') {
+        throw new Error('Resend email delivery is restricted to APP_ENV=development.');
+      }
+      const sender = typeof config.EMAIL_VERIFICATION_FROM === 'string'
+        ? config.EMAIL_VERIFICATION_FROM.trim()
+        : '';
+      if (
+        webhookUrl !== 'https://api.resend.com/emails' ||
+        parsedWebhookUrl.pathname !== '/emails' ||
+        parsedWebhookUrl.search ||
+        parsedWebhookUrl.hash
+      ) {
+        throw new Error(
+          'Resend EMAIL_VERIFICATION_WEBHOOK_URL must be exactly https://api.resend.com/emails.',
+        );
+      }
+      if (!sender || sender.length > 320 || /[\r\n]/.test(sender)) {
+        throw new Error(
+          'EMAIL_VERIFICATION_FROM must be a valid Resend sender identity.',
+        );
+      }
+    }
+  }
+
+  validateMfaTotpKeyConfiguration(config, jwtSecretValue);
+  validateMediaEnvironment(config);
   return config;
 }
 

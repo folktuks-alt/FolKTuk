@@ -5,15 +5,20 @@ import { useEffect, useState } from 'react';
 import { PostFeed } from '../../../components/post-feed';
 import { useAuth } from '../../../components/auth-context';
 import { get, post } from '../../../lib/api';
+import { MediaUploadControl } from '../../../components/media-upload-control';
 import type { Community } from '../../../lib/types';
 
-type JoinedCommunity = { community: { id: string } };
+type JoinedCommunity = {
+  community: { id: string };
+  role: 'ADMIN' | 'MEMBER';
+};
 
 export default function CommunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { token } = useAuth();
   const [community, setCommunity] = useState<Community | null>(null);
   const [communityId, setCommunityId] = useState('');
   const [joined, setJoined] = useState(false);
+  const [communityAdmin, setCommunityAdmin] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -29,11 +34,19 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
   useEffect(() => {
     if (!token) {
       setJoined(false);
+      setCommunityAdmin(false);
       return;
     }
     get<JoinedCommunity[]>('/communities/joined')
-      .then((items) => setJoined(items.some(({ community: item }) => item.id === community?.id)))
-      .catch(() => setJoined(false));
+      .then((items) => {
+        const membership = items.find(({ community: item }) => item.id === community?.id);
+        setJoined(Boolean(membership));
+        setCommunityAdmin(membership?.role === 'ADMIN');
+      })
+      .catch(() => {
+        setJoined(false);
+        setCommunityAdmin(false);
+      });
   }, [community?.id, token]);
 
   async function toggleMembership() {
@@ -67,9 +80,11 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
                 <h1 className="text-3xl font-black">{community.name}</h1>
               </div>
             </div>
-            <button className="button-primary" onClick={toggleMembership} disabled={!token || busy}>
-              {!token ? 'Log in to join' : busy ? 'Updating...' : joined ? 'Leave' : 'Join'}
-            </button>
+            {community.visibility !== 'PRIVATE' || joined
+              ? <button className="button-primary" onClick={toggleMembership} disabled={!token || busy}>
+                  {!token ? 'Log in to join' : busy ? 'Updating...' : joined ? 'Leave' : 'Join'}
+                </button>
+              : <span className="text-sm font-semibold text-ink/60">Private community</span>}
           </div>
           <p className="mt-5 text-ink/65">{community.description || 'A place to connect and share.'}</p>
           <div className="mt-5 flex flex-wrap gap-4 text-sm text-ink/60">
@@ -80,8 +95,24 @@ export default function CommunityDetailPage({ params }: { params: Promise<{ id: 
           {error && <p className="mt-4 text-sm text-coral">{error}</p>}
         </div>
       </section>
+      {token && communityAdmin && (
+        <section className="card mt-4">
+          <MediaUploadControl
+            category="COMMUNITY_IMAGE"
+            resourceId={community.id}
+            label="Community image"
+            onCompleted={(assetId) => post(`/communities/${community.id}/media`, {
+              assetId,
+              category: 'COMMUNITY_IMAGE',
+            })}
+          />
+        </section>
+      )}
       <h2 className="mb-4 mt-10 text-2xl font-bold">Community posts</h2>
-      <PostFeed communityId={communityId || community.id} />
+      <PostFeed
+        communityId={communityId || community.id}
+        canPost={joined}
+      />
     </div>
   );
 }

@@ -1,11 +1,48 @@
-name: Staging deployer identity diagnostic
+name: Staging Cloud Run deployment
 
 on:
+  workflow_dispatch:
+    inputs:
+      api_image_digest:
+        description: Immutable API Artifact Registry image digest
+        required: true
+        type: string
+      web_image_digest:
+        description: Immutable Web Artifact Registry image digest
+        required: true
+        type: string
+      scanner_image_digest:
+        description: Immutable scanner Artifact Registry image digest
+        required: true
+        type: string
   workflow_call:
+    inputs:
+      diagnostic_only:
+        description: Authenticate and report deployer identity claims without deploying
+        required: false
+        type: boolean
+        default: false
+      api_image_digest:
+        description: Immutable API Artifact Registry image digest
+        required: false
+        type: string
+      web_image_digest:
+        description: Immutable Web Artifact Registry image digest
+        required: false
+        type: string
+      scanner_image_digest:
+        description: Immutable scanner Artifact Registry image digest
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
 
 jobs:
-  report-identity:
-    name: Report deployer workflow identity claims
+  diagnostic_identity:
+    if: github.ref == 'refs/heads/main' && inputs.diagnostic_only == true
+    name: Verify Staging deployer identity claims
     environment: staging
     runs-on: ubuntu-latest
     permissions:
@@ -36,41 +73,378 @@ jobs:
             let token = '';
             try {
               const tokenUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
-              const audience = `https://github.com/folktuks-alt/FolKTuk/staging-identity-diagnostic/${process.env.GITHUB_RUN_ID}/${process.env.GITHUB_RUN_ATTEMPT}`;
-              tokenUrl.searchParams.set('audience', audience);
+              tokenUrl.searchParams.set('audience', 'sts.googleapis.com');
               const response = await fetch(tokenUrl, {
                 headers: {
-                  Authorization: `bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`,
+                  Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`,
+                  Accept: 'application/json',
                 },
               });
               if (!response.ok) throw new Error();
-
               const body = await response.json();
               if (typeof body.value !== 'string') throw new Error();
               token = body.value;
-              const parts = token.split('.');
-              if (parts.length !== 3 || !parts[1]) throw new Error();
-
-              const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-              const names = [
-                'repository_id',
-                'repository_owner_id',
-                'ref',
-                'workflow_ref',
-                'job_workflow_ref',
-                'environment',
-                'event_name',
-              ];
-              const report = Object.fromEntries(names.map((name) => {
-                if (typeof claims[name] !== 'string') throw new Error();
-                return [name, claims[name]];
-              }));
-              process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
             } catch {
-              process.stderr.write('OIDC claim diagnostic failed; token and response omitted.\n');
-              process.exitCode = 1;
-            } finally {
-              token = '';
+              process.stderr.write('OIDC claim diagnostic failed; token omitted.\n');
+              process.exit(1);
             }
-          })();
+
+            const parts = token.split('.');
+            if (parts.length !== 3 || !parts[1]) throw new Error();
+            const claims = JSON.parse(Buffer.from(
+              parts[1].replace(/-/g, '+').replace(/_/g, '/'),
+              'base64',
+            ).toString('utf8'));
+            const allowlisted = [
+              'repository',
+              'repository_owner',
+              'ref',
+              'ref_type',
+              'environment',
+              'workflow',
+              'job_workflow_ref',
+            ];
+            for (const name of allowlisted) {
+              if (typeof claims[name] !== 'string') throw new Error();
+            }
+            process.stdout.write(JSON.stringify({
+              repository: claims.repository,
+              repository_owner: claims.repository_owner,
+              ref: claims.ref,
+              ref_type: claims.ref_type,
+              environment: claims.environment,
+              workflow: claims.workflow,
+              job_workflow_ref: claims.job_workflow_ref,
+            }) + '\n');
+          })().catch(() => {
+            process.stderr.write('OIDC claim diagnostic failed; token omitted.\n');
+            process.exit(1);
+          });
           NODE
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.diagnostic_only != true
+    name: Deploy API, Web and scanner to Staging
+    environment: staging
+    runs-on: ubuntu-latest
+    concurrency:
+      group: staging-deployer
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate as Staging deployer
+        id: google-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/471360516161/locations/global/workloadIdentityPools/github-staging/providers/folktuk-staging-runtime
+          service_account: folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Setup Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: project-b34c4fa4-3cc5-4cf6-95b
+
+      - name: Verify protected deployment inputs
+        shell: bash
+        env:
+          API_IMAGE_DIGEST: ${{ inputs.api_image_digest }}
+          WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
+          SCANNER_IMAGE: ${{ inputs.scanner_image_digest }}
+          WEB_APP_URL: ${{ vars.WEB_APP_URL }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          STAGING_COOKIE_SITE: folktuk.com
+          MFA_TOTP_ACTIVE_KEY_VERSION: ${{ vars.MFA_TOTP_ACTIVE_KEY_VERSION }}
+        run: |
+          set -euo pipefail
+          test -n "$API_IMAGE_DIGEST" || { echo "::error::API image digest is required."; exit 1; }
+          test -n "$WEB_IMAGE_DIGEST" || { echo "::error::Web image digest is required."; exit 1; }
+          test -n "$SCANNER_IMAGE" || { echo "::error::Scanner image digest is required."; exit 1; }
+          test -n "$WEB_APP_URL" || { echo "::error::WEB_APP_URL is required in the Staging environment variables."; exit 1; }
+          test -n "$NEXT_PUBLIC_API_URL" || { echo "::error::NEXT_PUBLIC_API_URL is required in the Staging environment variables."; exit 1; }
+          test -n "$MFA_TOTP_ACTIVE_KEY_VERSION" || { echo "::error::MFA_TOTP_ACTIVE_KEY_VERSION is required in the Staging environment variables."; exit 1; }
+          test "$STAGING_COOKIE_SITE" = "folktuk.com" || { echo "::error::STAGING_COOKIE_SITE must be folktuk.com."; exit 1; }
+          node scripts/validate-staging-origins.mjs
+          [[ "$API_IMAGE_DIGEST" == europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging/folktuk-api@sha256:* ]]
+          [[ "$WEB_IMAGE_DIGEST" == europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging/folktuk-web@sha256:* ]]
+          [[ "$SCANNER_IMAGE" == europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging/folktuk-media-scanner@sha256:* ]]
+          existing_api_url="$(gcloud run services describe folktuk-api-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format='value(status.url)' 2>/dev/null || true)"
+          if [[ -n "$existing_api_url" && "$NEXT_PUBLIC_API_URL" == *".run.app" && "$NEXT_PUBLIC_API_URL" != "$existing_api_url" ]]; then
+            echo "::error::NEXT_PUBLIC_API_URL does not match the existing Staging API Cloud Run URL."
+            exit 1
+          fi
+
+      - name: Capture and validate pre-release traffic
+        id: capture-traffic
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/staging-deployment-recovery.mjs capture \
+            "$RUNNER_TEMP/staging-traffic-before.json"
+
+      - name: Deploy scanner Cloud Run service
+        id: deploy-scanner
+        shell: bash
+        env:
+          SCANNER_IMAGE: ${{ inputs.scanner_image_digest }}
+        run: |
+          set -euo pipefail
+          gcloud run deploy folktuk-media-scanner-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --image="$SCANNER_IMAGE" \
+            --service-account=folktuk-media-scanner-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com \
+            --ingress=all \
+            --no-allow-unauthenticated \
+            --no-traffic \
+            --tag=staging-candidate \
+            --min=0 \
+            --max=2 \
+            --concurrency=2 \
+            --cpu=1 \
+            --memory=1Gi \
+            --timeout=30 \
+            --port=8080 \
+            --format=json
+          scanner_candidate_url="$(gcloud run services describe folktuk-media-scanner-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format=json | node -e '
+              let input = "";
+              process.stdin.setEncoding("utf8");
+              process.stdin.on("data", (chunk) => input += chunk);
+              process.stdin.on("end", () => {
+                try {
+                  const service = JSON.parse(input);
+                  const candidate = service.status?.traffic?.find(
+                    (entry) => entry.tag === "staging-candidate",
+                  );
+                  if (typeof candidate?.url !== "string") process.exit(1);
+                  process.stdout.write(candidate.url);
+                } catch {
+                  process.exit(1);
+                }
+              });
+            ')"
+          test -n "$scanner_candidate_url"
+          scanner_audience="$(gcloud run services describe folktuk-media-scanner-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format='value(status.url)')"
+          test -n "$scanner_audience"
+          token="$(gcloud auth print-identity-token --audiences="$scanner_audience")"
+          if ! curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+            --header "Authorization: Bearer $token" \
+            "$scanner_candidate_url/health" >/dev/null; then
+            echo "::error::Scanner candidate readiness failed; existing service traffic was left unchanged."
+            exit 1
+          fi
+          revision="$(gcloud run services describe folktuk-media-scanner-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format='value(status.latestCreatedRevisionName)')"
+          test -n "$revision"
+          scanner_url="$(gcloud run services describe folktuk-media-scanner-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format='value(status.url)')"
+          test -n "$scanner_url"
+          printf 'revision=%s\nurl=%s\n' "$revision" "$scanner_url" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy API Cloud Run service
+        id: deploy-api
+        shell: bash
+        env:
+          API_IMAGE_DIGEST: ${{ inputs.api_image_digest }}
+          WEB_APP_URL: ${{ vars.WEB_APP_URL }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          MFA_TOTP_ACTIVE_KEY_VERSION: ${{ vars.MFA_TOTP_ACTIVE_KEY_VERSION }}
+          SCANNER_URL: ${{ steps.deploy-scanner.outputs.url }}
+        run: |
+          set -euo pipefail
+          gcloud run deploy folktuk-api-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --image="$API_IMAGE_DIGEST" \
+            --service-account=folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com \
+            --allow-unauthenticated \
+            --no-traffic \
+            --tag=staging-candidate \
+            --min=0 \
+            --max=3 \
+            --concurrency=40 \
+            --cpu=1 \
+            --memory=1Gi \
+            --timeout=60 \
+            --port=3000 \
+            --set-env-vars="APP_ENV=staging,MFA_RATE_LIMIT_MAX_ATTEMPTS=5,MFA_TOTP_ACTIVE_KEY_VERSION=$MFA_TOTP_ACTIVE_KEY_VERSION,WEB_APP_URL=$WEB_APP_URL,STAGING_COOKIE_SITE=folktuk.com,GCP_PROJECT_ID=project-b34c4fa4-3cc5-4cf6-95b,GCS_QUARANTINE_BUCKET=folktuk-staging-media-quarantine,GCS_APPROVED_BUCKET=folktuk-staging-media-approved,GCS_SIGNED_URL_EXPIRY_SECONDS=300,PUBSUB_MEDIA_SUBSCRIPTION=folktuk-staging-media-processing,MEDIA_SCANNER_URL=$SCANNER_URL,MEDIA_SCANNER_AUDIENCE=$SCANNER_URL,MEDIA_SCANNER_TIMEOUT_MS=15000" \
+            --set-secrets="STAGING_DATABASE_URL=folktuk-staging-database-url:latest,JWT_SECRET=folktuk-staging-jwt-secret:latest,MFA_TOTP_KEYRING_JSON=folktuk-staging-mfa-keyring:latest" \
+            --format=json
+          api_candidate_url="$(gcloud run services describe folktuk-api-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format=json | node -e '
+              let input = "";
+              process.stdin.setEncoding("utf8");
+              process.stdin.on("data", (chunk) => input += chunk);
+              process.stdin.on("end", () => {
+                try {
+                  const service = JSON.parse(input);
+                  const candidate = service.status?.traffic?.find(
+                    (entry) => entry.tag === "staging-candidate",
+                  );
+                  if (typeof candidate?.url !== "string") process.exit(1);
+                  process.stdout.write(candidate.url);
+                } catch {
+                  process.exit(1);
+                }
+              });
+            ')"
+          test -n "$api_candidate_url"
+          if ! curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+            "$api_candidate_url/health/ready" >/dev/null; then
+            echo "::error::API candidate readiness failed; existing service traffic was left unchanged."
+            exit 1
+          fi
+          api_url="$(gcloud run services describe folktuk-api-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format='value(status.url)')"
+          test -n "$api_url"
+          case "$NEXT_PUBLIC_API_URL" in
+            https://*) ;;
+            *) echo "::error::NEXT_PUBLIC_API_URL must be an HTTPS origin."; exit 1 ;;
+          esac
+          if [[ "$NEXT_PUBLIC_API_URL" == *".run.app" && "$NEXT_PUBLIC_API_URL" != "$api_url" ]]; then
+            echo "::error::NEXT_PUBLIC_API_URL does not match the Staging API Cloud Run URL."
+            exit 1
+          fi
+          printf 'Configured API origin: %s\n' "$NEXT_PUBLIC_API_URL"
+          printf 'Deployed Cloud Run URL: %s\n' "$api_url"
+          revision="$(gcloud run services describe folktuk-api-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format='value(status.latestCreatedRevisionName)')"
+          test -n "$revision"
+          printf 'revision=%s\nurl=%s\n' "$revision" "$api_url" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy Web Cloud Run service
+        id: deploy-web
+        shell: bash
+        env:
+          WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
+        run: |
+          set -euo pipefail
+          gcloud run deploy folktuk-web-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --image="$WEB_IMAGE_DIGEST" \
+            --service-account=folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com \
+            --allow-unauthenticated \
+            --no-traffic \
+            --tag=staging-candidate \
+            --min=0 \
+            --max=3 \
+            --concurrency=40 \
+            --cpu=1 \
+            --memory=512Mi \
+            --timeout=60 \
+            --port=3001 \
+            --set-env-vars="PORT=3001" \
+            --format=json
+          web_candidate_url="$(gcloud run services describe folktuk-web-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format=json | node -e '
+              let input = "";
+              process.stdin.setEncoding("utf8");
+              process.stdin.on("data", (chunk) => input += chunk);
+              process.stdin.on("end", () => {
+                try {
+                  const service = JSON.parse(input);
+                  const candidate = service.status?.traffic?.find(
+                    (entry) => entry.tag === "staging-candidate",
+                  );
+                  if (typeof candidate?.url !== "string") process.exit(1);
+                  process.stdout.write(candidate.url);
+                } catch {
+                  process.exit(1);
+                }
+              });
+            ')"
+          test -n "$web_candidate_url"
+          if ! curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+            "$web_candidate_url/" >/dev/null; then
+            echo "::error::Web candidate readiness failed; existing service traffic was left unchanged."
+            exit 1
+          fi
+          revision="$(gcloud run services describe folktuk-web-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format='value(status.latestCreatedRevisionName)')"
+          test -n "$revision"
+          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Promote all verified candidates with compensating rollback
+        id: promote-release
+        shell: bash
+        env:
+          SCANNER_REVISION: ${{ steps.deploy-scanner.outputs.revision }}
+          API_REVISION: ${{ steps.deploy-api.outputs.revision }}
+          WEB_REVISION: ${{ steps.deploy-web.outputs.revision }}
+        run: |
+          set -euo pipefail
+          node scripts/staging-deployment-recovery.mjs promote \
+            "$RUNNER_TEMP/staging-traffic-before.json" \
+            "$SCANNER_REVISION" \
+            "$API_REVISION" \
+            "$WEB_REVISION"
+
+      - name: Verify deployed candidate traffic
+        shell: bash
+        env:
+          SCANNER_REVISION: ${{ steps.deploy-scanner.outputs.revision }}
+          API_REVISION: ${{ steps.deploy-api.outputs.revision }}
+          WEB_REVISION: ${{ steps.deploy-web.outputs.revision }}
+        run: |
+          set -euo pipefail
+          node scripts/staging-deployment-recovery.mjs verify \
+            "$SCANNER_REVISION" \
+            "$API_REVISION" \
+            "$WEB_REVISION"
+
+      - name: Mark Staging release complete
+        id: release-complete
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### Staging release traffic verified"
+            echo
+            echo "Scanner, API and Web candidates passed readiness and are serving 100% of their traffic allocations."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retry restoration of every pre-release allocation
+        if: ${{ always() && steps.capture-traffic.outcome == 'success' && steps.release-complete.outcome != 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/staging-deployment-recovery.mjs recover \
+            "$RUNNER_TEMP/staging-traffic-before.json"
+
+      - name: Report failure before baseline capture
+        if: ${{ always() && steps.capture-traffic.outcome != 'success' }}
+        shell: bash
+        run: |
+          {
+            echo "### Staging deployment stopped before traffic promotion"
+            echo
+            echo "Pre-release traffic capture and validation did not complete. This workflow did not begin candidate deployment or primary traffic promotion."
+          } >> "$GITHUB_STEP_SUMMARY"

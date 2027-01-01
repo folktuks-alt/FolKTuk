@@ -7,10 +7,14 @@ import { getRuntimeDatabaseUrl } from './database-config';
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
+    const connectionUrl = new URL(getRuntimeDatabaseUrl());
+    connectionUrl.searchParams.set('sslmode', 'verify-full');
     const pool = new Pool({
-      connectionString: getRuntimeDatabaseUrl(),
+      connectionString: connectionUrl.toString(),
+      connectionTimeoutMillis: 15_000,
+      keepAlive: true,
     });
-    const adapter = new PrismaPg(pool);
+    const adapter = new PrismaPg(pool, { disposeExternalPool: true });
     super({ adapter });
   }
 

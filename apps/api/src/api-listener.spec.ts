@@ -6,7 +6,7 @@ const originalPort = process.env.PORT;
 function createApplication() {
   return {
     enableShutdownHooks: jest.fn(),
-    listen: jest.fn().mockResolvedValue(undefined),
+    listen: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(undefined),
   };
 }
 

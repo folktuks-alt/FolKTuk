@@ -28,6 +28,7 @@ enum ProfileRepresentationType {
 
 enum CommunityMemberRole {
   ADMIN
+  MODERATOR
   MEMBER
 }
 
@@ -143,6 +144,34 @@ enum MfaFactorStatus {
   ACTIVE
 }
 
+enum MediaCategory {
+  PROFILE_PICTURE
+  PROFILE_BANNER
+  POST_IMAGE
+  COMMUNITY_IMAGE
+}
+
+enum MediaState {
+  INITIATED
+  UPLOAD_PENDING
+  QUARANTINED
+  PROCESSING
+  SCANNING
+  APPROVED
+  REJECTED
+  FAILED
+  DELETION_PENDING
+  DELETED
+}
+
+enum MediaScanStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FAILED
+  STALE
+}
+
 model User {
   id                String         @id @default(cuid())
   email             String         @unique
@@ -213,6 +242,7 @@ model User {
   accountLifecycleEvents  AccountLifecycleAuditEvent[] @relation("AccountLifecycleSubject")
   actorLifecycleEvents    AccountLifecycleAuditEvent[] @relation("AccountLifecycleActor")
   dataExports             PersonalDataExport[]
+  mediaAssets             MediaAsset[]
 
   @@index([status, deletionScheduledAt])
 }
@@ -638,7 +668,6 @@ model MfaVerificationAttempt {
   @@index([operation, keyHash, status, reservationExpiresAt], map: "MfaVerificationAttempt_scope_status_reservation_idx")
   @@index([createdAt])
 }
-
 /// Sessions and refresh tokens are removed with their owning user; audit events
 /// detach from deleted users and remain only for their configured retention.
 /// Store only sanitized device descriptions and keyed IP hashes.
@@ -751,8 +780,13 @@ model Profile {
   folkIdChangedAt DateTime @default(now())
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
+  avatarMediaId     String?           @unique
+  bannerMediaId     String?           @unique
 
   user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatarMedia       MediaAsset?       @relation("ProfileAvatarMedia", fields: [avatarMediaId], references: [id], onDelete: SetNull)
+  bannerMedia       MediaAsset?       @relation("ProfileBannerMedia", fields: [bannerMediaId], references: [id], onDelete: SetNull)
+  mediaAssets       MediaAsset[]      @relation("ProfileMediaAssets")
 }
 
 model Follow {
@@ -784,6 +818,7 @@ model Post {
   comments  Comment[]
   likes     PostLike[]
   reactions PostReaction[]
+  mediaAssets MediaAsset[]
 
   @@index([published, createdAt])
   @@index([createdAt])
@@ -882,8 +917,58 @@ model Community {
   creator     User?             @relation("CommunityCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   members     CommunityMember[]
   posts       Post[]            @relation("CommunityPosts")
+  mediaAssets MediaAsset[]
 
   @@index([creatorId])
+}
+
+model MediaAsset {
+  id                    String          @id @default(cuid())
+  category              MediaCategory
+  ownerId               String
+  profileId             String?
+  postId                String?
+  communityId           String?
+  objectKey             String          @db.VarChar(1024)
+  declaredMimeType      String          @db.VarChar(128)
+  detectedMimeType      String?         @db.VarChar(128)
+  sizeBytes             Int?
+  width                 Int?
+  height                Int?
+  sha256                String?         @db.VarChar(64)
+  state                 MediaState      @default(INITIATED)
+  scanStatus            MediaScanStatus @default(PENDING)
+  scanReference         String?         @db.VarChar(128)
+  processingEventId     String?         @unique
+  sourceBucket          String?         @db.VarChar(128)
+  sourceGeneration      String?         @db.VarChar(128)
+  processingAttemptCount Int            @default(0)
+  lastProcessingAt      DateTime?
+  uploadExpiresAt       DateTime?
+  approvedAt            DateTime?
+  rejectedAt            DateTime?
+  deletedAt             DateTime?
+  deletionScheduledAt   DateTime?
+  replacedById          String?
+  lastErrorCode         String?         @db.VarChar(64)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  owner                 User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  profile               Profile?        @relation("ProfileMediaAssets", fields: [profileId], references: [id], onDelete: SetNull)
+  post                  Post?           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  community             Community?      @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  avatarProfile         Profile?        @relation("ProfileAvatarMedia")
+  bannerProfile         Profile?        @relation("ProfileBannerMedia")
+
+  @@index([ownerId, state, createdAt])
+  @@index([category, state])
+  @@index([profileId])
+  @@index([postId])
+  @@index([communityId])
+  @@index([deletionScheduledAt])
+  @@index([uploadExpiresAt])
+  @@index([lastProcessingAt])
 }
 
 model CommunityMember {

@@ -68,55 +68,11 @@ the pooled runtime URL, JWT secret, TOTP key version/keyring, web origin or API
 origin secret is absent. It validates the Staging Compose configuration and
 builds the API and web images.
 
-The required GitHub `staging` environment names are `STAGING_DATABASE_URL`,
-`JWT_SECRET`, `MFA_TOTP_ACTIVE_KEY_VERSION`, `MFA_TOTP_KEYRING_JSON`,
-`WEB_APP_URL` and `NEXT_PUBLIC_API_URL`. `STAGING_DIRECT_URL` is restricted to
-the migration workflow and must not be provided to the runtime workflow.
-
 This workflow is an artifact/build-verification control, not a declaration of
 a live Staging deployment. Actual host provisioning, container startup,
 external DNS/TLS, provider configuration and a deployment target require a
 separate approved action and credentials. The workflow must not receive
 `STAGING_DIRECT_URL`; only migration automation receives that direct credential.
-
-## Staging image publication
-
-The same manually dispatched workflow has a separate `image-publish` mode,
-restricted in code to `refs/heads/main` and the GitHub `staging` environment.
-It invokes the publisher reusable workflow with publication explicitly enabled;
-the reusable workflow input defaults to `false`, so existing identity-diagnostic
-callers do not build or publish images. The `identity-diagnostics` path remains
-diagnostic-only, and the `runtime-build` job remains unchanged.
-
-Publication builds both application images from the repository root using
-`apps/api/Dockerfile` and `apps/web/Dockerfile`. The web build uses the
-`NEXT_PUBLIC_API_URL` secret as its build argument; API runtime secrets are not
-needed during image construction. Both builds must succeed before the
-publisher authenticates Docker to Artifact Registry. Images are tagged only
-with the dispatch commit SHA and pushed to
-`europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging`
-as `folktuk-api` and `folktuk-web`. The workflow captures immutable registry
-digest references as reusable-workflow outputs. Its temporary Docker
-credential configuration is removed on exit.
-
-Image publication does not deploy services, run migrations, or establish that
-Staging is live. It requires the protected Staging environment's
-`NEXT_PUBLIC_API_URL`; the other Staging runtime secrets are not build inputs
-for this publication path.
-
-## Staging infrastructure preparation scope
-
-The isolated change set is for Staging infrastructure preparation only:
-environment-bound configuration, protected workflows, Compose wiring and the
-schema/migration history those workflows require. It is not a feature-completion
-change set or evidence that Staging is deployed or operational.
-
-The included schema and migrations represent database structures for features
-including MFA, authentication sessions, account recovery and lifecycle, and
-reviewer administration. Their inclusion does not mean the corresponding API
-services, user flows or operational capabilities are implemented or complete
-in this change set. Do not infer feature availability, feature approval,
-database application or release readiness from the schema or migration files.
 
 ## Pending migrations before a requested migration
 
@@ -219,11 +175,6 @@ administrator tables; expected MFA/export/profile/reviewer enum values and
 columns; and both pre-existing partial unique indexes listed above. Their
 definitions were preserved. No user rows were read. The `PLATFORM_OWNER` enum
 value is now present; no Platform Owner grant or account change was performed.
-
-This is a historical repository record of the execution results reported at
-that time. The current documentation review did not access Neon or
-independently validate that record; it does not establish current Development
-migration status.
 
 **Source provenance deviation:** `git rev-parse HEAD` was
 `bca48ceafaec95f4810e219a729037f8226c71a7`. At execution,
@@ -416,8 +367,7 @@ database migrations; do not perform an unapproved migration rollback or reset.
 
 1. Provision `MFA_TOTP_ACTIVE_KEY_VERSION` and `MFA_TOTP_KEYRING_JSON` through
    an approved secret manager. Keep TOTP key material independent from the JWT
-   signing secret and use only key material provisioned for the authorized
-   environment.
+   signing secret.
 2. Verify that the active version exists, key labels are valid, encoded keys are
    canonical 32-byte values and duplicate key material is rejected.
 3. For rotation, add a new version while retaining required old versions,

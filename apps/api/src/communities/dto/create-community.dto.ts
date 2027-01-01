@@ -1,4 +1,5 @@
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { CommunityVisibility } from '@prisma/client';
 
 export class CreateCommunityDto {
   @IsString()
@@ -16,4 +17,8 @@ export class CreateCommunityDto {
   @IsOptional()
   @IsString({ each: true })
   topics?: string[];
+
+  @IsOptional()
+  @IsEnum(CommunityVisibility)
+  visibility?: CommunityVisibility;
 }

@@ -16,7 +16,14 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  const port = await listenForRequests(app);
-  console.log(`FolkTuk API is running on port ${port}`);
+  const guardedLiveTest = process.env.FOLKTUK_GUARDED_LIVE_E2E === 'true';
+  if (guardedLiveTest) {
+    await app.listen(3000, '127.0.0.1');
+  } else {
+    const port = await listenForRequests(app);
+    console.log(`FolkTuk API is running on port ${port}`);
+    return;
+  }
+  console.log('FolkTuk API is running on http://localhost:3000');
 }
 bootstrap();

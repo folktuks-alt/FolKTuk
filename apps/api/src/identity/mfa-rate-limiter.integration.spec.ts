@@ -136,7 +136,7 @@ describeWhenEnabled('MFA rate limiter PostgreSQL rehearsal', () => {
         (error: unknown) => error,
       );
     expect(
-      blockedAttempt &&
+      blockedAttempt instanceof Error &&
         'getStatus' in blockedAttempt &&
         typeof blockedAttempt.getStatus === 'function' &&
         blockedAttempt.getStatus(),

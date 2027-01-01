@@ -10,6 +10,7 @@ on:
           - runtime-build
           - identity-diagnostics
           - image-publish
+          - deploy-staging
         required: true
         default: runtime-build
 
@@ -32,6 +33,15 @@ jobs:
           MFA_TOTP_KEYRING_JSON: ${{ secrets.MFA_TOTP_KEYRING_JSON }}
           WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCS_QUARANTINE_BUCKET: ${{ secrets.GCS_QUARANTINE_BUCKET }}
+          GCS_APPROVED_BUCKET: ${{ secrets.GCS_APPROVED_BUCKET }}
+          GCS_SIGNED_URL_EXPIRY_SECONDS: ${{ secrets.GCS_SIGNED_URL_EXPIRY_SECONDS }}
+          PUBSUB_MEDIA_SUBSCRIPTION: ${{ secrets.PUBSUB_MEDIA_SUBSCRIPTION }}
+          MEDIA_SCANNER_URL: ${{ secrets.MEDIA_SCANNER_URL }}
+          MEDIA_SCANNER_AUDIENCE: ${{ secrets.MEDIA_SCANNER_AUDIENCE }}
+          MEDIA_SCANNER_TIMEOUT_MS: ${{ secrets.MEDIA_SCANNER_TIMEOUT_MS }}
+          STAGING_COOKIE_SITE: folktuk.com
         run: |
           set -euo pipefail
           require_value() {
@@ -47,6 +57,18 @@ jobs:
           require_value MFA_TOTP_KEYRING_JSON
           require_value WEB_APP_URL
           require_value NEXT_PUBLIC_API_URL
+          require_value GCP_PROJECT_ID
+          require_value GCS_QUARANTINE_BUCKET
+          require_value GCS_APPROVED_BUCKET
+          require_value PUBSUB_MEDIA_SUBSCRIPTION
+          require_value MEDIA_SCANNER_URL
+          require_value MEDIA_SCANNER_AUDIENCE
+      - name: Validate approved Staging origins
+        env:
+          WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+          STAGING_COOKIE_SITE: folktuk.com
+        run: node scripts/validate-staging-origins.mjs
       - name: Validate Staging Compose configuration
         env:
           STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
@@ -55,6 +77,14 @@ jobs:
           MFA_TOTP_KEYRING_JSON: ${{ secrets.MFA_TOTP_KEYRING_JSON }}
           WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCS_QUARANTINE_BUCKET: ${{ secrets.GCS_QUARANTINE_BUCKET }}
+          GCS_APPROVED_BUCKET: ${{ secrets.GCS_APPROVED_BUCKET }}
+          GCS_SIGNED_URL_EXPIRY_SECONDS: ${{ secrets.GCS_SIGNED_URL_EXPIRY_SECONDS }}
+          PUBSUB_MEDIA_SUBSCRIPTION: ${{ secrets.PUBSUB_MEDIA_SUBSCRIPTION }}
+          MEDIA_SCANNER_URL: ${{ secrets.MEDIA_SCANNER_URL }}
+          MEDIA_SCANNER_AUDIENCE: ${{ secrets.MEDIA_SCANNER_AUDIENCE }}
+          MEDIA_SCANNER_TIMEOUT_MS: ${{ secrets.MEDIA_SCANNER_TIMEOUT_MS }}
         run: docker compose -f docker-compose.staging.yml config --quiet
       - name: Build Staging API and web images
         env:
@@ -64,6 +94,14 @@ jobs:
           MFA_TOTP_KEYRING_JSON: ${{ secrets.MFA_TOTP_KEYRING_JSON }}
           WEB_APP_URL: ${{ secrets.WEB_APP_URL }}
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCS_QUARANTINE_BUCKET: ${{ secrets.GCS_QUARANTINE_BUCKET }}
+          GCS_APPROVED_BUCKET: ${{ secrets.GCS_APPROVED_BUCKET }}
+          GCS_SIGNED_URL_EXPIRY_SECONDS: ${{ secrets.GCS_SIGNED_URL_EXPIRY_SECONDS }}
+          PUBSUB_MEDIA_SUBSCRIPTION: ${{ secrets.PUBSUB_MEDIA_SUBSCRIPTION }}
+          MEDIA_SCANNER_URL: ${{ secrets.MEDIA_SCANNER_URL }}
+          MEDIA_SCANNER_AUDIENCE: ${{ secrets.MEDIA_SCANNER_AUDIENCE }}
+          MEDIA_SCANNER_TIMEOUT_MS: ${{ secrets.MEDIA_SCANNER_TIMEOUT_MS }}
         run: docker compose -f docker-compose.staging.yml build
   staging-publisher-identity:
     if: github.ref == 'refs/heads/main' && inputs.mode == 'identity-diagnostics'
@@ -75,14 +113,29 @@ jobs:
     if: github.ref == 'refs/heads/main' && inputs.mode == 'identity-diagnostics'
     needs: staging-publisher-identity
     permissions:
+      contents: read
       id-token: write
     uses: ./.github/workflows/staging-deployer.yml
+    with:
+      diagnostic_only: true
 
   staging-image-publish:
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'image-publish'
+    if: github.ref == 'refs/heads/main' && (inputs.mode == 'image-publish' || inputs.mode == 'deploy-staging')
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/staging-publisher.yml
     with:
       publish_images: true
+
+  staging-deploy:
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'deploy-staging'
+    needs: staging-image-publish
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/staging-deployer.yml
+    with:
+      api_image_digest: ${{ needs.staging-image-publish.outputs.api_image_digest }}
+      web_image_digest: ${{ needs.staging-image-publish.outputs.web_image_digest }}
+      scanner_image_digest: ${{ needs.staging-image-publish.outputs.scanner_image_digest }}

@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { io } from 'socket.io-client';
-import { API_URL, get, post, remove } from '../lib/api';
+import { get, post, remove } from '../lib/api';
+import { getRealtimeSocket } from '../lib/realtime-socket';
 import type { Comment, Post, PostLikedEvent } from '../lib/types';
 import { useAuth } from './auth-context';
 
@@ -39,7 +39,8 @@ export function PostCard({ item }: { item: Post }) {
   }, [authorId, token, user]);
 
   useEffect(() => {
-    const socket = io(API_URL, { auth: { token } });
+    if (!token) return;
+    const socket = getRealtimeSocket();
     const handleLiked = (event: PostLikedEvent) => {
       if (event.postId === item.id) setCount(event.count);
     };
@@ -50,12 +51,9 @@ export function PostCard({ item }: { item: Post }) {
 
     socket.on('post:liked', handleLiked);
     socket.on('post:commented', handleCommented);
-    socket.on('connect_error', () => undefined);
     return () => {
       socket.off('post:liked', handleLiked);
       socket.off('post:commented', handleCommented);
-      socket.off('connect_error');
-      socket.disconnect();
     };
   }, [item.id, token]);
 
@@ -147,7 +145,7 @@ export function PostCard({ item }: { item: Post }) {
     }
   }
 
-  const authorName = item.author?.profile?.displayName || item.author?.profile?.username || item.author?.email || 'FolkTuk member';
+  const authorName = item.author?.profile?.displayName || item.author?.profile?.username || 'FolkTuk member';
   const authorProfile = item.author?.profile;
   const initials = authorName.slice(0, 2).toUpperCase();
   return <article className="card">

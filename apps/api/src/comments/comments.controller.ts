@@ -13,6 +13,7 @@ import {
   AuthenticatedRequest,
   JwtAuthGuard,
 } from '../identity/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../identity/guards/optional-jwt-auth.guard';
 import { CommentsService } from './comments.service';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
@@ -32,8 +33,9 @@ export class CommentsController {
   }
 
   @Get('posts/:postId/comments')
-  findByPost(@Param('postId') postId: string) {
-    return this.commentsService.findByPost(postId);
+  @UseGuards(OptionalJwtAuthGuard)
+  findByPost(@Param('postId') postId: string, @Req() request: AuthenticatedRequest) {
+    return this.commentsService.findByPost(postId, request.user?.userId);
   }
 
   @Patch('comments/:id')

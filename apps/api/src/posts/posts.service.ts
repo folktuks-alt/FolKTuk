@@ -3,34 +3,82 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostQueryDto } from './dto/post-query.dto';
 import { PostsGateway } from './posts.gateway';
+import { PostAccessService } from './post-access.service';
 
 @Injectable()
 export class PostsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly postsGateway: PostsGateway,
+    private readonly postAccess: PostAccessService,
   ) {}
 
   async create(authorId: string, dto: CreatePostDto) {
+    if (dto.communityId) {
+      await this.authorizeCommunityPost(authorId, dto.communityId);
+    }
     const newPost = await this.prisma.post.create({
       data: {
         title: dto.title,
         content: dto.content,
         authorId,
+        ...(dto.communityId ? { communityId: dto.communityId } : {}),
         published: dto.published ?? true,
       },
     });
-    this.postsGateway.emitPostCreated(newPost);
+    const authorProfile = await this.prisma.profile.findUnique({
+      where: { userId: authorId },
+      select: { visibility: true },
+    });
+    if (newPost.published && authorProfile?.visibility === 'PUBLIC') {
+      await this.postsGateway.emitPostCreated(newPost);
+    }
     return newPost;
   }
 
-  async findPublished(query: PostQueryDto) {
-    const where = {
+  private async authorizeCommunityPost(authorId: string, communityId: string) {
+    const community = await this.prisma.community.findUnique({
+      where: { id: communityId },
+      select: {
+        id: true,
+        creatorId: true,
+        visibility: true,
+      },
+    });
+    if (!community) {
+      throw new NotFoundException('Community not found');
+    }
+
+    const membership = await this.prisma.communityMember.findUnique({
+      where: {
+        userId_communityId: {
+          userId: authorId,
+          communityId,
+        },
+      },
+      select: { role: true },
+    });
+
+    if (community.creatorId === authorId) return;
+    if (
+      !membership ||
+      !['ADMIN', 'MODERATOR', 'MEMBER'].includes(membership.role)
+    ) {
+      throw new ForbiddenException('Only community members can create community posts');
+    }
+    if (community.visibility === 'PRIVATE' && !membership) {
+      throw new ForbiddenException('Private community membership is required');
+    }
+  }
+
+  async findPublished(query: PostQueryDto, viewerId?: string) {
+    const where: Prisma.PostWhereInput = {
       published: true,
       ...(query.authorId ? { authorId: query.authorId } : {}),
       ...(query.communityId ? { communityId: query.communityId } : {}),
@@ -42,6 +90,21 @@ export class PostsService {
             ],
           }
         : {}),
+      AND: [
+        { author: { status: 'ACTIVE' } },
+        {
+          OR: [
+            { communityId: null },
+            { community: { visibility: 'PUBLIC' } },
+            ...(viewerId
+              ? [{ community: { members: { some: { userId: viewerId } } } }]
+              : []),
+          ],
+        },
+        {
+          OR: this.postAccess.publicOrOwnerAuthorConditions(viewerId),
+        },
+      ],
     };
     const orderBy =
       query.sort === 'popular'
@@ -53,14 +116,40 @@ export class PostsService {
       orderBy,
       take: query.limit + 1,
       include: {
-        author: { select: { id: true, email: true, profile: true } },
-        community: { select: { name: true, slug: true } },
+        author: {
+          select: {
+            id: true,
+            status: true,
+            profile: {
+              select: {
+                username: true,
+                displayName: true,
+                bio: true,
+                avatarUrl: true,
+                bannerUrl: true,
+                visibility: true,
+              },
+            },
+          },
+        },
+        community: { select: { id: true, name: true, slug: true, visibility: true } },
         likes: { select: { id: true, userId: true } },
         reactions: { select: { id: true, userId: true, type: true } },
       },
     });
     const hasNextPage = posts.length > query.limit;
-    const items = hasNextPage ? posts.slice(0, query.limit) : posts;
+    const items = (hasNextPage ? posts.slice(0, query.limit) : posts).map((post) => {
+      const { authorId: _authorId, author: _author, community: _community, ...postData } = post;
+      const serialized = this.postAccess.serializePostResponse(post, viewerId);
+      return {
+        ...postData,
+        ...(serialized.authorId ? { authorId: serialized.authorId } : {}),
+        author: serialized.author,
+        community: post.community
+          ? { name: post.community.name, slug: post.community.slug }
+          : null,
+      };
+    });
 
     return {
       items,
@@ -70,7 +159,18 @@ export class PostsService {
 
   async trending() {
     const posts = await this.prisma.post.findMany({
-      where: { published: true },
+      where: {
+        published: true,
+        AND: [
+          {
+            OR: [
+              { communityId: null },
+              { community: { visibility: 'PUBLIC' } },
+            ],
+          },
+          { author: { status: 'ACTIVE', profile: { visibility: 'PUBLIC' } } },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
       take: 100,
       select: { title: true, content: true },
@@ -88,14 +188,18 @@ export class PostsService {
       .map(([topic, count]) => ({ topic, count }));
   }
 
-  async findOne(id: string) {
-    const post = await this.prisma.post.findUnique({ where: { id } });
-
-    if (!post) {
+  async findOne(id: string, viewerId?: string) {
+    const post = await this.postAccess.getAuthorizedPost(id, viewerId);
+    if (!post.published) {
       throw new NotFoundException('Post not found');
     }
 
-    return post;
+    const serialized = this.postAccess.serializePostResponse(post, viewerId);
+    const { authorId: _authorId, author: _author, community: _community, ...publicPost } = post;
+    return {
+      ...publicPost,
+      ...(serialized.authorId ? { authorId: serialized.authorId } : {}),
+    };
   }
 
   async update(id: string, authorId: string, dto: UpdatePostDto) {

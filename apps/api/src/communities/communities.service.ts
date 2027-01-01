@@ -1,15 +1,22 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCommunityDto } from './dto/create-community.dto';
+import { UpdateCommunityDto } from './dto/update-community.dto';
 import { CommunityPostQueryDto } from './dto/community-post-query.dto';
+import { PostAccessService } from '../posts/post-access.service';
 
 @Injectable()
 export class CommunitiesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly postAccess: PostAccessService,
+  ) {}
 
   async create(creatorId: string, dto: CreateCommunityDto) {
     const existing = await this.prisma.community.findFirst({
@@ -31,6 +38,7 @@ export class CommunitiesService {
           slug: dto.slug,
           description: dto.description,
           topics: dto.topics ?? [],
+          visibility: dto.visibility ?? 'PUBLIC',
           creatorId,
         },
       });
@@ -49,7 +57,18 @@ export class CommunitiesService {
 
   findAll() {
     return this.prisma.community.findMany({
+      where: { visibility: 'PUBLIC' },
       orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        topics: true,
+        bannerUrl: true,
+        avatarUrl: true,
+        createdAt: true,
+      },
     });
   }
 
@@ -61,19 +80,60 @@ export class CommunitiesService {
     });
   }
 
-  async findByIdentifier(identifier: string, query: CommunityPostQueryDto) {
+  async findByIdentifier(identifier: string, query: CommunityPostQueryDto, viewerId?: string) {
     const community = await this.prisma.community.findFirst({
       where: { OR: [{ id: identifier }, { slug: identifier }] },
-      include: { _count: { select: { members: true } } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        topics: true,
+        rules: true,
+        bannerUrl: true,
+        avatarUrl: true,
+        visibility: true,
+        createdAt: true,
+        updatedAt: true,
+        _count: { select: { members: true } },
+      },
     });
 
     if (!community) {
       throw new NotFoundException('Community not found');
     }
 
-    const where = {
+    const isMember = viewerId
+      ? Boolean(await this.prisma.communityMember.findUnique({
+          where: { userId_communityId: { userId: viewerId, communityId: community.id } },
+          select: { id: true },
+        }))
+      : false;
+    if (community.visibility === 'PRIVATE' && !isMember) {
+      return {
+        id: community.id,
+        name: community.name,
+        slug: community.slug,
+        visibility: community.visibility,
+        description: community.description,
+        topics: [],
+        rules: [],
+        bannerUrl: community.bannerUrl,
+        avatarUrl: community.avatarUrl,
+        createdAt: community.createdAt,
+        updatedAt: community.updatedAt,
+        memberCount: community._count.members,
+        posts: { data: [], total: 0, page: query.page, limit: query.limit },
+      };
+    }
+
+    const where: Prisma.PostWhereInput = {
       communityId: community.id,
       published: true,
+      AND: [
+        { author: { status: 'ACTIVE' } },
+        { OR: this.postAccess.publicOrOwnerAuthorConditions(viewerId) },
+      ],
     };
     const skip = (query.page - 1) * query.limit;
     const [data, total] = await this.prisma.$transaction([
@@ -82,6 +142,32 @@ export class CommunitiesService {
         orderBy: { createdAt: 'desc' },
         skip,
         take: query.limit,
+        include: {
+          author: {
+            select: {
+              id: true,
+              status: true,
+              profile: {
+                select: {
+                  username: true,
+                  displayName: true,
+                  bio: true,
+                  avatarUrl: true,
+                  bannerUrl: true,
+                  visibility: true,
+                },
+              },
+            },
+          },
+          community: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              visibility: true,
+            },
+          },
+        },
       }),
       this.prisma.post.count({ where }),
     ]);
@@ -90,7 +176,7 @@ export class CommunitiesService {
       ...community,
       memberCount: community._count.members,
       posts: {
-        data,
+        data: data.map((post) => this.postAccess.serializePostResponse(post, viewerId)),
         total,
         page: query.page,
         limit: query.limit,
@@ -99,7 +185,10 @@ export class CommunitiesService {
   }
 
   async join(userId: string, communityId: string) {
-    await this.ensureCommunity(communityId);
+    const community = await this.ensureCommunity(communityId);
+    if (community.visibility === 'PRIVATE') {
+      throw new ForbiddenException('Private communities are not open for direct joining');
+    }
 
     return this.prisma.communityMember.upsert({
       where: { userId_communityId: { userId, communityId } },
@@ -116,11 +205,51 @@ export class CommunitiesService {
     });
   }
 
+  async update(userId: string, communityId: string, dto: UpdateCommunityDto) {
+    const community = await this.prisma.community.findUnique({
+      where: { id: communityId },
+      select: { id: true, creatorId: true, name: true, slug: true },
+    });
+    if (!community) throw new NotFoundException('Community not found');
+
+    const membership = await this.prisma.communityMember.findUnique({
+      where: {
+        userId_communityId: {
+          userId,
+          communityId,
+        },
+      },
+      select: { role: true },
+    });
+    if (community.creatorId !== userId && membership?.role !== 'ADMIN') {
+      throw new ForbiddenException('Only the community owner or admin can update this community');
+    }
+    if (dto.name && dto.name !== community.name) {
+      const existing = await this.prisma.community.findFirst({
+        where: { name: dto.name, NOT: { id: communityId } },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('Community name already exists');
+    }
+    if (dto.slug && dto.slug !== community.slug) {
+      const existing = await this.prisma.community.findFirst({
+        where: { slug: dto.slug, NOT: { id: communityId } },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('Community slug already exists');
+    }
+    return this.prisma.community.update({
+      where: { id: communityId },
+      data: dto,
+    });
+  }
+
   private async ensureCommunity(id: string) {
     const community = await this.prisma.community.findUnique({ where: { id } });
 
     if (!community) {
       throw new NotFoundException('Community not found');
     }
+    return community;
   }
 }

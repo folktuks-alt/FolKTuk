@@ -74,4 +74,76 @@ describe('Scanner container verification workflow', () => {
       "'--config-file=/etc/clamav/clamd.conf'",
     );
   });
+  it('supports a diagnostic-only deployer identity call without image inputs', () => {
+    const runtime = readFileSync(
+      resolve(repositoryRoot, '.github/workflows/staging-runtime.yml'),
+      'utf8',
+    );
+    const deployer = readFileSync(
+      resolve(repositoryRoot, '.github/workflows/staging-deployer.yml'),
+      'utf8',
+    );
+    expect(runtime).toContain('diagnostic_only: true');
+    expect(deployer).toContain('diagnostic_only');
+    expect(deployer).toContain('Verify Staging deployer identity claims');
+    expect(deployer).toContain('inputs.diagnostic_only != true');
+
+    const diagnosticCaller = runtime.slice(
+      runtime.indexOf('  staging-deployer-identity:'),
+      runtime.indexOf('  staging-image-publish:'),
+    );
+    expect(diagnosticCaller).toContain('contents: read');
+    expect(diagnosticCaller).toContain('id-token: write');
+    expect(diagnosticCaller).toContain('diagnostic_only: true');
+
+    const workflowDispatch = deployer.slice(
+      deployer.indexOf('  workflow_dispatch:'),
+      deployer.indexOf('  workflow_call:'),
+    );
+    const workflowCall = deployer.slice(
+      deployer.indexOf('  workflow_call:'),
+      deployer.indexOf('permissions:'),
+    );
+    expect(workflowDispatch).toMatch(
+      /api_image_digest:[\s\S]*required: true/,
+    );
+    expect(workflowCall).toMatch(
+      /api_image_digest:[\s\S]*required: false/,
+    );
+    const normalDeploymentCaller = runtime.slice(
+      runtime.indexOf('  staging-deploy:'),
+      runtime.length,
+    );
+    expect(normalDeploymentCaller).toContain(
+      'api_image_digest: ${{ needs.staging-image-publish.outputs.api_image_digest }}',
+    );
+    expect(normalDeploymentCaller).toContain(
+      'web_image_digest: ${{ needs.staging-image-publish.outputs.web_image_digest }}',
+    );
+    expect(normalDeploymentCaller).toContain(
+      'scanner_image_digest: ${{ needs.staging-image-publish.outputs.scanner_image_digest }}',
+    );
+    expect(normalDeploymentCaller).not.toContain('diagnostic_only');
+    expect(deployer).toContain(
+      'folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+    );
+    expect(deployer).toContain(
+      'folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+    );
+    expect(deployer).toContain(
+      'MFA_TOTP_KEYRING_JSON=folktuk-staging-mfa-keyring:latest',
+    );
+    expect(deployer).not.toContain(
+      'folktuk-api-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+    );
+    expect(deployer).not.toContain(
+      'folktuk-web-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+    );
+    expect(deployer).toContain(
+      'inputs.diagnostic_only == true',
+    );
+    expect(deployer).toContain(
+      'if: github.ref == \'refs/heads/main\' && inputs.diagnostic_only != true',
+    );
+  });
 });

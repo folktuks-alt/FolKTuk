@@ -1,14 +1,24 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
-import { API_URL, get } from '../lib/api';
+import { get } from '../lib/api';
+import { getRealtimeSocket } from '../lib/realtime-socket';
 import type { CursorPage, Post } from '../lib/types';
 import { PostCard } from './post-card';
 import { CreatePostForm } from './create-post-form';
 import { useAuth } from './auth-context';
 
-export function PostFeed({ communityId, topic, authorId }: { communityId?: string; topic?: string; authorId?: string }) {
+export function PostFeed({
+  communityId,
+  topic,
+  authorId,
+  canPost = true,
+}: {
+  communityId?: string;
+  topic?: string;
+  authorId?: string;
+  canPost?: boolean;
+}) {
   const [sort, setSort] = useState<'latest' | 'popular'>('latest');
   const [result, setResult] = useState<CursorPage<Post> | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -51,7 +61,8 @@ export function PostFeed({ communityId, topic, authorId }: { communityId?: strin
   }
 
   useEffect(() => {
-    const socket = io(API_URL, { auth: { token } });
+    if (!token) return;
+    const socket = getRealtimeSocket();
     const handlePostCreated = (newPost: Post) => {
       if (!newPost.published || (authorId && newPost.authorId !== authorId) || (communityId && newPost.communityId !== communityId)) return;
       if (topic && !`${newPost.title} ${newPost.content}`.toLowerCase().includes(topic.toLowerCase())) return;
@@ -62,16 +73,13 @@ export function PostFeed({ communityId, topic, authorId }: { communityId?: strin
     };
 
     socket.on('post:created', handlePostCreated);
-    socket.on('connect_error', () => undefined);
     return () => {
       socket.off('post:created', handlePostCreated);
-      socket.off('connect_error');
-      socket.disconnect();
     };
   }, [authorId, communityId, token, topic]);
 
   return <div className="space-y-5">
-    {!communityId && !authorId && token && <CreatePostForm onCreated={(created) => setResult((current) => current && current.items.every((item) => item.id !== created.id) ? { ...current, items: [created, ...current.items] } : current)} />}
+    {!authorId && token && (!communityId || canPost) && <CreatePostForm communityId={communityId} onCreated={(created) => setResult((current) => current && current.items.every((item) => item.id !== created.id) ? { ...current, items: [created, ...current.items] } : current)} />}
     {!communityId && !authorId && <div className="flex gap-2"><button className={sort === 'latest' ? 'button-primary' : 'button-quiet'} onClick={() => setSort('latest')}>Latest</button><button className={sort === 'popular' ? 'button-primary' : 'button-quiet'} onClick={() => setSort('popular')}>Popular</button></div>}
     {error && <p className="text-coral">{error}</p>}
     {loading && <p className="text-ink/60">Loading posts...</p>}

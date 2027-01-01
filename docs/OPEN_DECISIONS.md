@@ -228,22 +228,40 @@ One repository supports coordinated frontend/API changes and shared TypeScript t
 
 ## Remaining blockers and decisions requiring approval
 
+The earlier PostgreSQL host-selection and setup assessment below predates the
+approved Neon architecture. Neon is now the selected database provider for all
+environments; local PostgreSQL and Docker PostgreSQL are optional only. See
+[Database Configuration](DATABASE_CONFIGURATION.md) for pooled runtime URLs,
+direct Prisma URLs, and environment separation.
+
 ### Prerequisites before scaffolding
 
 1. Replace the installed, EOL Node `21.7.1` with an approved Node 24 LTS release; `24.22.1` is the candidate assessed here. The expected bundled npm is `11.19.1`.
-2. Resolve the development environment before PostgreSQL setup. Compare legitimate Consumer ESU on Windows with Ubuntu LTS after a live hardware test; Consumer ESU eligibility, Ubuntu device behavior, and the backup/recovery path remain unverified. No local PostgreSQL installation was detected, and PostgreSQL 18 support on this Windows 10 installation was not verified. Do not install PostgreSQL 18.6 until an environment and recovery plan are approved.
+2. The earlier recommendation to resolve a local PostgreSQL environment before database setup is superseded by the Neon architecture decision. The historical host assessment remains for reference; local PostgreSQL installation is not required for normal development.
 3. Before implementation, recheck exact package releases and security advisories. The compatibility matrix is metadata-based only and has not been validated by installation, build, or runtime tests.
 4. If npm registry lookups are unavailable during setup, use pinned versions and a reviewed lockfile; do not silently substitute unqualified tags.
 
 ### Open project decisions
 
 1. **API contract:** Approve OpenAPI/REST and a versioning convention, or specify an alternative contract and documentation approach.
-2. **Development environment and PostgreSQL setup:** Confirm Consumer ESU legitimacy/eligibility or approve a future Ubuntu live evaluation, then decide whether Windows or Ubuntu is the development host. Verify backup/recovery readiness before any OS change. Confirm PostgreSQL 18.6 on the selected OS before database installation. This PC's Windows 11 CPU eligibility is not met; TPM/Secure Boot remain unverified.
-3. **Authentication:** Evaluate and select an authentication implementation.
+2. **Neon environment topology (RESOLVED; prior direction superseded 2026-11-22):** Production, Development, Test and Staging use four existing branches in one Neon project. Production is the default/live environment; Development supports feature development; Test supports automated testing and verification; Staging supports pre-release validation. A separate Production project is not required or approved. Production remains protected through environment-specific configuration, credentials and safeguards. See [Project Decisions Register](project-governance/PROJECT_DECISIONS_REGISTER.md) and [Database Configuration](DATABASE_CONFIGURATION.md). Staging application support is implemented; external deployment provisioning and protected migration approval configuration remain outstanding.
+3. **Authentication:** The owner confirmed 180-day audit-event retention and
+   decided account suspension is not required. Development and Testing
+   requirements are conditionally approved; staging email delivery and
+   deployed-origin/cookie behavior remain deployment verification. See
+   [Component 2 Authentication Completion](COMPONENT_2_AUTHENTICATION_COMPLETION.md)
+   for test evidence and the remaining conditions.
+   Component 3 decisions are fixed: registration age 15; verified email is
+   required before activation; email changes require confirmation at both
+   addresses and revoke all sessions; phone, identity, business, and proof-of-
+   age workflows remain deferred; the Admin frontend remains out of scope.
+   See [Component 3 Account Verification](COMPONENT_3_ACCOUNT_VERIFICATION.md)
+   for implementation evidence and deployment-only requirements.
 4. **Database operations:** Confirm database backup/reset expectations and migration execution policy for development and deployment.
 5. **Local testing:** Agree on test tiers and tools; a reasonable starting recommendation is per-app unit tests plus isolated PostgreSQL-backed integration tests.
-6. **Object storage and background processing:** Select an S3-compatible storage provider and determine the approach to background processing.
-7. **Hosting and deployment:** Validate costs and determine deployment architecture, including whether DigitalOcean is suitable. Pricing and production services were not assessed.
+6. **Managed file security pipeline (REQUIRED; implementation pending):** Profile pictures, profile banners, post images and community images are required for first production release. Implement private GCS quarantine and approved buckets in `europe-west2`, Neon media metadata, Pub/Sub notification, ClamAV Cloud Run scanning, private signed delivery, lifecycle deletion and failure recovery. External URL entry/editing is prohibited for profile picture/banner assets. Existing community URL fields remain preserved; no approved decision removes or replaces them. No GCP resources or Staging spend are approved now. Combined Staging budget ceiling: USD $20/month, with 50/80/100 percent alerts and no silent ceiling increase.
+7. **Hosting and deployment (APPROVED DIRECTION):** Move the NestJS API and Next.js web runtime to Google Cloud Run; replace the prior DigitalOcean application-runtime direction without changing the modular-monolith or Neon architecture. The scanner also runs on Cloud Run. Separate authorization is required for actual deployment, billing, budgets, services, domains, DNS and secrets.
+8. **Post and community image scope:** Repository authority establishes Components 1-6 and no Component 7. The owner has now explicitly approved post-image and community-image uploads for first release. The reference to "Component 7" basic text/image/link support is reconciled as existing Posts/Community functionality plus the newly approved post/community image scope; no new component is created. Profile media remains under M1-034; post images map to the existing Posts module and community images map to the existing Communities module.
 
 ## Assessment boundaries
 

@@ -65,6 +65,7 @@ const proposedMigrations = [
   '20261213150000_add_mfa_verification_attempts',
   '20261214010000_add_mfa_attempt_reservations',
   '20261214020000_backfill_auth_session_last_activity',
+  '20261219000000_add_managed_media_foundation',
 ];
 
 const expectedMigrations = [...canonicalMigrations, ...proposedMigrations];
@@ -124,6 +125,44 @@ const expectedComponent6Indexes = [
   'StepUpAssertionUse_userId_expiresAt_idx',
   'StepUpAssertionUse_sessionId_expiresAt_idx',
   'StepUpAssertionUse_expiresAt_consumedAt_idx',
+];
+
+const expectedMediaIndexes = [
+  'MediaAsset_ownerId_state_createdAt_idx',
+  'MediaAsset_category_state_idx',
+  'MediaAsset_profileId_idx',
+  'MediaAsset_postId_idx',
+  'MediaAsset_communityId_idx',
+  'MediaAsset_deletionScheduledAt_idx',
+  'MediaAsset_uploadExpiresAt_idx',
+  'MediaAsset_processingEventId_key',
+  'MediaAsset_lastProcessingAt_idx',
+  'Profile_avatarMediaId_key',
+  'Profile_bannerMediaId_key',
+];
+
+const expectedMediaForeignKeys = [
+  'MediaAsset_ownerId_fkey',
+  'MediaAsset_profileId_fkey',
+  'MediaAsset_postId_fkey',
+  'MediaAsset_communityId_fkey',
+  'Profile_avatarMediaId_fkey',
+  'Profile_bannerMediaId_fkey',
+];
+
+const expectedMediaColumns = [
+  'MediaAsset.id',
+  'MediaAsset.category',
+  'MediaAsset.ownerId',
+  'MediaAsset.profileId',
+  'MediaAsset.postId',
+  'MediaAsset.communityId',
+  'MediaAsset.objectKey',
+  'MediaAsset.state',
+  'MediaAsset.scanStatus',
+  'MediaAsset.processingEventId',
+  'Profile.avatarMediaId',
+  'Profile.bannerMediaId',
 ];
 
 const sessionActivityFixtureIds = [
@@ -202,9 +241,9 @@ function getCommittedComponent6RepairBytes() {
 }
 
 function verifyInventory() {
-  if (canonicalMigrations.length !== 29 || proposedMigrations.length !== 4) {
+  if (canonicalMigrations.length !== 29 || proposedMigrations.length !== 5) {
     throw new Error(
-      `Invalid rehearsal migration manifest: expected 29 canonical + 4 proposed migrations, found ${canonicalMigrations.length} + ${proposedMigrations.length}.`,
+      `Invalid rehearsal migration manifest: expected 29 canonical + 5 proposed migrations, found ${canonicalMigrations.length} + ${proposedMigrations.length}.`,
     );
   }
   const names = migrationDirectories();
@@ -215,7 +254,7 @@ function verifyInventory() {
     names.every((name, index) => name === expectedMigrations[index]);
   if (!orderedCorrectly) {
     throw new Error(
-      `Expected the ordered 33-migration sequence (29 canonical + 4 proposed). Missing: ${missing.join(', ') || 'none'}. Unexpected: ${unexpected.join(', ') || 'none'}.`,
+      `Expected the ordered 34-migration sequence (29 canonical + 5 proposed). Missing: ${missing.join(', ') || 'none'}. Unexpected: ${unexpected.join(', ') || 'none'}.`,
     );
   }
   for (const name of names) {
@@ -786,6 +825,36 @@ async function verifyDatabase(
           (index) => index.name === name && index.valid,
         ),
     );
+    results.component6MediaIndexes = invalidIndexes.rows.filter(({ name }) =>
+      expectedMediaIndexes.includes(name),
+    );
+    results.missingMediaIndexes = expectedMediaIndexes.filter(
+      (name) =>
+        !invalidIndexes.rows.some(
+          (index) => index.name === name && index.valid,
+        ),
+    );
+    results.missingMediaForeignKeys = expectedMediaForeignKeys.filter(
+      (name) =>
+        !checkConstraints.rows.some(
+          (constraint) =>
+            constraint.name === name &&
+            constraint.type === 'f' &&
+            constraint.validated,
+        ),
+    );
+    results.mediaColumnNames = requiredColumns.rows
+      .filter(({ table_name, column_name }) =>
+        table_name === 'MediaAsset' ||
+        (table_name === 'Profile' &&
+          ['avatarMediaId', 'bannerMediaId'].includes(column_name)),
+      )
+      .map(({ table_name, column_name }) =>
+        `${table_name}.${column_name}`,
+      );
+    results.missingMediaColumns = expectedMediaColumns.filter(
+      (name) => !results.mediaColumnNames.includes(name),
+    );
 
     results.preserveData =
       String(results.syntheticData.users) === '3' &&
@@ -1152,7 +1221,10 @@ async function main() {
     results.unvalidatedConstraints.length === 0 &&
     results.invalidIndexes.length === 0 &&
     results.missingComponent6PrimaryKeys.length === 0 &&
-    results.missingComponent6Indexes.length === 0;
+    results.missingComponent6Indexes.length === 0 &&
+    results.missingMediaColumns.length === 0 &&
+    results.missingMediaIndexes.length === 0 &&
+    results.missingMediaForeignKeys.length === 0;
   results.overallResult =
     results.migrationHistoryResult &&
     results.migrationCoverageResult &&
@@ -1181,6 +1253,9 @@ async function main() {
     `- Proposed migration coverage: ${results.migrationCoverageResult ? 'PASS' : 'FAIL'}`,
     `- Migration history result: ${results.migrationHistoryResult ? 'PASS' : 'FAIL'}`,
     `- Schema verification result: ${results.schemaResult ? 'PASS' : 'FAIL'}`,
+    `- Managed-media columns: ${results.missingMediaColumns.length === 0 ? 'PASS' : 'FAIL'}`,
+    `- Managed-media indexes: ${results.missingMediaIndexes.length === 0 ? 'PASS' : 'FAIL'}`,
+    `- Managed-media foreign keys: ${results.missingMediaForeignKeys.length === 0 ? 'PASS' : 'FAIL'}`,
     `- Synthetic data preservation: ${results.preserveData ? 'PASS' : 'FAIL'}`,
     `- Synthetic relationships preserved: ${results.relationshipsPreserved ? 'PASS' : 'FAIL'}`,
     `- Existing-session activity behavior: ${results.sessionActivityResult ? 'PASS' : 'FAIL'}`,

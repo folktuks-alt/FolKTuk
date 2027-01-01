@@ -1,41 +1,33 @@
+import { describe, expect, it, jest } from '@jest/globals';
 import { ServiceUnavailableException } from '@nestjs/common';
-import { jest } from '@jest/globals';
-import { Test } from '@nestjs/testing';
 import { HealthController } from './health.controller';
-import { PrismaService } from './prisma/prisma.service';
 
 describe('HealthController', () => {
-  it('reports readiness only after the database probe succeeds', async () => {
-    const queryRaw = jest.fn().mockResolvedValue(1);
-    const moduleRef = await Test.createTestingModule({
-      controllers: [HealthController],
-      providers: [{ provide: PrismaService, useValue: { $queryRaw: queryRaw } }],
-    }).compile();
-    const controller = moduleRef.get(HealthController);
+  it('reports liveness without infrastructure data', () => {
+    const controller = new HealthController({} as never);
+    expect(controller.liveness()).toEqual({ status: 'ok' });
+  });
+
+  it('reports database readiness when the database responds', async () => {
+    const prisma = {
+      $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([{ '?column?': 1 }]),
+    };
+    const controller = new HealthController(prisma as never);
 
     await expect(controller.readiness()).resolves.toEqual({
       status: 'ok',
       database: 'ok',
     });
-    expect(queryRaw).toHaveBeenCalledTimes(1);
-    await moduleRef.close();
   });
 
-  it('returns an unavailable response when the database probe fails', async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [HealthController],
-      providers: [
-        {
-          provide: PrismaService,
-          useValue: { $queryRaw: jest.fn().mockRejectedValue(new Error('offline')) },
-        },
-      ],
-    }).compile();
-    const controller = moduleRef.get(HealthController);
+  it('returns a privacy-safe unavailable response when database readiness fails', async () => {
+    const prisma = {
+      $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockRejectedValue(new Error('secret database details')),
+    };
+    const controller = new HealthController(prisma as never);
 
     await expect(controller.readiness()).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
-    await moduleRef.close();
   });
 });

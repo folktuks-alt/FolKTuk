@@ -9,11 +9,13 @@ import {
   UseGuards,
   Delete,
   Post,
+  Headers,
 } from '@nestjs/common';
 import {
   AuthenticatedRequest,
   JwtAuthGuard,
 } from '../identity/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../identity/guards/optional-jwt-auth.guard';
 import { UserActivityQueryDto } from './dto/user-activity-query.dto';
 import { UsersService } from './users.service';
 import { UpdateProfileDto } from '../identity/dto/update-profile.dto';
@@ -41,13 +43,15 @@ export class UsersController {
   }
 
   @Get(':id/followers')
-  getFollowers(@Param('id') id: string) {
-    return this.usersService.getFollowers(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  getFollowers(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.usersService.getFollowers(id, request.user?.userId);
   }
 
   @Get(':id/following')
-  getFollowing(@Param('id') id: string) {
-    return this.usersService.getFollowing(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  getFollowing(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.usersService.getFollowing(id, request.user?.userId);
   }
 
   @Patch('me')
@@ -55,8 +59,9 @@ export class UsersController {
   updateMe(
     @Req() request: AuthenticatedRequest,
     @Body() dto: UpdateProfileDto,
+    @Headers('x-step-up-assertion') assertion: string | undefined,
   ) {
-    return this.usersService.updateProfile(request.user.userId, dto);
+    return this.usersService.updateProfile(request.user.userId, dto, request.user.sid, assertion);
   }
 
   @Get('me/activity')
@@ -64,23 +69,28 @@ export class UsersController {
   getActivity(
     @Req() request: AuthenticatedRequest,
     @Query() query: UserActivityQueryDto,
+    @Headers('x-step-up-assertion') assertion: string | undefined,
   ) {
-    return this.usersService.getActivity(request.user.userId, query);
+    return this.usersService.getActivity(request.user.userId, query, request.user.sid, assertion);
   }
 
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   getProfile(
     @Param('id') id: string,
     @Query() query: UserActivityQueryDto,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.usersService.getPublicProfile(id, query);
+    return this.usersService.getPublicProfile(id, query, request.user?.userId);
   }
 
   @Get(':id/profile')
+  @UseGuards(OptionalJwtAuthGuard)
   getPublicProfile(
     @Param('id') id: string,
     @Query() query: UserActivityQueryDto,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.usersService.getPublicProfile(id, query);
+    return this.usersService.getPublicProfile(id, query, request.user?.userId);
   }
 }
