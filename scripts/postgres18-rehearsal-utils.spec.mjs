@@ -64,7 +64,12 @@ test('matches the corrected profile-banner historical checksum to its raw bytes'
   assert.ok(checksums.every(([, , checksum]) => /^[a-f0-9]{64}$/.test(checksum)));
   const banner = checksums.find(([, name]) => name === migration);
   assert.ok(banner);
-  assert.equal(banner[2], sha256(bytes));
+  const lfBytes = Buffer.from(
+    bytes.toString('utf8').replace(/\r\n/g, '\n'),
+  );
+  assert.ok(
+    [sha256(bytes), sha256(lfBytes)].includes(banner[2]),
+  );
 });
 
 test('matches every recorded historical checksum to raw or LF-normalized SQL', () => {

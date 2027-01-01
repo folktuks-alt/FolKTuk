@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -16,10 +17,33 @@ import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostQueryDto } from './dto/post-query.dto';
 import { PostsService } from './posts.service';
+import { MediaService } from '../media/media.service';
+import { AttachMediaDto } from '../media/dto/attach-media.dto';
 
 @Controller('posts')
 export class PostsController {
-  constructor(private readonly postsService: PostsService) {}
+  constructor(
+    private readonly postsService: PostsService,
+    private readonly mediaService: MediaService,
+  ) {}
+
+  @Post(':id/media')
+  @UseGuards(JwtAuthGuard)
+  attachMedia(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') postId: string,
+    @Body() dto: AttachMediaDto,
+  ) {
+    if (dto.category !== 'POST_IMAGE' || !dto.assetId) {
+      throw new BadRequestException('A post image asset is required.');
+    }
+    return this.mediaService.attachResourceMedia(
+      { userId: request.user.userId, sessionId: request.user.sid },
+      dto.assetId,
+      'POST_IMAGE',
+      postId,
+    );
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard)

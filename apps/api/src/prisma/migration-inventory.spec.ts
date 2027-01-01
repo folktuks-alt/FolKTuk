@@ -42,6 +42,7 @@ const expectedMigrations = [
   '20261213150000_add_mfa_verification_attempts',
   '20261214010000_add_mfa_attempt_reservations',
   '20261214020000_backfill_auth_session_last_activity',
+  '20261219000000_add_managed_media_foundation',
 ] as const;
 
 describe('Prisma migration inventory', () => {
@@ -52,13 +53,14 @@ describe('Prisma migration inventory', () => {
       .sort();
 
     expect(inventory).toEqual([...expectedMigrations]);
-    expect(expectedMigrations).toHaveLength(33);
+    expect(expectedMigrations).toHaveLength(34);
     expect(expectedMigrations.slice(0, 29)).toHaveLength(29);
     expect(expectedMigrations.slice(29)).toEqual([
       '20261211143000_add_auth_session_last_activity',
       '20261213150000_add_mfa_verification_attempts',
       '20261214010000_add_mfa_attempt_reservations',
       '20261214020000_backfill_auth_session_last_activity',
+      '20261219000000_add_managed_media_foundation',
     ]);
 
     for (const migration of expectedMigrations) {
@@ -153,7 +155,7 @@ describe('Prisma migration inventory', () => {
       /assertMigrationHistoryForPhase\(\s*canonicalMigrations,/,
     );
     expect(rehearsal).toContain('const expectedMigrations =');
-    expect(rehearsal).toContain('29 canonical + 4 proposed');
+    expect(rehearsal).toContain('29 canonical + 5 proposed');
     expect(rehearsal).toContain('validateRehearsalDatabaseUrl(');
     expect(rehearsal).toContain(
       'HEAD:apps/api/prisma/migrations/${component6RepairMigration.name}/migration.sql',
@@ -190,6 +192,29 @@ describe('Prisma migration inventory', () => {
     expect(rehearsal).toContain('missingComponent6PrimaryKeys');
     expect(rehearsal).toContain('missingComponent6Indexes');
     expect(rehearsal).toContain('applied_steps_count');
+  });
+
+  it('asserts managed-media migration columns, indexes and foreign keys in the rehearsal', () => {
+    const rehearsal = readFileSync(
+      resolve(apiDirectory, '../../scripts/postgres18-migration-rehearsal.mjs'),
+      'utf8',
+    );
+    for (const expected of [
+      'expectedMediaIndexes',
+      'expectedMediaForeignKeys',
+      'expectedMediaColumns',
+      'MediaAsset_ownerId_state_createdAt_idx',
+      'MediaAsset_processingEventId_key',
+      'MediaAsset_ownerId_fkey',
+      'MediaAsset_postId_fkey',
+      'Profile_avatarMediaId_key',
+      'Profile_avatarMediaId_fkey',
+      'missingMediaColumns',
+      'missingMediaIndexes',
+      'missingMediaForeignKeys',
+    ]) {
+      expect(rehearsal).toContain(expected);
+    }
   });
 
   it('retains failed workflow evidence and reports non-success outcomes', () => {

@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, jest } from '@jest/globals';
 import { CommunitiesService } from './communities.service';
 
@@ -137,5 +138,71 @@ describe('CommunitiesService privacy', () => {
 
     await expect(service.join('u1', 'c1')).rejects.toMatchObject({ status: 403 });
     expect(prisma.communityMember.upsert).not.toHaveBeenCalled();
+  });
+
+  it('allows the community creator to update the community', async () => {
+    const prisma = {
+      community: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'c1',
+          creatorId: 'u1',
+          name: 'Old',
+          slug: 'old',
+        }),
+        findFirst: jest.fn(),
+        update: jest.fn().mockResolvedValue({ id: 'c1', name: 'New', slug: 'old' }),
+      },
+      communityMember: { findUnique: jest.fn() },
+    };
+    const service = new CommunitiesService(prisma as never, createPostAccess() as never);
+
+    await expect(service.update('u1', 'c1', { name: 'New' })).resolves
+      .toEqual(expect.objectContaining({ name: 'New' }));
+    expect(prisma.community.update).toHaveBeenCalledWith({
+      where: { id: 'c1' },
+      data: { name: 'New' },
+    });
+  });
+
+  it('allows only a community admin to update for a non-creator', async () => {
+    const prisma = {
+      community: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'c1',
+          creatorId: 'u2',
+          name: 'Old',
+          slug: 'old',
+        }),
+        findFirst: jest.fn(),
+        update: jest.fn().mockResolvedValue({ id: 'c1', description: 'Updated' }),
+      },
+      communityMember: {
+        findUnique: jest.fn().mockResolvedValue({ role: 'ADMIN' }),
+      },
+    };
+    const service = new CommunitiesService(prisma as never, createPostAccess() as never);
+
+    await expect(service.update('u1', 'c1', { description: 'Updated' })).resolves
+      .toEqual(expect.objectContaining({ description: 'Updated' }));
+  });
+
+  it('rejects community updates by an ordinary member', async () => {
+    const prisma = {
+      community: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'c1',
+          creatorId: 'u2',
+          name: 'Old',
+          slug: 'old',
+        }),
+      },
+      communityMember: {
+        findUnique: jest.fn().mockResolvedValue({ role: 'MEMBER' }),
+      },
+    };
+    const service = new CommunitiesService(prisma as never, createPostAccess() as never);
+
+    await expect(service.update('u1', 'c1', { description: 'Denied' }))
+      .rejects.toBeInstanceOf(ForbiddenException);
   });
 });

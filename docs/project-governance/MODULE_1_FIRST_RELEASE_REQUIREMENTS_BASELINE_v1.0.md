@@ -115,6 +115,20 @@ M1-033 | Profile creation | Create the personal profile associated with an accou
 
 M1-034 | Profile information | Support approved fields such as Display Name, biography, interests and profile image.
 
+For M1-034, profile-picture and banner uploads are required for the first
+production release. External URL entry/editing is prohibited for these profile
+assets. Use only authenticated, owner-bound managed upload and approved-delivery
+flows with quarantine, validation, malware scanning, metadata and deletion
+controls. Basic text, links and direct external links outside profile image
+assets are not substitutes for profile image upload support.
+
+The approved baseline now includes post-image and community-image uploads for
+first release through the existing Posts and Communities areas. It does not
+create a separate Component 7. Existing post text, community text, link-sharing
+and community URL fields are preserved. Post/community image uploads use the
+shared Media Engine, with separate Posts/Communities ownership, moderation,
+privacy, API and UI responsibilities.
+
 M1-035 | Profile updates | Allow users to update permitted profile information.
 
 M1-036 | Profile ownership | Only authorized users can modify their own profile.

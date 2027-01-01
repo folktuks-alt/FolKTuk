@@ -9,6 +9,12 @@ const validStagingConfig = {
   MFA_TOTP_KEYRING_JSON: JSON.stringify({
     staging1: Buffer.alloc(32, 18).toString('base64url'),
   }),
+  GCP_PROJECT_ID: 'test-media-project',
+  GCS_QUARANTINE_BUCKET: 'test-quarantine',
+  GCS_APPROVED_BUCKET: 'test-approved',
+  PUBSUB_MEDIA_SUBSCRIPTION: 'test-media-subscription',
+  MEDIA_SCANNER_URL: 'https://scanner.example.test',
+  MEDIA_SCANNER_AUDIENCE: 'test-scanner',
 };
 
 describe('Runtime environment validation', () => {

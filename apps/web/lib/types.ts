@@ -7,6 +7,8 @@ export type Profile = {
   bio?: string | null;
   avatarUrl?: string | null;
   bannerUrl?: string | null;
+  avatarMediaId?: string | null;
+  bannerMediaId?: string | null;
   interests?: string[];
   visibility?: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
 };
@@ -63,6 +65,20 @@ export type Page<T> = { data: T[]; total: number; page: number; limit: number };
 export type CursorPage<T> = { items: T[]; nextCursor: string | null };
 export type TrendingTopic = { topic: string; count: number };
 export type TrendingTag = { tag: string; count: number };
+export type MediaCategory =
+  | 'PROFILE_PICTURE'
+  | 'PROFILE_BANNER'
+  | 'POST_IMAGE'
+  | 'COMMUNITY_IMAGE';
+
+export type MediaUploadSession = {
+  assetId: string;
+  state: 'UPLOAD_PENDING';
+  uploadUrl?: string;
+  uploadFields?: Record<string, string>;
+  uploadHeaders?: Record<string, string>;
+  expiresAt: string;
+};
 export type SearchResult = {
   query: string;
   type: 'all' | 'posts' | 'communities' | 'tags';

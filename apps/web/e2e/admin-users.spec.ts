@@ -64,6 +64,7 @@ test.describe('Admin User Management', () => {
     await page.goto('/admin');
     await expect(page.getByRole('link', { name: 'User Management' })).toBeVisible();
     await page.getByRole('link', { name: 'User Management' }).click();
+    await page.waitForURL('**/admin/users');
     await expect(page.getByRole('heading', { name: 'User Management' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Administrative user directory unavailable' })).toBeVisible();
     await expect(page.getByText(/no user-result pagination/i)).toBeVisible();

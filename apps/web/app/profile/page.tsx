@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { MediaUploadControl } from '../../components/media-upload-control';
 import { useAuth } from '../../components/auth-context';
 import type { Page, Post, User } from '../../lib/types';
 import { PostCard } from '../../components/post-card';
@@ -48,8 +49,6 @@ export default function Profile() {
     organizationName: '',
     bio: '',
     interests: '',
-    avatarUrl: '',
-    bannerUrl: '',
     username: '',
     visibility: 'PUBLIC' as 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE',
   });
@@ -59,6 +58,11 @@ export default function Profile() {
   const [saveMfaCode, setSaveMfaCode] = useState('');
   const [saveError, setSaveError] = useState('');
   const [saveBusy, setSaveBusy] = useState(false);
+  const [mediaPassword, setMediaPassword] = useState('');
+  const [mediaMfaCode, setMediaMfaCode] = useState('');
+  const [profilePictureUrl, setProfilePictureUrl] = useState('');
+  const [profileBannerUrl, setProfileBannerUrl] = useState('');
+  const [mediaRemovalBusy, setMediaRemovalBusy] = useState(false);
 
   const authenticated = Boolean(user);
   const accessGranted = authenticated && accessVerified && Date.now() < expiresAt;
@@ -105,12 +109,20 @@ export default function Profile() {
         organizationName: loaded.profile?.organizationName ?? '',
         bio: loaded.profile?.bio ?? '',
         interests: (loaded.profile?.interests ?? []).join('\n'),
-        avatarUrl: loaded.profile?.avatarUrl ?? '',
-        bannerUrl: loaded.profile?.bannerUrl ?? '',
         username: loaded.profile?.username ?? '',
         visibility: loaded.profile?.visibility ?? 'PUBLIC',
       };
       setActivity(loaded);
+      const [pictureDelivery, bannerDelivery] = await Promise.all([
+        loaded.profile?.avatarMediaId
+          ? api<{ url: string }>(`/media/${loaded.profile.avatarMediaId}/delivery`)
+          : Promise.resolve(null),
+        loaded.profile?.bannerMediaId
+          ? api<{ url: string }>(`/media/${loaded.profile.bannerMediaId}/delivery`)
+          : Promise.resolve(null),
+      ]);
+      setProfilePictureUrl(pictureDelivery?.url ?? '');
+      setProfileBannerUrl(bannerDelivery?.url ?? '');
       setForm(nextForm);
       setBaselineForm(nextForm);
       setExpiresAt(new Date(assertionExpiresAt).getTime());
@@ -169,8 +181,6 @@ export default function Profile() {
           representationType: pendingProfileSave.representationType,
           organizationName: pendingProfileSave.organizationName,
           bio: pendingProfileSave.bio,
-          avatarUrl: pendingProfileSave.avatarUrl,
-          bannerUrl: pendingProfileSave.bannerUrl,
           interests: pendingProfileSave.interests.split('\n').map((value) => value.trim()).filter(Boolean),
           visibility: pendingProfileSave.visibility,
         }),
@@ -200,6 +210,50 @@ export default function Profile() {
   function cancelProfileChanges() {
     setForm(baselineForm);
     setSaveMessage('Unsaved changes discarded.');
+  }
+
+  async function issueMediaStepUp() {
+    const result = await api<{ assertion: string }>('/identity/mfa/step-up', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'profile.settings.access',
+        password: mediaPassword,
+        ...(mediaMfaCode ? { code: mediaMfaCode } : {}),
+      }),
+    });
+    return result.assertion;
+  }
+
+  async function removeProfileMedia(category: 'PROFILE_PICTURE' | 'PROFILE_BANNER') {
+    const assetId = category === 'PROFILE_PICTURE'
+      ? activity?.profile?.avatarMediaId
+      : activity?.profile?.bannerMediaId;
+    if (!assetId || mediaRemovalBusy) return;
+    setMediaRemovalBusy(true);
+    setSaveError('');
+    try {
+      const assertion = await issueMediaStepUp();
+      await api(`/media/${assetId}`, {
+        method: 'DELETE',
+        headers: { 'X-Step-Up-Assertion': assertion },
+      });
+      setActivity((current) => current ? {
+        ...current,
+        profile: current.profile ? {
+          ...current.profile,
+          ...(category === 'PROFILE_PICTURE'
+            ? { avatarMediaId: null }
+            : { bannerMediaId: null }),
+        } : current.profile,
+      } : current);
+      if (category === 'PROFILE_PICTURE') setProfilePictureUrl('');
+      else setProfileBannerUrl('');
+      setSaveMessage('Managed media removed.');
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Unable to remove managed media.');
+    } finally {
+      setMediaRemovalBusy(false);
+    }
   }
 
   if (!accessGranted) {
@@ -305,15 +359,75 @@ export default function Profile() {
                     </form>
                   )}
                   {id === 'photo' && (
-                    <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void saveProfile({}); }}>
-                      {form.avatarUrl && <img src={form.avatarUrl} alt="Current profile photo" className="h-24 w-24 rounded-full object-cover" />}
-                      <label className="block text-sm font-bold">Profile photo URL<input className="field mt-1" type="url" value={form.avatarUrl} onChange={(event) => setForm((current) => ({ ...current, avatarUrl: event.target.value }))} /></label>
-                      <label className="block text-sm font-bold">Banner URL<input className="field mt-1" type="url" value={form.bannerUrl} onChange={(event) => setForm((current) => ({ ...current, bannerUrl: event.target.value }))} /></label>
-                      <div className="flex justify-end gap-2">
-                        <button type="button" className="button-quiet" onClick={cancelProfileChanges}>Cancel</button>
-                        <button className="button-primary">Save photo settings</button>
-                      </div>
-                    </form>
+                    <div className="space-y-6">
+                      <label className="block text-sm font-bold">
+                        Current password
+                        <PasswordInput label="Current password for media upload" className="field mt-1" autoComplete="current-password" value={mediaPassword} onChange={(event) => setMediaPassword(event.target.value)} required />
+                      </label>
+                      <label className="block text-sm font-bold">
+                        Authenticator or backup code <span className="font-normal text-ink/60">(only if MFA is enabled)</span>
+                        <input className="field mt-1" value={mediaMfaCode} onChange={(event) => setMediaMfaCode(event.target.value)} autoComplete="one-time-code" />
+                      </label>
+                      {saveError && <p role="alert" className="text-sm text-coral">{saveError}</p>}
+                      <MediaUploadControl
+                        category="PROFILE_PICTURE"
+                        resourceId={user.id}
+                        label="Profile picture"
+                        getStepUpAssertion={issueMediaStepUp}
+                        onCompleted={async (assetId) => {
+                          const assertion = await issueMediaStepUp();
+                          await api(`/media/${assetId}/publish-profile`, {
+                            method: 'POST',
+                            headers: { 'X-Step-Up-Assertion': assertion },
+                            body: JSON.stringify({ category: 'PROFILE_PICTURE' }),
+                          });
+                          const delivery = await api<{ url: string }>(`/media/${assetId}/delivery`);
+                          setProfilePictureUrl(delivery.url);
+                          setActivity((current) => current ? {
+                            ...current,
+                            profile: current.profile ? {
+                              ...current.profile,
+                              avatarMediaId: assetId,
+                            } : current.profile,
+                          } : current);
+                        }}
+                      />
+                      {profilePictureUrl && (
+                        <div className="space-y-2">
+                          <img src={profilePictureUrl} alt="Current profile picture" className="h-24 w-24 rounded-full object-cover" />
+                          <button type="button" className="button-quiet" disabled={mediaRemovalBusy} onClick={() => void removeProfileMedia('PROFILE_PICTURE')}>Remove profile picture</button>
+                        </div>
+                      )}
+                      <MediaUploadControl
+                        category="PROFILE_BANNER"
+                        resourceId={user.id}
+                        label="Profile banner"
+                        getStepUpAssertion={issueMediaStepUp}
+                        onCompleted={async (assetId) => {
+                          const assertion = await issueMediaStepUp();
+                          await api(`/media/${assetId}/publish-profile`, {
+                            method: 'POST',
+                            headers: { 'X-Step-Up-Assertion': assertion },
+                            body: JSON.stringify({ category: 'PROFILE_BANNER' }),
+                          });
+                          const delivery = await api<{ url: string }>(`/media/${assetId}/delivery`);
+                          setProfileBannerUrl(delivery.url);
+                          setActivity((current) => current ? {
+                            ...current,
+                            profile: current.profile ? {
+                              ...current.profile,
+                              bannerMediaId: assetId,
+                            } : current.profile,
+                          } : current);
+                        }}
+                      />
+                      {profileBannerUrl && (
+                        <div className="space-y-2">
+                          <img src={profileBannerUrl} alt="Current profile banner" className="h-32 w-full rounded-xl object-cover" />
+                          <button type="button" className="button-quiet" disabled={mediaRemovalBusy} onClick={() => void removeProfileMedia('PROFILE_BANNER')}>Remove profile banner</button>
+                        </div>
+                      )}
+                    </div>
                   )}
                   {id === 'folk-id' && (
                     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void saveProfile({}); }}>

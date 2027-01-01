@@ -29,6 +29,9 @@ Brand: FolkTuk
 - Prisma 7 with `@prisma/adapter-pg`
 - Neon PostgreSQL for Production, Development, Test and Staging in four branches of one project
 - Docker Compose for application services; Docker Compose does not provision PostgreSQL
+- GCP is the approved primary hosting platform. API and web runtime use Cloud Run in `europe-west2`; Neon remains the managed PostgreSQL provider.
+- Managed media and real-time communications are platform engines, not replacements for the modular monolith. First-release managed media includes profile pictures, profile banners, post images and community images; profile image URL entry/editing is prohibited, while existing community URL fields remain preserved unless separately approved otherwise.
+- DigitalOcean is a superseded, unselected application-hosting proposal. It is not an active hosting dependency or coexistence requirement.
 
 The API and web application run as separate workspace applications. The API modular monolith contains identity, posts, comments, reactions, communities, users, notifications and search modules.
 

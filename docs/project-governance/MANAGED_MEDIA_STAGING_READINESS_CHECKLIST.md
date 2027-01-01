@@ -32,8 +32,8 @@ or pending separate owner authorization and external evidence.
 | PASS — Repository complete and verified | Media source/configuration, migration inventory, scanner container test, workflow contract, deployment recovery and focused API/database tests |
 | PREPARED — Ready for approval or external execution | Publisher/deployer/runtime workflows, immutable image contract, Cloud Run candidate/readiness/rollback sequence, GCS/Pub/Sub/IAM/secret plans, migration rehearsal and operator recovery plans |
 | BLOCKED — Requires a technical fix or evidence | No repository-side technical blocker is established by the current evidence; external live evidence remains required |
-| APPROVAL REQUIRED — Requires explicit user authorization | ST-02 exact names, remaining ST-04 settings, ST-06 provisioning, ST-07 secrets/origins, ST-09 disposable rehearsal, ST-10 target migration, ST-11 deployment and ST-12 monitoring/budget |
-| LIVE VERIFICATION REQUIRED — Can only be proven in Staging | WIF/IAM, GCS, Pub/Sub, Cloud Run, DNS/origins, Neon target, monitoring, cost, rollback and operator recovery |
+| APPROVAL REQUIRED — Requires explicit user authorization | ST-02 exact names, ST-06 provisioning, ST-07 origins/DNS, any future media migration not present on `main`, ST-11 deployment and ST-12 monitoring/budget |
+| LIVE VERIFICATION REQUIRED — Can only be proven in Staging | WIF/IAM, GCS, Pub/Sub, Cloud Run, DNS/origins, inherited-data isolation, API runtime, monitoring, cost, rollback and operator recovery |
 
 Implemented and locally verified:
 
@@ -138,7 +138,9 @@ keys are stored in source.
 7. Verify scanner health, OIDC audience and stale-signature fail closed behavior.
 8. Deploy API and web Cloud Run services with environment-specific secrets.
 9. Run a disposable database migration rehearsal.
-10. Apply the proposed media migration only after target authorization.
+10. Publish the worktree-only media migration to `main` through its separately
+    authorized change process, then obtain a separate controlled Staging
+    migration approval before applying it.
 11. Run live GCS upload/promotion/delivery, Pub/Sub duplicate/retry, scanner,
     authorization, replacement/deletion and recovery tests.
 12. Configure monitoring, budget alerts and runbooks.
@@ -172,20 +174,36 @@ Repository evidence:
 - Migration inventory tracks 34 migrations.
 - Migration rehearsal manifest includes the media migration.
 - Local migration inventory and rehearsal utility tests pass.
-- A read-only Neon Staging connection on 2026-12-25 verified the approved
-  pooled host and `neondb`. The live `_prisma_migrations` ledger contains 10
-  completed baseline migrations through
-  `20261103093000_add_feed_indexes`; the managed-media migration is unapplied.
-- No database migration or live data change occurred.
+- Neon Console verified Staging branch `br-gentle-heart-zaxgxkkr` and
+  `neondb`; the branch parent is `folktuk production`. Sanitization of any
+  inherited production data has not been verified.
+- Aggregate-only read-only verification on 2026-12-26 confirmed the pinned
+  Staging database and `transaction_read_only=on`. Counts: 3 users, 3 profiles,
+  4 posts, 3 comments and 1 community. Two user rows have password hashes;
+  queried session, refresh-token, MFA, verification, recovery and export
+  records are zero. No email, name, identifier, content or token values were
+  read. These counts cannot establish that remaining data is sanitized.
+- Workflow `51952354584` applied the 23 migrations pending on `main`.
+  Read-only verification found 33/33 migrations applied, no unfinished or
+  rolled-back rows, expected schema columns/indexes, and no stale session
+  backfill rows.
+- The worktree-only managed-media migration is not on `main` and remains
+  unapplied; it was not part of this ST-10 run.
 
 Remaining:
 
-- Run the isolated disposable PostgreSQL rehearsal with the media migration.
+- ST-09 disposable PostgreSQL 18 rehearsal is complete. GitHub-hosted run
+  `51937793327` passed 29 canonical migrations, 4 proposed migrations,
+  schema verification, synthetic data/relationship and MFA checks. It did not
+  modify Neon.
 - Verify `MediaAsset`, media enums, indexes, foreign keys and profile media
   references against the schema.
 - Verify `CommunityMemberRole.MODERATOR` behavior.
-- Verify migration history and target database ownership before deployment.
-- Obtain explicit target-environment migration authorization.
+- Resolve the production-parent data-sanitization question before application
+  traffic; Neon project/branch identity and the 33-migration ledger are
+  verified.
+- Publish the managed-media migration and obtain separate target-environment
+  migration authorization before applying it.
 
 ## 7. Security acceptance
 
@@ -359,12 +377,13 @@ ST-06 remains pending; no scanner resource or identity has been provisioned.
 - IAM and domain/DNS authorization.
 - Staging secrets and scanner configuration.
 - London-region actual pricing and usage assumptions.
-- Disposable migration rehearsal authorization.
-- Target migration execution authorization.
+- Separate managed-media migration authorization after its publication to `main`.
 - Production budget and deployment authorization.
 - ST-05 IAM and WIF approval; exact custom GCS permissions, signing, deployer
   roles, Secret Manager resource IDs and live WIF trust remain in
   [STAGING_IAM_AND_SECURITY_MATRIX.md](./STAGING_IAM_AND_SECURITY_MATRIX.md).
 
-No GCP resource, billing, database migration, deployment or external provider
-operation is authorized by this checklist.
+This checklist does not extend or replace the recorded approval scopes. The
+ST-10 `main` migration batch was separately authorized and applied; remaining
+managed-media migration, deployment and operational actions require their own
+applicable approvals.

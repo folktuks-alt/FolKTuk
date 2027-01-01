@@ -14,6 +14,7 @@ import { SearchModule } from './search/search.module';
 import { validateEnvironment } from './identity/jwt-config';
 import { getEnvironmentFileName } from './prisma/database-config';
 import { HealthController } from './health.controller';
+import { MediaModule } from './media/media.module';
 
 function getEnvironmentFiles() {
   const fileName = getEnvironmentFileName();
@@ -48,6 +49,7 @@ if (
     UsersModule,
     NotificationsModule,
     SearchModule,
+    MediaModule,
   ],
   controllers: [HealthController],
   providers: [],

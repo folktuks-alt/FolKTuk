@@ -105,6 +105,72 @@ export const patch = <T>(path: string, body: unknown) =>
   api<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
 export const remove = <T>(path: string) => api<T>(path, { method: 'DELETE' });
 
+export async function uploadMediaFile(input: {
+  file: File;
+  category:
+    | 'PROFILE_PICTURE'
+    | 'PROFILE_BANNER'
+    | 'POST_IMAGE'
+    | 'COMMUNITY_IMAGE';
+  resourceId: string;
+  stepUpAssertion?: string;
+}) {
+  const session = await api<{
+    assetId: string;
+    state: 'UPLOAD_PENDING';
+    uploadUrl?: string;
+    uploadFields?: Record<string, string>;
+    uploadHeaders?: Record<string, string>;
+    expiresAt: string;
+  }>('/media/upload-sessions', {
+    method: 'POST',
+    headers: input.stepUpAssertion
+      ? { 'X-Step-Up-Assertion': input.stepUpAssertion }
+      : undefined,
+    body: JSON.stringify({
+      category: input.category,
+      resourceId: input.resourceId,
+      declaredMimeType: input.file.type,
+      declaredSizeBytes: input.file.size,
+    }),
+  });
+  if (!session.uploadUrl) {
+    throw new Error('Managed media upload authorization was not returned.');
+  }
+
+  const headers = new Headers(session.uploadHeaders);
+  if (!headers.has('Content-Type')) headers.set('Content-Type', input.file.type);
+  let response: Response;
+  if (session.uploadFields) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(session.uploadFields)) {
+      form.append(key, value);
+    }
+    form.append('file', input.file);
+    response = await fetch(session.uploadUrl, {
+      method: 'POST',
+      body: form,
+    });
+  } else {
+    response = await fetch(session.uploadUrl, {
+      method: 'PUT',
+      headers,
+      body: input.file,
+    });
+  }
+  if (!response.ok) {
+    throw new Error('Managed media upload failed.');
+  }
+  return session;
+}
+
+export async function completeMediaUpload(assetId: string) {
+  return api<{
+    id: string;
+    state: 'APPROVED' | 'REJECTED' | 'FAILED';
+  }>(`/media/${assetId}/complete`, { method: 'POST' });
+}
+
 export async function downloadBlob(path: string, filename: string): Promise<void> {
   const send = (token: string | null) => {
     const headers = new Headers();

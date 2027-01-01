@@ -969,6 +969,13 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
 - **Live GCS/Pub/Sub evidence (2026-12-25):** Both private regional buckets, two Pub/Sub topics, processing/review subscriptions and quarantine OBJECT_FINALIZE notification are live. Processing settings and dead-letter forwarding IAM are verified. API runtime subscription IAM and end-to-end delivery/recovery remain pending.
 - **GCP project verification:** The owner confirmed GCP project ID `project-b34c4fa4-3cc5-4cf6-95b` and project number `471360516161` on 2026-12-20. ST-01 billing/budget, ST-03 GCS and ST-04 Pub/Sub have live evidence; ST-02, ST-06, ST-07, ST-09, ST-10, ST-11 and ST-12 retain separate gates.
 - **ST-09 decision (2026-12-25):** Disposable PostgreSQL 18 rehearsal publication/dispatch was explicitly denied. No commit, push or workflow dispatch occurred and no live Neon migration was performed.
+- **ST-09 completion (2026-12-26):** GitHub-hosted run `51937793327` passed the disposable PostgreSQL 18 rehearsal. It applied 29 canonical and 4 proposed migrations, preserved synthetic data/relationships, passed session and MFA rehearsal and verified Prisma schema parity. It did not modify Neon.
+- **ST-10 access check (2026-12-26):** The owner approved controlled Staging migration execution. GitHub CLI authenticated as `folktuks-alt`; the GitHub `staging` environment has both database secret names, a `main`-only deployment-branch policy and required reviewer protection. Live Neon still has 10 applied baseline migrations. Neon Console was signed out and no target backup/snapshot evidence was available; migration was not dispatched. Resume with read-only Neon target and backup verification, then use the protected workflow and required reviewer gate.
+- **ST-10 Neon verification and dispatch (2026-12-26):** Signed-in Neon Console verified project `FolkTuk` (`divine-sun-22909949`), Staging branch `Folktuk staging` (`br-gentle-heart-zaxgxkkr`) in London, database `neondb`, and parent `folktuk production` (`br-hidden-wind-za492twl`). Neon shows rolling 6-hour PITR but no snapshot/schedule; the owner explicitly accepted this recovery mode and the production-parent lineage for the migration. A read-only case-insensitive email duplicate check returned 0 groups. GitHub `main` commit `77c77a02644315279eb3b76d64e7f3d01256170c` contains 33 migrations; 10 are applied and 23 pending. The worktree-only managed-media migration is not in this `main` batch. Authorized workflow run `51947160126` was dispatched and is waiting for the required GitHub environment reviewer; no migration step has started. The owner confirmed to retain collaborator `SCOTHUBS` as the configured reviewer; environment protection was not changed.
+- **ST-10 workflow outcome (2026-12-26):** Run `51947160126` passed the configured reviewer gate but failed before Prisma connected because GitHub's protected `STAGING_DATABASE_URL` did not satisfy the repository's `sslmode=verify-full` requirement. The direct URL was not yet validated. A read-only Staging ledger check confirmed 10 applied migrations, zero unfinished and zero rolled-back; no migration SQL ran. Correct the protected URL SSL modes only after explicit approval, then rerun through the protected workflow.
+- **ST-10 secret correction and retry (2026-12-26):** With explicit owner authorization, replaced only the GitHub `staging` environment secrets `STAGING_DATABASE_URL` and `STAGING_DIRECT_URL` using verified local Staging credentials, preserving username/password and setting `sslmode=verify-full`. Both pooled and direct endpoints passed read-only probes for `neondb` on `br-gentle-heart-zaxgxkkr`. Secret values were never printed or read back. No Production or GCP secret changed. Retry run `51952354584` on `main` commit `77c77a02644315279eb3b76d64e7f3d01256170c` is waiting for required reviewer `SCOTHUBS`; no migration steps have started.
+- **ST-10 migration verified (2026-12-26):** Retry run `51952354584` completed successfully after required reviewer approval. It applied all 23 migrations pending on `main` commit `77c77a02644315279eb3b76d64e7f3d01256170c` (33 total). Read-only Staging checks confirmed 33 applied, zero unfinished, zero rolled-back, expected schema columns and email index, and zero stale session-backfill rows. No production branch was modified. The unmerged worktree-only managed-media migration was not included. Neon Staging remains a child of the production branch; inherited-data sanitization is unverified and must be resolved before application traffic.
+- **ST-09 aggregate-only data-isolation check (2026-12-26):** A read-only PostgreSQL transaction connected through the repository-guarded Staging pooled endpoint to `neondb`; the server confirmed `transaction_read_only=on`, and TLS certificate verification was enabled. Aggregate results: 3 users, 3 profiles, 4 posts, 3 comments, 1 community; 2 users have password hashes; no date-of-birth or profile phone/legal-name/avatar/banner values; zero queried session, refresh-token, MFA, email-verification, password-recovery, recovery-token, account-recovery-case or personal-data-export rows. No email, name, identifier, content, hash or token values were retrieved. The results do not prove the remaining values are synthetic or sanitized. No writes, migration or Production connection occurred; treat Staging data as production-derived pending approved sanitization evidence or owner classification.
 - **ST-01 approved scope (2026-12-24):** The owner approved billing-account association and the USD $20/month Staging spending boundary with 50/80/100% notification thresholds. The approval does not authorize API enablement, resource creation, IAM/WIF, secret creation, deployment, migration or spending beyond the ceiling. The exact billing account and live billing implementation remain external follow-up.
 - **Decision 3 approval and execution:** ST-03 names and provisioning were approved; both private `europe-west2` Standard buckets are live with uniform access, public-access prevention and the quarantine 7-day lifecycle. Runtime signed-upload/delivery verification remains pending.
 - **Decision 4 approval and execution:** ST-04 names, settings and provisioning were approved. Both topics, processing/review subscriptions and GCS notification are live; API runtime delivery/recovery verification remains pending.
@@ -982,7 +989,7 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
 - **Provider independence:** The architecture and module register now distinguish FolkTuk-owned media business logic from Google GCS/Pub/Sub/Cloud Run/IAM/Secret Manager adapters. Migration to another provider requires adapter/deployment replacement and object/metadata/event/retention/recovery migration evidence, not engine-core rewrite.
 - **Earlier ST-05 proposal superseded:** The earlier proposal stated that the API signer did not need quarantine `storage.objects.create` and proposed Artifact Registry reads for the deployer. Source reconciliation supersedes those statements: the API service account signs the quarantine V4 PUT and needs `storage.objects.create` on that bucket; the deployer workflow passes image digests and performs no registry pull, so deployer Artifact Registry read is not justified. Its `actAs` scope remains limited to the exact API, scanner and Web runtime service accounts attached by the workflow.
 - **ST-05 approval-in-principle boundary (2026-12-21):** The owner approved the least-privilege model subject to live verification. This approves the proposal only; applying IAM bindings, configuring WIF, provisioning, spending, deployment and database/migration actions each require separate explicit authorization. The authoritative matrix distinguishes required, conditional, unnecessary and live-unverified permissions. ST-04 remains approved; no GCP or database action occurred.
-- **Independent verification:** YAML for Compose and four Staging workflows parsed locally. The current workflow contract test passed 3/3, including diagnostic-only deployer permissions and normal deployment image inputs. Media/database/migration focused tests passed 47/47, deployment recovery tests passed 8/8, and API lint/typecheck/build passed. Live GCP/billing/deployment/migration evidence remains unavailable.
+- **Independent verification:** YAML for Compose and four Staging workflows parsed locally. The current workflow contract test passed 3/3, including diagnostic-only deployer permissions and normal deployment image inputs. Media/database/migration focused tests passed 47/47, deployment recovery tests passed 8/8, and API lint/typecheck/build passed. ST-10 main-branch migrations are now live-verified by run `51952354584`; GCP application deployment and operational verification remain unavailable.
 - **Owner decision register:** `STAGING_EXTERNAL_APPROVAL_REGISTER.md` contains 12 numbered decisions with current statuses, including ST-05 approved in principle subject to live verification and ST-06-A approved as design only. ST-06 remains pending overall; no status authorizes unrelated provisioning, spending, deployment or migration.
 - **Approval package documents:** [`STAGING_INFRASTRUCTURE_RESOURCE_INVENTORY.md`](./STAGING_INFRASTRUCTURE_RESOURCE_INVENTORY.md), [`STAGING_DEPLOYMENT_DEPENDENCY_PLAN.md`](./STAGING_DEPLOYMENT_DEPENDENCY_PLAN.md), [`STAGING_IAM_AND_SECURITY_MATRIX.md`](./STAGING_IAM_AND_SECURITY_MATRIX.md), [`STAGING_COST_AND_BUDGET_ASSESSMENT.md`](./STAGING_COST_AND_BUDGET_ASSESSMENT.md), [`MANAGED_MEDIA_MIGRATION_REHEARSAL_PLAN.md`](./MANAGED_MEDIA_MIGRATION_REHEARSAL_PLAN.md), [`STAGING_OPERATIONAL_RECOVERY_PLAN.md`](./STAGING_OPERATIONAL_RECOVERY_PLAN.md), and [`STAGING_EXTERNAL_APPROVAL_REGISTER.md`](./STAGING_EXTERNAL_APPROVAL_REGISTER.md) establish the exact repository-side approval package.
 - **Staging readiness corrections:** Sharp decoding now rejects truncated/malformed media, GCS promotion verifies exact generation/content type and rolls back on cleanup failure, delivery verifies approved metadata, profile deletion clears profile references and Pub/Sub unavailable messages fail closed. 7 readiness suites / 55 tests pass.
@@ -1007,12 +1014,13 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
 | Combined Staging media budget | Approved planning ceiling: USD $20/month | 50/80/100 percent alerts and budget controls configured before provisioned spend |
 | Guarded Neon Test integration | Outstanding external gate | Separate exact-target authorization and traceable green scope |
 | Live privacy/profile persistence | Outstanding external gate | Separate guarded fixture and pinned-Target authorization |
-| Migration applied-status verification | Outstanding external gate | Verify target migration history independently of Git |
+| Migration applied-status verification | Complete for the approved ST-10 `main` batch: 33/33 applied | The worktree-only managed-media migration is not on `main` or applied; publish and obtain separate Staging authorization before applying it |
+| Staging data isolation | Open: aggregate check found populated user/profile/content tables; sanitization/provenance not established | Provide approved sanitization evidence or owner classification before application traffic |
 | Staging/Production API URLs | Outstanding external gate | Exact HTTPS origins, CORS/cookie behavior and trusted proxy evidence |
 | Secrets and provider delivery | Outstanding external gate | Protected environment configuration and live provider evidence |
 | Monitoring and recovery | Outstanding external gate | Live scanner, Pub/Sub, GCS, backup and operator evidence |
-| Deployment | Not authorized | No migration or deployment |
-| Production release recommendation | **Not ready** | Managed media implementation and external target/operational evidence remain incomplete |
+| Deployment | Not authorized | ST-10 `main` migrations are applied; no application deployment is authorized |
+| Production release recommendation | **Not ready** | Aggregate-only Staging check cannot establish sanitization of production-parent data; managed-media migration, deployment and external operational evidence remain incomplete |
 
 ## 2026-12-18 final consolidation acceptance review
 
@@ -1120,3 +1128,328 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
   termination before the `always()` recovery step can execute still requires
   operator inspection. No GCP, IAM/WIF, billing, secret, deployment, database,
   migration, commit or push operation occurred in this task.
+
+## 2026-12-27 Staging demo-data cleanup preparation (owner task label ST-09)
+
+- **Task-label reconciliation:** The existing Staging approval register uses
+  ST-09 for the completed disposable PostgreSQL migration rehearsal. The owner
+  uses ST-09 for this separate demo-cleanup task. This entry records the
+  owner-labeled cleanup work and does not change the existing ST-09 rehearsal
+  or ST-10 migration status. The previously accepted PITR-only mode was scoped
+  to the ST-10 migration and does not approve or establish recovery for cleanup.
+- **Owner classification:** The owner confirmed that all three accounts and
+  their associated Staging content are demo data and in scope for removal. This
+  supersedes the 2026-12-26 pending-classification wording and the tentative
+  account-preservation assumption. No account is to be retained.
+- **Read-only scope evidence:** On the repository-guarded Staging endpoint, a
+  read-only transaction verified `neondb` and `transaction_read_only=on`.
+  Current counts and relationships match the confirmed scope: 3 users,
+  3 profiles, 4 posts, 3 comments, 1 community and 1 membership. The FK scan
+  also found 3 dependent post likes, no unexpected external authors/members,
+  no legal holds, and no account audit/recovery references. The Staging
+  `MediaAsset` table is absent; external object storage was not inspected.
+  Identifiers were read to establish the exact target set; names, emails,
+  credentials, hashes and post/comment contents were not queried.
+- **Database blast radius:** A separate guarded, read-only Staging catalog
+  check confirmed `neondb` and `postgres` are both connectable databases on the
+  branch; only the `neondb` database identity was queried. Neon restore applies
+  to the whole branch, so both databases and their schemas/data are in scope,
+  and connections are interrupted during restore.
+- **Recovery capability and limits:** Neon branch-expiration documentation
+  says children cannot be created from an expiring branch. This directly
+  explains why **Create child branch** was disabled on the temporary target,
+  which expires Jan 25, 2027, 8:48 AM GMT+1; the project has five of ten Free
+  plan branches, so quota is not the likely cause. Neon documents creating
+  children from any existing branch and its Restore API accepts another
+  branch's `source_branch_id`; this is documented support, not a completed
+  project rehearsal. The Console source selector showed only the parent.
+  Detailed option comparison and the exact next authorization gate are in
+  [STAGING_OPERATIONAL_RECOVERY_PLAN.md](STAGING_OPERATIONAL_RECOVERY_PLAN.md).
+- **Plan and cost preflight (2026-12-27):** Neon Console identified the project
+  plan as Free and showed four project branches before rehearsal. After
+  creating the target branch, the count is five. Project usage evidence
+  showed approximately 2.1 CU-hours, 110.9 MB storage and 0 GB history for the
+  current period; public Free-plan limits are 10 branches, 100 CU-hours and
+  1 GB storage. The proposed two temporary branches plus a possible
+  restore-preservation branch would remain below the branch quota if the
+  current count is unchanged. No paid spend is expected while usage remains
+  within the included limits, but usage is delayed and an exact operation cost
+  was not established. The Console identified the account as an organization
+  admin. Branch names, ancestry and name collisions were subsequently checked
+  read-only; effective create/restore permissions were not exercised.
+- **Read-only preflight resumed (2026-12-27, owner direction):** From the
+  project row-actions menu, project Settings and the in-app Branches link
+  opened the branch list. It showed four branches: `folktuk production`,
+  archived `Folktuk development`, `Folktuk staging`, and archived
+  `Test folktuk`. Staging `br-gentle-heart-zaxgxkkr` is a child of
+  `folktuk production` (`br-hidden-wind-za492twl`); this was read from Staging
+  branch metadata without opening the Production branch. The proposed names
+  `st09-recovery-target-20261227` and `st09-recovery-source-20261227` were not
+  present in the listed branches. The project UI showed the Create child
+  branch control and Staging's Restore control enabled, but neither was
+  invoked; this does not independently prove server-side operation permission.
+- **Staging restore-page check (2026-12-27):** The branch-specific
+  Backup & Restore page reconfirmed six-hour PITR, with earliest restore time
+  Dec 27, 2026, 2:44:44 AM GMT+1 at inspection. It reported no snapshots and
+  no schedule; snapshots are available only for root branches. Its source
+  selector showed `folktuk production`, and no restore control was activated.
+  Official API documentation supports cross-branch restore, but this project
+  has not exercised that operation.
+- **Rehearsal stopped on failed child-creation check (2026-12-27):** With
+  renewed owner authorization, Neon created `st09-recovery-target-20261227`
+  (`br-rough-mode-za3giia7`) as a child of Staging
+  `br-gentle-heart-zaxgxkkr`. The target is set to auto-expire Jan 25, 2027,
+  8:48 AM GMT+1, within the documented 30-day backup-retention limit. The
+  target overview showed **Create child branch** disabled. In accordance with
+  the stop condition, no child source was created, no synthetic database
+  marker was written, and no restore was attempted. The target was preserved;
+  its Console usage showed 0 CU-hours and 0 kB storage/history at inspection,
+  and the project branch count was five. No paid spend was observed.
+- **Navigation boundary:** The first attempt still unexpectedly opened the
+  default `folktuk production` overview (`br-hidden-wind-za492twl`), and the
+  project Settings page showed default-branch metadata while reaching the
+  in-app branch list. These were metadata-only views under the owner's renewed
+  read-only preflight direction. No Production database connection, query,
+  write, restore, or resource change occurred. Only the single authorized
+  disposable target branch was created; no child source branch was created.
+- Console-created branches default to one-day expiration; API/CLI branches do
+  not expire unless configured, and branch expiration permanently deletes the
+  branch. The GCP ST-08 planning ceiling is not Neon billing authorization.
+  Extending the history window is project-wide, not Staging-only.
+- **External media:** The managed-media readiness record reports the quarantine
+  and approved GCS buckets provisioned, with a seven-day quarantine lifecycle.
+  This is existing evidence, not a new GCS inventory or settings check. Neon
+  database restore does not restore GCS objects. The live Staging database has
+  no `MediaAsset` table; its managed-media migration remains unapplied, so
+  object ownership/state cannot currently be reconciled from that database.
+  The current account finalizer does not invoke the media service or delete GCS
+  objects; the managed-media plan describes intended lifecycle behavior, not a
+  live-verified account-deletion integration. No objects were listed,
+  downloaded, or changed.
+- **Readiness decision:** **NOT READY pending an authorized rehearsal.** The
+  disabled child-creation control is explained by the target's expiration
+  configuration, and Neon documents the nested-branch and cross-branch API
+  capabilities. No child source, marker write or restore has occurred, so
+  recovery is not demonstrated and cleanup remains pending. The target
+  `st09-recovery-target-20261227` (`br-rough-mode-za3giia7`), parent
+  `br-gentle-heart-zaxgxkkr`, database `neondb`, remains retained with its
+  Jan 25, 2027 expiry. See the canonical recovery plan for the recommended
+  rehearsal and required approval.
+- **Preparation boundary:** No transaction procedure was executed; no database
+  write, restore, snapshot, deployment or traffic change occurred. The one
+  authorized temporary target branch was created and retained as described
+  above. Production branch/project metadata was viewed as described above, but
+  no Production database was connected to or queried. Demo cleanup still
+  requires separate written authorization after recovery readiness and the
+  exact target/dependency checks are reviewed.
+- **Lifecycle constraint:** The existing account finalizer requires an elapsed
+  deletion schedule, checks legal holds and writes a lifecycle audit event.
+  The normal request/finalization flow also sends scheduled and completion
+  notices.
+  Immediate demo cleanup must not silently bypass the normal grace/retention
+  behavior; an authorized transaction must preserve required audit evidence and
+  explicitly define the approved path and its notification side effects.
+- **Next approval gate:** Obtain explicit approval for the bounded API
+  rehearsal, including clearing expiry on the exact temporary target, creating
+  one child source, writing one synthetic marker in target `neondb`, restoring
+  only that target with a named preservation branch, read-only verification,
+  and deleting only the exact rehearsal branches after success. On failure,
+  preserve branches and stop. Demo cleanup and any GCS inventory still require
+  separate authorization.
+
+## 2026-12-28 Authorized Neon recovery-rehearsal attempt
+
+- **Authorization:** The owner explicitly authorized the bounded child-source
+  rehearsal against the named temporary target, with a requirement to preserve
+  all branches and stop if any step fails.
+- **Verified and changed:** Signed-in Neon Console confirmed project
+  `divine-sun-22909949`, target `br-rough-mode-za3giia7`
+  (`st09-recovery-target-20261227`), Staging parent
+  `br-gentle-heart-zaxgxkkr`, Free plan, and five branches. Target usage was
+  0.02 CU-hours and 34.8 MB storage at inspection. Expiry was removed from
+  this target only. The named child source was created as
+  `br-sweet-water-zazsgvy0`; its Console flow created one compute endpoint
+  despite the approved plan's no-compute requirement. It is set to expire
+  Dec 29, 2026, 9:10:40 AM GMT+1. Project branch count is now six.
+- **Initial stop:** The no-compute requirement was not met. At that point, no
+  database connection or write, marker, restore, or branch deletion had
+  occurred. The owner subsequently approved continuing with the existing
+  compute endpoint, without changing the Free plan or other endpoints.
+- The ST-09 disposable PostgreSQL migration rehearsal remains separately
+  complete per its approval register. Controlled Git worktree reconsolidation
+  remains in progress and was not advanced in this task.
+
+### Recovery rehearsal follow-up — restore access remains blocked
+
+- The target SQL Editor was set to `neondb`; a read-only preflight returned
+  `current_database() = neondb`, `transaction_read_only = off`, and no existing
+  marker table. The approved marker table and one synthetic marker row were
+  written only on target `br-rough-mode-za3giia7`. A read-only query confirmed
+  one target marker. The source `br-sweet-water-zazsgvy0` was queried
+  read-only in `neondb`; the marker table was absent there.
+- The target Backup & Restore UI's source selector is disabled at
+  `folktuk production`; no Restore control was activated. The documented
+  cross-branch Restore API is needed, but this session has no `NEON_API_KEY`
+  or `neonctl` client. No API call or restore was attempted.
+- **Current status:** Recovery remains NOT READY. Both rehearsal branches are
+  retained; target expiry is `Never`; source expires Dec 29, 2026, 9:10:40 AM
+  GMT+1. No restore, branch deletion, demo cleanup, Staging database query,
+  Production database access, or `postgres` contents access occurred.
+- **Next gate:** Make an authorized Neon API credential available securely to
+  the execution environment, not in chat. Then restore only the target from
+  the named source with a unique preservation name, verify the marker is
+  absent and original Staging unchanged, and delete only the rehearsal
+  branches after successful evidence capture. If any operation fails, retain
+  branches and stop.
+
+### Read-only Neon API investigation follow-up (2026-12-29)
+
+- Operator-provided output from the fixed read-only branches GET reported HTTP
+  400 at approximately 11:56 CET and identifier `a71846667d2e0b70-AMS`.
+  Content type, error fields, and branch array were unavailable. The diagnostic
+  did not identify which header supplied the identifier; its format resembles
+  a Cloudflare Ray ID, but neither its source nor a Neon request ID is
+  confirmed. The response establishes an HTTP rejection, not a network/TLS
+  failure or its underlying cause.
+- Local checks found no process-scoped `NEON_API_KEY` and no installed
+  `neonctl`; no Neon request was made during this investigation. A separate
+  one-request read-only script,
+  `%TEMP%\folktuk-neon-api-readonly-investigation.ps1`, is prepared but has not
+  been run. Official CLI documentation supports
+  `neon branches list --project-id divine-sun-22909949 --output json` and
+  environment-based API-key authentication; no CLI installation occurred.
+- Current existence, parent, state, and expiry for the three relevant branches
+  remain unverified. The source's recorded expiry was Dec 29, 2026 at 9:10:40
+  AM GMT+1 and has passed; do not infer that it remains available. Recovery
+  and demo cleanup remain NOT READY/pending. Next gate is a successful
+  read-only branch-list response followed by verification of current branch
+  metadata. Do not restore or change branch state until separately authorized.
+
+### Neon Console branch metadata check (2026-12-29)
+
+- Owner signed in to the Neon Console; read-only inspection showed **5
+  branches** in project `divine-sun-22909949`. Staging
+  `br-gentle-heart-zaxgxkkr` is listed with expiry `Never` and parent
+  `folktuk production`. Recovery target `br-rough-mode-za3giia7` is listed
+  with expiry `Never` and parent Staging.
+- Recovery source `br-sweet-water-zazsgvy0` was not present in the displayed
+  branch list. Its current existence and reason for absence are unverified;
+  do not equate absence from this list with a confirmed deletion or expiry.
+  The target overview displayed one database and one compute endpoint; the
+  branch's explicit operational status was not shown.
+- The target Backup & Restore view showed a six-hour history window sourced
+  from `folktuk production`; no Restore or Preview action was used. No
+  Production database or database contents were opened. No resource was
+  modified. Recovery remains NOT READY and demo cleanup remains pending.
+- The prior recovery authorization names the now-unlisted source. Do not
+  recreate a source or perform recovery/cleanup under that authorization;
+  resolve the API issue and obtain explicit authorization for any changed
+  procedure.
+
+### Staging demo-data cleanup readiness (2027-01-01)
+
+- Repository assessment reconciled the historical aggregate evidence:
+  3 users, 3 profiles, 4 posts, 3 comments, 1 community and 1 community
+  membership. A read-only FK scan previously found 3 post likes, no unexpected
+  external authors/members, no legal hold and no account
+  audit/recovery reference. It did not expose row values and is not a live
+  pre-cleanup snapshot.
+- The owner has classified all three Staging accounts and associated
+  community/content as demo data. No account identities or ownership values
+  are to be inferred for cleanup; exact IDs must be reverified live after
+  approval.
+- The current Prisma schema verifies cascade behavior for profiles, posts,
+  comments, reactions, memberships, sessions, MFA, recovery tokens, and
+  media when the managed-media migration is present. Community deletion
+  cascades memberships and community media and detaches posts. Post deletion
+  cascades comments, likes/reactions and post media. Audit events and some
+  recovery records detach or remain according to set-null/retention rules.
+- The existing account finalizer is unsuitable as the bulk cleanup mechanism:
+  it requires PENDING_DELETION, enforces the 30-day grace period, preserves
+  legal holds and sends notices, but has no bulk community/media scope and
+  does not invoke GCS cleanup. The normal finalizer must not be used merely to
+  accelerate the demo cleanup without separate approval.
+- The live Staging schema lacks MediaAsset in the recorded evidence, but the
+  migration and code exist in the repository. A cleanup procedure must
+  preflight both database metadata and exact GCS object ownership; it must not
+  assume that absence of a table proves absence of objects or vice versa.
+- Required database procedure: stop writes, verify exact allowlisted IDs and
+  aggregates, lock and validate every dependent relation, abort on unexpected
+  references, preserve configured audit/lifecycle records, delete scoped
+  posts/comments/likes/memberships/community/media references, then delete
+  profiles/security records and users in a transaction. GCS reconciliation is
+  separate and must use exact object keys/generations with idempotent,
+  auditable operations.
+- Recovery remains unverified. The existing target
+  `br-rough-mode-za3giia7` is not an independent backup and does not protect
+  GCS. The previous source `br-sweet-water-zazsgvy0` is absent from current
+  known evidence and its disposition is unverified. No independent database
+  export or GCS manifest is evidenced.
+- Readiness verdict: NOT READY. Blockers are a successful recovery/backup
+  gate, live exact-scope verification, a separately approved cleanup
+  transaction and audit policy, a tested environment-pinned implementation,
+  and separately approved GCS inventory/deletion. No cleanup or live database
+  operation was performed during this assessment.
+
+### Staging demo-cleanup tooling implementation (2027-01-01)
+
+- Added `scripts/staging-demo-cleanup.mjs` and
+  `scripts/staging-demo-cleanup.test.mjs`. The tool defaults to dry-run,
+  pins the approved Staging project/branch/pooled endpoint/database, accepts
+  exact record-ID allowlists only and rejects non-Staging database variables.
+- Database execution requires explicit owner authorization and exact scope.
+  It verifies legal holds, external references and unexpected records inside
+  one transaction, writes lifecycle audit evidence and reports before/after
+  counts. Repeat execution is idempotent.
+- GCS planning is separate and performs no object operation. Media cleanup
+  remains blocked unless separate GCS evidence is supplied.
+- Synthetic tests cover planning, exact scope, legal hold, external reference,
+  rollback-before-delete, repeat execution and GCS planning. No live database
+  or GCS operation was performed.
+
+### Live Staging demo cleanup completion (2027-01-01)
+
+- Live Staging cleanup completed for project `divine-sun-22909949`, branch
+  `br-gentle-heart-zaxgxkkr`, database `neondb`.
+- Before: 3 users, 3 profiles, 4 posts, 3 comments, 1 community,
+  1 membership and 3 post likes. After: zero for every scoped aggregate.
+- Exact deleted user IDs are
+  `cmvwrybns0000ukwc66bcf7jp`,
+  `cmvxg73z30000ncwcb4fypmo7`, and
+  `cmvy41kju00007wwc8h1nt1b8`. Associated exact profile, post, comment,
+  community, membership and like records were deleted by the same verified
+  transaction.
+- Two earlier execute attempts hit transaction timeout and were verified
+  rolled back unchanged. The successful operation ID was
+  `staging-demo-cleanup-1798804074077`, with started/completed lifecycle audit
+  events.
+- Read-only post-verification found no users, profiles, posts, comments,
+  communities, memberships or likes and no active legal holds. Exact GCS
+  profile/post/community prefixes contained zero objects. No GCS deletion was
+  required.
+- Production remained untouched. No branch, billing, IAM, secret or deployment
+  change occurred. The unresolved recovery source is not a blocker for this
+  completed Staging database cleanup.
+
+### ST-11 repository remediation (2027-01-01)
+
+- Repository-level ST-11 remediation was completed without publishing,
+  merging, migrating or provisioning external resources.
+- Pub/Sub duplicate delivery handling now tracks every delivery for an event
+  ID and validates malformed event payloads. Targeted tests pass.
+- Migration inventory/rehearsal verification now explicitly checks
+  managed-media columns, indexes and foreign keys. The migration remains
+  worktree-only and absent from `main`/`HEAD`.
+- Deployer and runtime workflows now validate the approved
+  `staging.folktuk.com` web origin, `api-staging.folktuk.com` API origin and
+  `folktuk.com` cookie site.
+- API build, web build, Prisma validation, API lint, focused migration/PubSub
+  tests, origin tests and workflow YAML parsing pass.
+- Live GCP evidence confirms no Cloud Run services are deployed and no scanner
+  service account or scanner runtime identity exists. DNS API/domain zones are
+  not configured.
+- Live residual Staging evidence found no users, profiles, posts, comments,
+  communities, memberships, engagements, sessions, MFA, recovery, export,
+  verification or media records; only two lifecycle audit events remain.
+- ST-11 remains pending external publication/migration, IAM, DNS, scanner
+  provisioning and deployment approval.

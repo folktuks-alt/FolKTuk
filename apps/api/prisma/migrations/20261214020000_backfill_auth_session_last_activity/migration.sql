@@ -1,7 +1,6 @@
 BEGIN;
 
 UPDATE "AuthSession"
-SET "lastActivityAt" = "lastRefreshedAt"
-WHERE "lastActivityAt" < "lastRefreshedAt";
+SET "lastActivityAt" = "lastRefreshedAt";
 
 COMMIT;

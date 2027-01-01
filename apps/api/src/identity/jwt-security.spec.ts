@@ -6,6 +6,14 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { jwtModuleOptions, validateEnvironment } from './jwt-config';
 
 const validSecret = 'a'.repeat(32);
+const validMediaConfig = {
+  GCP_PROJECT_ID: 'test-media-project',
+  GCS_QUARANTINE_BUCKET: 'test-quarantine',
+  GCS_APPROVED_BUCKET: 'test-approved',
+  PUBSUB_MEDIA_SUBSCRIPTION: 'test-media-subscription',
+  MEDIA_SCANNER_URL: 'https://scanner.example.test',
+  MEDIA_SCANNER_AUDIENCE: 'test-scanner',
+};
 
 describe('JWT security configuration', () => {
   it.each([
@@ -57,6 +65,7 @@ describe('JWT security configuration', () => {
       APP_ENV: 'production',
       WEB_APP_URL: 'https://app.example.com',
       ...productionTotpConfiguration,
+      ...validMediaConfig,
     }).WEB_APP_URL).toBe('https://app.example.com');
   });
 
@@ -66,6 +75,7 @@ describe('JWT security configuration', () => {
       APP_ENV: 'staging',
       NODE_ENV: 'production',
       WEB_APP_URL: 'https://staging.example.com',
+      ...validMediaConfig,
     };
     const stagingTotpConfiguration = {
       MFA_TOTP_ACTIVE_KEY_VERSION: 'staging-v1',
@@ -96,6 +106,7 @@ describe('JWT security configuration', () => {
       JWT_SECRET: validSecret,
       APP_ENV: 'production',
       WEB_APP_URL: 'https://app.example.com',
+      ...validMediaConfig,
     };
 
     expect(() => validateEnvironment(productionConfig))
@@ -147,6 +158,7 @@ describe('JWT security configuration', () => {
       EMAIL_VERIFICATION_WEBHOOK_URL: 'https://api.resend.com/emails',
       EMAIL_VERIFICATION_WEBHOOK_SECRET: 'test-only-placeholder',
       WEB_APP_URL: 'http://localhost:3001',
+      ...validMediaConfig,
     };
 
     expect(() => validateEnvironment(config)).toThrow(

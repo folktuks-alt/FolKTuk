@@ -43,6 +43,9 @@ describe('PostsService', () => {
       findUnique: jest.Mock<(...args: unknown[]) => Promise<Record<string, unknown> | null>>;
     };
     profile: { findUnique: jest.Mock<(...args: unknown[]) => Promise<{ visibility: string } | null>> };
+    community: {
+      findUnique: jest.Mock<(...args: unknown[]) => Promise<Record<string, unknown> | null>>;
+    };
     communityMember: {
       findUnique: jest.Mock<(...args: unknown[]) => Promise<Record<string, unknown> | null>>;
     };
@@ -62,6 +65,9 @@ describe('PostsService', () => {
       profile: {
         findUnique: jest.fn<(...args: unknown[]) => Promise<{ visibility: string } | null>>()
           .mockResolvedValue({ visibility: 'PUBLIC' }),
+      },
+      community: {
+        findUnique: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown> | null>>(),
       },
       communityMember: {
         findUnique: jest.fn<(...args: unknown[]) => Promise<Record<string, unknown> | null>>(),
@@ -101,6 +107,128 @@ describe('PostsService', () => {
     await service.create('u1', { title: 'Draft', content: 'Not public', published: false });
 
     expect(gateway.emitPostCreated).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['community owner', 'OWNER', true],
+    ['community admin', 'ADMIN', false],
+    ['community moderator', 'MODERATOR', false],
+    ['community member', 'MEMBER', false],
+  ])('allows %s to create a community post', async (_label, role, isCreator) => {
+    const post = {
+      id: 'p1',
+      title: 'Community',
+      content: 'Post',
+      authorId: 'u1',
+      communityId: 'c1',
+      published: true,
+    };
+    prisma.community.findUnique.mockResolvedValue({
+      id: 'c1',
+      creatorId: isCreator ? 'u1' : 'u2',
+      visibility: 'PUBLIC',
+    });
+    prisma.communityMember.findUnique.mockResolvedValue(
+      isCreator ? null : { role },
+    );
+    prisma.post.create.mockResolvedValue(post);
+
+    await expect(service.create('u1', {
+      title: 'Community',
+      content: 'Post',
+      communityId: 'c1',
+    })).resolves.toEqual(post);
+    expect(prisma.post.create).toHaveBeenCalledWith({
+      data: {
+        title: 'Community',
+        content: 'Post',
+        authorId: 'u1',
+        communityId: 'c1',
+        published: true,
+      },
+    });
+  });
+
+  it('rejects an eligible visitor without community membership', async () => {
+    prisma.community.findUnique.mockResolvedValue({
+      id: 'c1',
+      creatorId: 'u2',
+      visibility: 'PUBLIC',
+    });
+    prisma.communityMember.findUnique.mockResolvedValue(null);
+
+    await expect(service.create('u1', {
+      title: 'Community',
+      content: 'Post',
+      communityId: 'c1',
+    })).rejects.toMatchObject({ status: 403 });
+    expect(prisma.post.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a non-member from creating a private-community post', async () => {
+    prisma.community.findUnique.mockResolvedValue({
+      id: 'c1',
+      creatorId: 'u2',
+      visibility: 'PRIVATE',
+    });
+    prisma.communityMember.findUnique.mockResolvedValue(null);
+
+    await expect(service.create('u1', {
+      title: 'Community',
+      content: 'Post',
+      communityId: 'c1',
+    })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('allows an approved member to create a private-community post', async () => {
+    const post = {
+      id: 'p1',
+      title: 'Private community',
+      content: 'Post',
+      authorId: 'u1',
+      communityId: 'c1',
+      published: true,
+    };
+    prisma.community.findUnique.mockResolvedValue({
+      id: 'c1',
+      creatorId: 'u2',
+      visibility: 'PRIVATE',
+    });
+    prisma.communityMember.findUnique.mockResolvedValue({ role: 'MEMBER' });
+    prisma.post.create.mockResolvedValue(post);
+
+    await expect(service.create('u1', {
+      title: 'Private community',
+      content: 'Post',
+      communityId: 'c1',
+    })).resolves.toEqual(post);
+  });
+
+  it('rejects an attempt to associate a post with another community', async () => {
+    prisma.community.findUnique.mockResolvedValue({
+      id: 'c2',
+      creatorId: 'u2',
+      visibility: 'PUBLIC',
+    });
+    prisma.communityMember.findUnique.mockResolvedValue(null);
+
+    await expect(service.create('u1', {
+      title: 'Wrong community',
+      content: 'Post',
+      communityId: 'c2',
+    })).rejects.toMatchObject({ status: 403 });
+    expect(prisma.post.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a nonexistent community ID', async () => {
+    prisma.community.findUnique.mockResolvedValue(null);
+
+    await expect(service.create('u1', {
+      title: 'Community',
+      content: 'Post',
+      communityId: 'missing',
+    })).rejects.toMatchObject({ status: 404 });
+    expect(prisma.post.create).not.toHaveBeenCalled();
   });
 
   it('returns a paged published feed', async () => {

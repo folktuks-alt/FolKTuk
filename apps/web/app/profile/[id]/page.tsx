@@ -17,6 +17,8 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
   const { user } = useAuth();
   const [following, setFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  const [pictureUrl, setPictureUrl] = useState('');
+  const [bannerUrl, setBannerUrl] = useState('');
 
   useEffect(() => {
     if (!user || !profile || user.id === profile.id) return;
@@ -31,6 +33,26 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
       .then(setProfile)
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Unable to load profile'));
   }, [params]);
+
+  useEffect(() => {
+    if (!profile) return;
+    Promise.all([
+      profile.profile?.avatarMediaId
+        ? get<{ url: string }>(`/media/${profile.profile.avatarMediaId}/delivery`)
+        : Promise.resolve(null),
+      profile.profile?.bannerMediaId
+        ? get<{ url: string }>(`/media/${profile.profile.bannerMediaId}/delivery`)
+        : Promise.resolve(null),
+    ])
+      .then(([picture, banner]) => {
+        setPictureUrl(picture?.url ?? '');
+        setBannerUrl(banner?.url ?? '');
+      })
+      .catch(() => {
+        setPictureUrl('');
+        setBannerUrl('');
+      });
+  }, [profile]);
 
   if (error) return <p className="text-coral">{error}</p>;
   if (!profile) return <p className="text-ink/60">Loading profile...</p>;
@@ -68,9 +90,9 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
       <Link href="/" className="text-sm font-semibold text-moss hover:text-ink">← Back to feed</Link>
       <section className="card mt-4">
         {user?.id === profile.id && <div className="mb-4 flex justify-end"><Link className="button-quiet" href="/profile">Profile Settings</Link></div>}
-        {profile.profile?.bannerUrl && <img src={profile.profile.bannerUrl} alt="" className="mb-5 h-32 w-full rounded-xl object-cover" />}
+        {(bannerUrl || profile.profile?.bannerUrl) && <img src={bannerUrl || profile.profile?.bannerUrl || ''} alt="" className="mb-5 h-32 w-full rounded-xl object-cover" />}
         <div className="flex items-start gap-4">
-          {profile.profile?.avatarUrl ? <img src={profile.profile.avatarUrl} alt="" className="h-20 w-20 rounded-full object-cover" /> : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-moss/15 text-xl font-bold text-moss">{initials}</div>}
+          {(pictureUrl || profile.profile?.avatarUrl) ? <img src={pictureUrl || profile.profile?.avatarUrl || ''} alt="" className="h-20 w-20 rounded-full object-cover" /> : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-moss/15 text-xl font-bold text-moss">{initials}</div>}
           <div className="min-w-0">
             <p className="text-sm text-ink/50">Profile</p>
             <h1 className="text-3xl font-black">{displayName}</h1>

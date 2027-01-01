@@ -178,4 +178,38 @@ describe('UsersService', () => {
       }),
     }));
   });
+
+  it('returns owner-managed profile media identifiers for public profile delivery', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      status: 'ACTIVE',
+      createdAt: new Date(),
+      profile: {
+        visibility: 'PUBLIC',
+        username: 'person',
+        displayName: 'Person',
+        avatarUrl: null,
+        bannerUrl: null,
+        avatarMediaId: 'picture-1',
+        bannerMediaId: 'banner-1',
+        interests: [],
+      },
+      _count: { followers: 0, following: 0 },
+      comments: [],
+      communityMemberships: [],
+    });
+    prisma.post.findMany.mockResolvedValue([]);
+    prisma.post.count.mockResolvedValue(0);
+    prisma.$transaction.mockResolvedValue([[], 0]);
+
+    const result = await service.getPublicProfile(
+      'u1',
+      { page: 1, limit: 10 },
+    );
+
+    expect(result.profile).toEqual(expect.objectContaining({
+      avatarMediaId: 'picture-1',
+      bannerMediaId: 'banner-1',
+    }));
+  });
 });

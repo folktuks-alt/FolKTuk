@@ -7,6 +7,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCommunityDto } from './dto/create-community.dto';
+import { UpdateCommunityDto } from './dto/update-community.dto';
 import { CommunityPostQueryDto } from './dto/community-post-query.dto';
 import { PostAccessService } from '../posts/post-access.service';
 
@@ -201,6 +202,45 @@ export class CommunitiesService {
 
     await this.prisma.communityMember.deleteMany({
       where: { userId, communityId },
+    });
+  }
+
+  async update(userId: string, communityId: string, dto: UpdateCommunityDto) {
+    const community = await this.prisma.community.findUnique({
+      where: { id: communityId },
+      select: { id: true, creatorId: true, name: true, slug: true },
+    });
+    if (!community) throw new NotFoundException('Community not found');
+
+    const membership = await this.prisma.communityMember.findUnique({
+      where: {
+        userId_communityId: {
+          userId,
+          communityId,
+        },
+      },
+      select: { role: true },
+    });
+    if (community.creatorId !== userId && membership?.role !== 'ADMIN') {
+      throw new ForbiddenException('Only the community owner or admin can update this community');
+    }
+    if (dto.name && dto.name !== community.name) {
+      const existing = await this.prisma.community.findFirst({
+        where: { name: dto.name, NOT: { id: communityId } },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('Community name already exists');
+    }
+    if (dto.slug && dto.slug !== community.slug) {
+      const existing = await this.prisma.community.findFirst({
+        where: { slug: dto.slug, NOT: { id: communityId } },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('Community slug already exists');
+    }
+    return this.prisma.community.update({
+      where: { id: communityId },
+      data: dto,
     });
   }
 

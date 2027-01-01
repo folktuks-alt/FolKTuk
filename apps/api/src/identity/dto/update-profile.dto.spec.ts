@@ -68,18 +68,12 @@ describe('UpdateProfileDto profile privacy', () => {
     );
   });
 
-  it('rejects interests-only updates without the established legalName field', async () => {
+  it('accepts partial interests-only profile updates', async () => {
     const dto = plainToInstance(UpdateProfileDto, { interests: ['Reading'] });
-    await expect(validate(dto)).resolves.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          property: 'legalName',
-          constraints: expect.objectContaining({ isNotEmpty: expect.any(String) }),
-        }),
-      ]),
-    );
+    await expect(validate(dto)).resolves.toEqual([]);
   });
 });
+
 
 describe('UpdateProfileDto represented identity', () => {
   it('accepts individual profiles', async () => {

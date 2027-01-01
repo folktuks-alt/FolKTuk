@@ -51,16 +51,6 @@ export class UpdateProfileDto {
   @MaxLength(500)
   bio?: string;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(2048)
-  avatarUrl?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(2048)
-  bannerUrl?: string;
-
   @Transform(({ value }) => Array.isArray(value)
     ? Array.from(new Set(value.map((item) => typeof item === 'string' ? item.trim() : item)))
     : value)

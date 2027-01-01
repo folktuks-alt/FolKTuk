@@ -20,11 +20,15 @@ export class PostsService {
   ) {}
 
   async create(authorId: string, dto: CreatePostDto) {
+    if (dto.communityId) {
+      await this.authorizeCommunityPost(authorId, dto.communityId);
+    }
     const newPost = await this.prisma.post.create({
       data: {
         title: dto.title,
         content: dto.content,
         authorId,
+        ...(dto.communityId ? { communityId: dto.communityId } : {}),
         published: dto.published ?? true,
       },
     });
@@ -36,6 +40,41 @@ export class PostsService {
       await this.postsGateway.emitPostCreated(newPost);
     }
     return newPost;
+  }
+
+  private async authorizeCommunityPost(authorId: string, communityId: string) {
+    const community = await this.prisma.community.findUnique({
+      where: { id: communityId },
+      select: {
+        id: true,
+        creatorId: true,
+        visibility: true,
+      },
+    });
+    if (!community) {
+      throw new NotFoundException('Community not found');
+    }
+
+    const membership = await this.prisma.communityMember.findUnique({
+      where: {
+        userId_communityId: {
+          userId: authorId,
+          communityId,
+        },
+      },
+      select: { role: true },
+    });
+
+    if (community.creatorId === authorId) return;
+    if (
+      !membership ||
+      !['ADMIN', 'MODERATOR', 'MEMBER'].includes(membership.role)
+    ) {
+      throw new ForbiddenException('Only community members can create community posts');
+    }
+    if (community.visibility === 'PRIVATE' && !membership) {
+      throw new ForbiddenException('Private community membership is required');
+    }
   }
 
   async findPublished(query: PostQueryDto, viewerId?: string) {

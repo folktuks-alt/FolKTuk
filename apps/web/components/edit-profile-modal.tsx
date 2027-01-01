@@ -12,8 +12,6 @@ type ProfileUpdate = {
   representationType: 'INDIVIDUAL' | 'ORGANIZATION';
   organizationName: string | null;
   bio: string;
-  avatarUrl: string;
-  bannerUrl: string;
   interests: string[];
   visibility: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
 };
@@ -32,8 +30,6 @@ export function EditProfileModal({ onClose, onSaved, profile: initialProfile }: 
     representationType: profile?.representationType ?? 'INDIVIDUAL',
     organizationName: profile?.organizationName ?? null,
     bio: profile?.bio ?? '',
-    avatarUrl: profile?.avatarUrl ?? '',
-    bannerUrl: profile?.bannerUrl ?? '',
     interests: profile?.interests ?? [],
     visibility: profile?.visibility ?? 'PUBLIC',
   });
@@ -80,8 +76,6 @@ export function EditProfileModal({ onClose, onSaved, profile: initialProfile }: 
         )}
         <label className="block text-sm font-semibold">Legal name<input className="field mt-1" autoComplete="name" required value={form.legalName} onChange={(event) => update('legalName', event.target.value)} /><span className="mt-1 block text-xs font-normal text-ink/60">Private to you; it is not shown on your public profile.</span></label>
         <label className="block text-sm font-semibold">Bio<textarea className="field mt-1 min-h-24" value={form.bio} onChange={(event) => update('bio', event.target.value)} /></label>
-        <label className="block text-sm font-semibold">Avatar URL<input className="field mt-1" type="url" value={form.avatarUrl} onChange={(event) => update('avatarUrl', event.target.value)} placeholder="https://..." /></label>
-        <label className="block text-sm font-semibold">Banner URL<input className="field mt-1" type="url" value={form.bannerUrl} onChange={(event) => update('bannerUrl', event.target.value)} placeholder="https://..." /></label>
         <label className="block text-sm font-semibold">Interests<textarea className="field mt-1 min-h-24" value={form.interests.join('\n')} onChange={(event) => setForm((current) => ({
           ...current,
           interests: Array.from(new Set(event.target.value.split('\n').map((interest) => interest.trim()).filter(Boolean))),

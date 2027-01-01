@@ -13,7 +13,8 @@
     "lint": "npm run lint --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "test:e2e": "npm run test:e2e --workspaces --if-present"
+    "test:e2e": "npm run test:e2e --workspaces --if-present",
+    "test:staging-cleanup": "node --test scripts/staging-demo-cleanup.test.mjs"
   },
   "dependencies": {
     "class-transformer": "^0.5.1",

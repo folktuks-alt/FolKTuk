@@ -19,4 +19,12 @@ The repository component document should be reconciled separately. It must not b
 
 Components 1–6 are fixed. No Component 7 or other additional component is established by this register. Completing a cross-component gap does not alter established component boundaries.
 
+## Component and image-scope mapping
+
+- M1-034 profile-picture and profile-banner uploads map to the shared profile responsibility connected to Component 1. They are a first-release managed-media requirement.
+- Post text, community text and existing link-sharing behavior are preserved.
+- Post-image uploads are approved for first release and map to the existing Posts module and implementation area.
+- Community-image uploads are approved for first release and map to the existing Communities module and implementation area.
+- No repository record establishes a separate Component 7. The Component 7 label does not create a new component or override Components 1-6.
+
 The Admin Frontend is an explicitly approved mandatory first-controlled-release deliverable within the existing Components 1–6. It is cross-component, not Component 7, and does not change any component approval status. Implementation must honor existing backend roles and contracts; unresolved capabilities remain dependencies rather than implied permissions or APIs.

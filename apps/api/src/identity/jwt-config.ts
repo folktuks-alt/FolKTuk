@@ -1,5 +1,6 @@
 import type { JwtModuleOptions } from '@nestjs/jwt';
 import { validateMfaTotpKeyConfiguration } from './mfa-totp-keyring';
+import { validateMediaEnvironment } from '../media/media-config';
 
 export const JWT_ALGORITHM = 'HS256' as const;
 export const MIN_JWT_SECRET_LENGTH = 32;
@@ -125,6 +126,7 @@ export function validateEnvironment(config: Record<string, unknown>) {
   }
 
   validateMfaTotpKeyConfiguration(config, jwtSecretValue);
+  validateMediaEnvironment(config);
   return config;
 }
 

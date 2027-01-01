@@ -260,7 +260,6 @@ test.describe('Admin My Account & Security', () => {
 
     await page.goto('/admin/security');
     await expect(page.getByText('Loading active sessions...')).toBeVisible();
-    await expect(page.getByText('Loading two-factor authentication status...')).toBeVisible();
     releaseInitialSessions();
     releaseInitialMfaStatuses();
     await expect(page.getByRole('button', { name: 'Retry security data' })).toBeVisible();

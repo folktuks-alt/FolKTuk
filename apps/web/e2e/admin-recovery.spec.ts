@@ -164,9 +164,10 @@ test.describe('Admin Investigator recovery queue', () => {
   test('shows a safe retry state after an API error', async ({ page }) => {
     await authenticate(page);
     let attempts = 0;
+    let allowSuccess = false;
     await page.route('**/identity/recovery-review/case-queue?*', async (route) => {
       attempts += 1;
-      if (attempts <= 2) {
+      if (!allowSuccess) {
         await route.fulfill({ status: 500, json: { message: 'internal database detail' } });
       } else {
         await fulfillQueue(route, []);
@@ -176,9 +177,10 @@ test.describe('Admin Investigator recovery queue', () => {
     await page.goto('/admin/recovery');
     await expect(page.getByRole('alert').filter({ hasText: 'Recovery cases could not be loaded' })).toBeVisible();
     await expect(page.getByText('internal database detail')).toHaveCount(0);
+    allowSuccess = true;
     await page.getByRole('button', { name: 'Retry' }).click();
     await expect(page.getByText('No recovery cases match this queue filter.')).toBeVisible();
-    expect(attempts).toBeGreaterThanOrEqual(3);
+    expect(attempts).toBeGreaterThanOrEqual(2);
   });
 
   test('denies users without the Investigator role without requesting the queue', async ({ page }) => {

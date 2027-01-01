@@ -49,11 +49,25 @@ describe('AuditRetentionService', () => {
     const originalJwtSecret = process.env.JWT_SECRET;
     const originalMfaActiveKeyVersion = process.env.MFA_TOTP_ACTIVE_KEY_VERSION;
     const originalMfaKeyring = process.env.MFA_TOTP_KEYRING_JSON;
+    const originalMediaEnvironment = {
+      GCP_PROJECT_ID: process.env.GCP_PROJECT_ID,
+      GCS_QUARANTINE_BUCKET: process.env.GCS_QUARANTINE_BUCKET,
+      GCS_APPROVED_BUCKET: process.env.GCS_APPROVED_BUCKET,
+      PUBSUB_MEDIA_SUBSCRIPTION: process.env.PUBSUB_MEDIA_SUBSCRIPTION,
+      MEDIA_SCANNER_URL: process.env.MEDIA_SCANNER_URL,
+      MEDIA_SCANNER_AUDIENCE: process.env.MEDIA_SCANNER_AUDIENCE,
+    };
     process.env.JWT_SECRET = originalJwtSecret ?? 'test-only-scheduler-metadata-secret-32';
     process.env.MFA_TOTP_ACTIVE_KEY_VERSION = 'test-scheduler-v1';
     process.env.MFA_TOTP_KEYRING_JSON = JSON.stringify({
       'test-scheduler-v1': Buffer.alloc(32, 1).toString('base64url'),
     });
+    process.env.GCP_PROJECT_ID = 'test-media-project';
+    process.env.GCS_QUARANTINE_BUCKET = 'test-quarantine';
+    process.env.GCS_APPROVED_BUCKET = 'test-approved';
+    process.env.PUBSUB_MEDIA_SUBSCRIPTION = 'test-media-subscription';
+    process.env.MEDIA_SCANNER_URL = 'https://scanner.example.test';
+    process.env.MEDIA_SCANNER_AUDIENCE = 'test-scanner';
     let AppModule: typeof import('../app.module').AppModule;
     try {
       ({ AppModule } = await import('../app.module'));
@@ -67,6 +81,10 @@ describe('AuditRetentionService', () => {
       }
       if (originalMfaKeyring === undefined) delete process.env.MFA_TOTP_KEYRING_JSON;
       else process.env.MFA_TOTP_KEYRING_JSON = originalMfaKeyring;
+      for (const [key, value] of Object.entries(originalMediaEnvironment)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
     const applicationImports = Reflect.getMetadata(MODULE_METADATA.IMPORTS, AppModule) as Array<{
       module?: unknown;

@@ -65,6 +65,7 @@ const proposedMigrations = [
   '20261213150000_add_mfa_verification_attempts',
   '20261214010000_add_mfa_attempt_reservations',
   '20261214020000_backfill_auth_session_last_activity',
+  '20261219000000_add_managed_media_foundation',
 ];
 
 const expectedMigrations = [...canonicalMigrations, ...proposedMigrations];
@@ -82,15 +83,15 @@ const neonHistoricalChecksums = {
   '20261101092329_add_communities':
     '6fe8f03f5c022721d9b7215717e249cad612657589c3cf9e8ec5171f21476836',
   '20261102074100_add_community_metadata':
-    'f962adff6199afd3129c2a8ef108de6771b52253c22fb113d73601ec903f61fe',
+    'c83a43d051c41ad45dcb7414f07ab2aec3961394c7bd87d7442bccb71f6810da',
   '20261102084900_add_notifications':
-    '719d3cfdf79afee4474249a5d29e239d062171146dafeec3de3da823d3cdf265',
+    '2695b8860a1ca263fdc0340ffa3077ba548013c5754cf28e61000d1233457a26',
   '20261102094000_add_profile_banner':
-    '79c17c2349ff7d029ef4321d4a20e18d8a676a3ef4c8c16f80bd7feb845e5f31',
+    'cf75837262caf36cb1408f749169d3d3731052551651093b98dca58c54b2d0aa',
   '20261102101800_add_follows':
-    'd8c44cb4cfee9a63491156c83c243cf5fb5d7e383e38506efffc41c166789639',
+    '8dff164bdcd5cdc413e8995f0e44b82f317ce1753c1e8016d912e550ce05da7e',
   '20261103093000_add_feed_indexes':
-    '832c779e303e222eece0f29e18e56d14c1e5f6f62beaf2f13b2a0fa98764e1ef',
+    'b9825326645f0bcfff37a3533b4f4edac3881d53cbf71ac69be5661032a0342a',
 };
 
 const canonicalMigrationChecksums = {
@@ -124,6 +125,44 @@ const expectedComponent6Indexes = [
   'StepUpAssertionUse_userId_expiresAt_idx',
   'StepUpAssertionUse_sessionId_expiresAt_idx',
   'StepUpAssertionUse_expiresAt_consumedAt_idx',
+];
+
+const expectedMediaIndexes = [
+  'MediaAsset_ownerId_state_createdAt_idx',
+  'MediaAsset_category_state_idx',
+  'MediaAsset_profileId_idx',
+  'MediaAsset_postId_idx',
+  'MediaAsset_communityId_idx',
+  'MediaAsset_deletionScheduledAt_idx',
+  'MediaAsset_uploadExpiresAt_idx',
+  'MediaAsset_processingEventId_key',
+  'MediaAsset_lastProcessingAt_idx',
+  'Profile_avatarMediaId_key',
+  'Profile_bannerMediaId_key',
+];
+
+const expectedMediaForeignKeys = [
+  'MediaAsset_ownerId_fkey',
+  'MediaAsset_profileId_fkey',
+  'MediaAsset_postId_fkey',
+  'MediaAsset_communityId_fkey',
+  'Profile_avatarMediaId_fkey',
+  'Profile_bannerMediaId_fkey',
+];
+
+const expectedMediaColumns = [
+  'MediaAsset.id',
+  'MediaAsset.category',
+  'MediaAsset.ownerId',
+  'MediaAsset.profileId',
+  'MediaAsset.postId',
+  'MediaAsset.communityId',
+  'MediaAsset.objectKey',
+  'MediaAsset.state',
+  'MediaAsset.scanStatus',
+  'MediaAsset.processingEventId',
+  'Profile.avatarMediaId',
+  'Profile.bannerMediaId',
 ];
 
 const sessionActivityFixtureIds = [
@@ -202,9 +241,9 @@ function getCommittedComponent6RepairBytes() {
 }
 
 function verifyInventory() {
-  if (canonicalMigrations.length !== 29 || proposedMigrations.length !== 4) {
+  if (canonicalMigrations.length !== 29 || proposedMigrations.length !== 5) {
     throw new Error(
-      `Invalid rehearsal migration manifest: expected 29 canonical + 4 proposed migrations, found ${canonicalMigrations.length} + ${proposedMigrations.length}.`,
+      `Invalid rehearsal migration manifest: expected 29 canonical + 5 proposed migrations, found ${canonicalMigrations.length} + ${proposedMigrations.length}.`,
     );
   }
   const names = migrationDirectories();
@@ -215,7 +254,7 @@ function verifyInventory() {
     names.every((name, index) => name === expectedMigrations[index]);
   if (!orderedCorrectly) {
     throw new Error(
-      `Expected the ordered 33-migration sequence (29 canonical + 4 proposed). Missing: ${missing.join(', ') || 'none'}. Unexpected: ${unexpected.join(', ') || 'none'}.`,
+      `Expected the ordered 34-migration sequence (29 canonical + 5 proposed). Missing: ${missing.join(', ') || 'none'}. Unexpected: ${unexpected.join(', ') || 'none'}.`,
     );
   }
   for (const name of names) {
@@ -296,7 +335,7 @@ function runPrismaSchemaDiff() {
       'migrate',
       'diff',
       '--from-config-datasource',
-      '--to-schema-datamodel',
+      '--to-schema',
       schemaPath,
       '--script',
       '--exit-code',
@@ -682,7 +721,7 @@ async function verifyDatabase(
 
     const enumRows = await client.query(`
       SELECT t.typname AS name,
-             array_agg(e.enumlabel ORDER BY e.enumsortorder) AS labels
+             array_to_json(array_agg(e.enumlabel ORDER BY e.enumsortorder)) AS labels
       FROM pg_type t
       JOIN pg_namespace n ON n.oid = t.typnamespace
       LEFT JOIN pg_enum e ON e.enumtypid = t.oid
@@ -721,7 +760,7 @@ async function verifyDatabase(
     const checkConstraints = await client.query(`
       SELECT conname AS name, relation.relname AS table_name,
              contype AS type, convalidated AS validated,
-             pg_get_constraintdef(oid, true) AS definition
+             pg_get_constraintdef(pg_constraint.oid, true) AS definition
       FROM pg_constraint
       JOIN pg_class relation ON relation.oid = conrelid
       WHERE connamespace = 'public'::regnamespace
@@ -785,6 +824,36 @@ async function verifyDatabase(
         !invalidIndexes.rows.some(
           (index) => index.name === name && index.valid,
         ),
+    );
+    results.component6MediaIndexes = invalidIndexes.rows.filter(({ name }) =>
+      expectedMediaIndexes.includes(name),
+    );
+    results.missingMediaIndexes = expectedMediaIndexes.filter(
+      (name) =>
+        !invalidIndexes.rows.some(
+          (index) => index.name === name && index.valid,
+        ),
+    );
+    results.missingMediaForeignKeys = expectedMediaForeignKeys.filter(
+      (name) =>
+        !checkConstraints.rows.some(
+          (constraint) =>
+            constraint.name === name &&
+            constraint.type === 'f' &&
+            constraint.validated,
+        ),
+    );
+    results.mediaColumnNames = requiredColumns.rows
+      .filter(({ table_name, column_name }) =>
+        table_name === 'MediaAsset' ||
+        (table_name === 'Profile' &&
+          ['avatarMediaId', 'bannerMediaId'].includes(column_name)),
+      )
+      .map(({ table_name, column_name }) =>
+        `${table_name}.${column_name}`,
+      );
+    results.missingMediaColumns = expectedMediaColumns.filter(
+      (name) => !results.mediaColumnNames.includes(name),
     );
 
     results.preserveData =
@@ -987,7 +1056,7 @@ async function verifyDatabase(
       });
 
     results.checksumReport = checksumReport;
-    results.migrationHistoryResult = migrationRows.rows.length === names.length;
+    results.migrationHistoryResult = migrationRows.length === names.length;
     results.schemaResult = false;
     results.baselineLog = baselineLog;
     results.pendingLog = pendingLog;
@@ -1152,7 +1221,10 @@ async function main() {
     results.unvalidatedConstraints.length === 0 &&
     results.invalidIndexes.length === 0 &&
     results.missingComponent6PrimaryKeys.length === 0 &&
-    results.missingComponent6Indexes.length === 0;
+    results.missingComponent6Indexes.length === 0 &&
+    results.missingMediaColumns.length === 0 &&
+    results.missingMediaIndexes.length === 0 &&
+    results.missingMediaForeignKeys.length === 0;
   results.overallResult =
     results.migrationHistoryResult &&
     results.migrationCoverageResult &&
@@ -1181,6 +1253,9 @@ async function main() {
     `- Proposed migration coverage: ${results.migrationCoverageResult ? 'PASS' : 'FAIL'}`,
     `- Migration history result: ${results.migrationHistoryResult ? 'PASS' : 'FAIL'}`,
     `- Schema verification result: ${results.schemaResult ? 'PASS' : 'FAIL'}`,
+    `- Managed-media columns: ${results.missingMediaColumns.length === 0 ? 'PASS' : 'FAIL'}`,
+    `- Managed-media indexes: ${results.missingMediaIndexes.length === 0 ? 'PASS' : 'FAIL'}`,
+    `- Managed-media foreign keys: ${results.missingMediaForeignKeys.length === 0 ? 'PASS' : 'FAIL'}`,
     `- Synthetic data preservation: ${results.preserveData ? 'PASS' : 'FAIL'}`,
     `- Synthetic relationships preserved: ${results.relationshipsPreserved ? 'PASS' : 'FAIL'}`,
     `- Existing-session activity behavior: ${results.sessionActivityResult ? 'PASS' : 'FAIL'}`,

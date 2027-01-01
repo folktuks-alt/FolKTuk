@@ -74,6 +74,14 @@ import {
       useExisting: WebhookPhoneVerificationProvider,
     },
   ],
-  exports: [IdentityService, JwtAuthGuard, OptionalJwtAuthGuard, StepUpService, ConfigModule, JwtModule],
+  exports: [
+    IdentityService,
+    JwtAuthGuard,
+    OptionalJwtAuthGuard,
+    PlatformOwnerGuard,
+    StepUpService,
+    ConfigModule,
+    JwtModule,
+  ],
 })
 export class IdentityModule {}
