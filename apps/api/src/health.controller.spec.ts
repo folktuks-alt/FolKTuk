@@ -17,6 +17,33 @@ describe('HealthController', () => {
     await expect(controller.readiness()).resolves.toEqual({
       status: 'ok',
       database: 'ok',
+      scanner: 'not-configured',
+    });
+  });
+
+  it('reports unavailable when the configured scanner is unavailable', async () => {
+    const prisma = {
+      $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([{ '?column?': 1 }]),
+    };
+    const scanner = { healthCheck: jest.fn<() => Promise<boolean>>().mockResolvedValue(false) };
+    const controller = new HealthController(prisma as never, scanner as never);
+
+    await expect(controller.readiness()).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+
+  it('reports scanner readiness when scanner health succeeds', async () => {
+    const prisma = {
+      $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([{ '?column?': 1 }]),
+    };
+    const scanner = { healthCheck: jest.fn<() => Promise<boolean>>().mockResolvedValue(true) };
+    const controller = new HealthController(prisma as never, scanner as never);
+
+    await expect(controller.readiness()).resolves.toEqual({
+      status: 'ok',
+      database: 'ok',
+      scanner: 'ok',
     });
   });
 

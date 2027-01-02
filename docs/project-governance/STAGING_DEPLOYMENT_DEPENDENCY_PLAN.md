@@ -176,7 +176,7 @@ Scanner:
 
 - Region `europe-west2`.
 - Proposed service `folktuk-media-scanner-staging`, runtime identity
-  `folktuk-media-scanner-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`.
+  `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`.
 - The deployer currently specifies min 0/max 2 instances, concurrency 2,
   1 vCPU, 1 GiB memory, 30-second request timeout, and port 8080. These are
   the ST-06-B APPROVED — PROVISIONAL DESIGN ONLY, SUBJECT TO LIVE VALIDATION.

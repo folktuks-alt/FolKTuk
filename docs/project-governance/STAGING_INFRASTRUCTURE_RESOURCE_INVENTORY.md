@@ -44,7 +44,7 @@ ST-05 proposed runtime names:
 
 - Live API runtime: `folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
 - Live Web runtime: `folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
-- Scanner runtime: `folktuk-media-scanner-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+- Scanner runtime: `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
 - Pub/Sub processor: no separate identity; processing remains co-located with the API.
 - GCS notification agent pattern: `service-471360516161@gs-project-accounts.iam.gserviceaccount.com`
 
@@ -92,7 +92,7 @@ Pub/Sub resource and the browser must not receive Pub/Sub credentials.
 | API runtime | Quarantine and approved `storage.objects.create/get/delete` through separate bucket-scoped bindings; sign read/upload URLs with narrowly scoped `signBlob`; consume `folktuk-staging-media-processing`; invoke the exact scanner; read only the three referenced runtime secrets; Neon TLS connection. See [STAGING_IAM_AND_SECURITY_MATRIX.md](./STAGING_IAM_AND_SECURITY_MATRIX.md) for exact roles and qualifications. | Bucket ACL/IAM administration, Pub/Sub topic administration, project Editor/Owner, broad Storage Admin |
 | Scanner | No GCS/Pub/Sub/database permission in the current HTTP scanner adapter; exact scanner invocation is authenticated by OIDC | API database access, GCS object access, Pub/Sub administration, public ACL, broad Storage Admin |
 | Pub/Sub API consumer | Subscription receive/ack/nack on `folktuk-staging-media-processing` in the co-located API; no dead-letter forwarding role | GCS public-policy changes, Pub/Sub topic administration, dead-letter forwarding, project IAM, database owner access |
-| Web runtime | Proposed `folktuk-web-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; no GCP resource roles | GCS, Pub/Sub, Secret Manager or scanner credentials |
+| Web runtime | Live `folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; no GCP resource roles | GCS, Pub/Sub, Secret Manager or scanner credentials |
 | Publisher identity | `roles/artifactregistry.writer` on the exact `folktuk-staging` repository for API, Web and scanner image pushes; see [STAGING_IAM_AND_SECURITY_MATRIX.md](./STAGING_IAM_AND_SECURITY_MATRIX.md) | Cloud Run deployment, database, GCS or Pub/Sub administration |
 | Deployer identity | Controlled Cloud Run deployment; no Artifact Registry read is supported by current workflow evidence. Cloud Run platform image-pull access is separate; see [STAGING_IAM_AND_SECURITY_MATRIX.md](./STAGING_IAM_AND_SECURITY_MATRIX.md) | Direct migration, broad IAM, project Owner/Editor |
 

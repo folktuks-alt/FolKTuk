@@ -989,12 +989,56 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
 - **Provider independence:** The architecture and module register now distinguish FolkTuk-owned media business logic from Google GCS/Pub/Sub/Cloud Run/IAM/Secret Manager adapters. Migration to another provider requires adapter/deployment replacement and object/metadata/event/retention/recovery migration evidence, not engine-core rewrite.
 - **Earlier ST-05 proposal superseded:** The earlier proposal stated that the API signer did not need quarantine `storage.objects.create` and proposed Artifact Registry reads for the deployer. Source reconciliation supersedes those statements: the API service account signs the quarantine V4 PUT and needs `storage.objects.create` on that bucket; the deployer workflow passes image digests and performs no registry pull, so deployer Artifact Registry read is not justified. Its `actAs` scope remains limited to the exact API, scanner and Web runtime service accounts attached by the workflow.
 - **ST-05 approval-in-principle boundary (2026-12-21):** The owner approved the least-privilege model subject to live verification. This approves the proposal only; applying IAM bindings, configuring WIF, provisioning, spending, deployment and database/migration actions each require separate explicit authorization. The authoritative matrix distinguishes required, conditional, unnecessary and live-unverified permissions. ST-04 remains approved; no GCP or database action occurred.
+- **ST-05 live reconciliation (2027-01-01):** Created scanner runtime service account `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`, without GCS/Pub/Sub/database/Secret Manager roles. Verified deployer ActAs on that account. Added only project custom role `folktuk_staging_service_deployer` to the deployer and `roles/iam.serviceAccountOpenIdTokenCreator` on the deployer service-account resource. Existing WIF, API GCS/Pub/Sub, Secret Manager, publisher, deployer and runtime bindings were preserved. No Cloud Run service was created.
+- **ST-06 repository-only reconciliation (2027-01-02):** Hosted scanner verification remains run `51361404807`. Repository scanner source, workflow identity alignment, fail-closed signature/daemon behavior and API `/health/ready` scanner integration were reconciled. 16 focused health/scanner/workflow tests pass. Live Cloud Run, signature egress/provenance, OIDC/invoker verification and operational evidence remain external.
+- **ST-04 live-policy reconciliation (2027-01-02):** 11 focused Pub/Sub consumer/dead-letter tests pass. Live processing subscription policy confirms 60-second ack, five attempts, seven-day retention and dead-letter routing; consumer IAM and review subscription are live. End-to-end GCS finalize delivery/recovery remains external.
+- **Consolidated external ST-11 package (2027-01-02):** Live reconciliation found no Cloud Run services, no image digests and no domain mappings. GCS/PubSub, secrets, runtime identities and the deployer custom role are live. Required deployment approval covers scanner, API and Web candidates, exact invoker/ActAs/IAM scopes, Cloud Run-generated DNS/TXT/A/CNAME records, TLS, CORS/cookies, GCS/PubSub smoke tests and Scanner → API → Web traffic promotion. Secret values and database credentials are not included in the package.
 - **Independent verification:** YAML for Compose and four Staging workflows parsed locally. The current workflow contract test passed 3/3, including diagnostic-only deployer permissions and normal deployment image inputs. Media/database/migration focused tests passed 47/47, deployment recovery tests passed 8/8, and API lint/typecheck/build passed. ST-10 main-branch migrations are now live-verified by run `51952354584`; GCP application deployment and operational verification remain unavailable.
 - **Owner decision register:** `STAGING_EXTERNAL_APPROVAL_REGISTER.md` contains 12 numbered decisions with current statuses, including ST-05 approved in principle subject to live verification and ST-06-A approved as design only. ST-06 remains pending overall; no status authorizes unrelated provisioning, spending, deployment or migration.
 - **Approval package documents:** [`STAGING_INFRASTRUCTURE_RESOURCE_INVENTORY.md`](./STAGING_INFRASTRUCTURE_RESOURCE_INVENTORY.md), [`STAGING_DEPLOYMENT_DEPENDENCY_PLAN.md`](./STAGING_DEPLOYMENT_DEPENDENCY_PLAN.md), [`STAGING_IAM_AND_SECURITY_MATRIX.md`](./STAGING_IAM_AND_SECURITY_MATRIX.md), [`STAGING_COST_AND_BUDGET_ASSESSMENT.md`](./STAGING_COST_AND_BUDGET_ASSESSMENT.md), [`MANAGED_MEDIA_MIGRATION_REHEARSAL_PLAN.md`](./MANAGED_MEDIA_MIGRATION_REHEARSAL_PLAN.md), [`STAGING_OPERATIONAL_RECOVERY_PLAN.md`](./STAGING_OPERATIONAL_RECOVERY_PLAN.md), and [`STAGING_EXTERNAL_APPROVAL_REGISTER.md`](./STAGING_EXTERNAL_APPROVAL_REGISTER.md) establish the exact repository-side approval package.
 - **Staging readiness corrections:** Sharp decoding now rejects truncated/malformed media, GCS promotion verifies exact generation/content type and rolls back on cleanup failure, delivery verifies approved metadata, profile deletion clears profile references and Pub/Sub unavailable messages fail closed. 7 readiness suites / 55 tests pass.
 - **Workflow correction verification:** Staging runtime workflow, Compose and four workflow YAML files parse locally. The focused contract test verifies the diagnostic-only deployer call has no image inputs, grants the reusable workflow's required `contents: read`/`id-token: write` permissions, cannot enter the deployment job, and preserves required image inputs for normal deployment. It also verifies the normal caller passes all three immutable digests.
 - **Build correction:** Added the direct `app/not-found.tsx` route; API/Web lint and the Web build now complete.
+
+### Consolidated ST-11 external deployment authorization package (2027-01-02)
+
+- Live Cloud Run inventory is empty: no Scanner, API or Web service exists.
+- Artifact Registry repository `folktuk-staging` exists, but no image
+  inventory or immutable digest is live-verified.
+- Live runtime identities:
+  - API `folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+  - Web `folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+  - Scanner `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+- Live deployer identity:
+  `folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+- Live GCS buckets: `folktuk-staging-media-quarantine` and
+  `folktuk-staging-media-approved`.
+- Live Pub/Sub: finalize/dead-letter topics and processing/dead-letter-review
+  subscriptions are provisioned.
+- Live secrets: database URL, JWT, MFA active version and MFA keyring resource
+  names exist. Secret values remain protected and unprinted.
+- No Cloud Run domain mapping, resolved Staging hostname or live TLS
+  certificate is evidenced.
+- ST-10 migration is complete: run `53144822332` applied managed-media
+  migration `20261219000000_add_managed_media_foundation`; read-only ledger
+  verification found 34/34 applied.
+
+External deployment approval must authorize, in sequence:
+
+1. Publish or verify immutable Scanner, API and Web image digests.
+2. Apply service-specific invoker/runtime IAM without broad project roles.
+3. Deploy Scanner with the live scanner runtime identity, private IAM
+   authentication, scale-to-zero and a 30-second timeout.
+4. Deploy API with the live API runtime identity and exact Secret Manager
+   references.
+5. Deploy Web with the live Web runtime identity and
+   `NEXT_PUBLIC_API_URL=https://api-staging.folktuk.com`.
+6. Configure Cloud Run domain mappings and DNS/TXT records for
+   `staging.folktuk.com` and `api-staging.folktuk.com`.
+7. Verify TLS, CORS, cookies, GCS signed operations and Pub/Sub end-to-end
+   processing/recovery.
+8. Verify Scanner → API → Web candidate traffic in that order, then promote
+   100 percent only after readiness and rollback evidence.
 - **Phase 4 validation:** 15 focused API suites / 98 tests pass; full API suite 68 suites / 561 tests pass with 1 skipped; 8 media-upload Playwright journeys and 9 existing user journeys pass; API/Web lint/build and Prisma validation pass; `git diff --check` passes. GitHub-hosted run `51361404807` completed container-level scanner verification; live GCP/Pub/Sub/ClamAV deployment and operational verification remains unavailable.
 
 ### Definitive first-release release-readiness checklist
@@ -1434,12 +1478,17 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
 ### ST-11 repository remediation (2027-01-01)
 
 - Repository-level ST-11 remediation was completed without publishing,
-  merging, migrating or provisioning external resources.
+  merging or provisioning external resources.
 - Pub/Sub duplicate delivery handling now tracks every delivery for an event
   ID and validates malformed event payloads. Targeted tests pass.
 - Migration inventory/rehearsal verification now explicitly checks
-  managed-media columns, indexes and foreign keys. The migration remains
-  worktree-only and absent from `main`/`HEAD`.
+  managed-media columns, indexes and foreign keys.
+- PR #16 published the managed-media implementation to `main` at merge commit
+  `275b7e8d2ae04e0e690c805237dccf2ae6242f4d`. Protected workflow run
+  `53144822332` applied migration
+  `20261219000000_add_managed_media_foundation` successfully.
+- Read-only verification found 34/34 migrations applied, 0 rolled back,
+  `MediaAsset` present and all managed-media indexes/foreign keys/enums present.
 - Deployer and runtime workflows now validate the approved
   `staging.folktuk.com` web origin, `api-staging.folktuk.com` API origin and
   `folktuk.com` cookie site.
@@ -1451,5 +1500,5 @@ Phase 5A continued directly from the Phase 4B canonical state. No broad re-revie
 - Live residual Staging evidence found no users, profiles, posts, comments,
   communities, memberships, engagements, sessions, MFA, recovery, export,
   verification or media records; only two lifecycle audit events remain.
-- ST-11 remains pending external publication/migration, IAM, DNS, scanner
-  provisioning and deployment approval.
+- ST-11 external work remaining is IAM, DNS, scanner provisioning and deployment
+  approval. Publication and the managed-media migration are complete.

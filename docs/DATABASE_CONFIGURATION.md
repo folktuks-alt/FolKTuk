@@ -536,3 +536,19 @@ Two timeout attempts were verified rolled back unchanged before the successful
 explicit PostgreSQL transaction. Exact GCS demo-prefix listings found zero
 objects in both Staging buckets; no GCS deletion was performed. Production was
 not accessed or modified.
+
+### Managed-media migration live application (2027-01-01)
+
+- PR #16 merged into `main` at merge commit
+  `275b7e8d2ae04e0e690c805237dccf2ae6242f4d`.
+- Protected GitHub workflow run `53144822332` was approved and completed
+  successfully on `main`.
+- Read-only Staging verification for project `divine-sun-22909949`, branch
+  `br-gentle-heart-zaxgxkkr`, database `neondb`, confirmed migration
+  `20261219000000_add_managed_media_foundation` finished at
+  `2027-01-01T13:49:51.202Z`, with no rolled-back state and one applied step.
+- The migration ledger contains 34 total migrations, 34 applied and 0 rolled
+  back. `MediaAsset` exists with the approved media columns, 11 live indexes,
+  6 media/profile foreign keys and all managed-media enums.
+- No migration, database or schema change was applied during this read-only
+  verification; verification was performed after the approved workflow run.
