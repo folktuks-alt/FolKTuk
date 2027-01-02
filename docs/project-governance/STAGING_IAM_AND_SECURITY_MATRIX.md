@@ -1,6 +1,6 @@
 # FolkTuk Staging IAM and Security Matrix
 
-**Status:** ST-05 PARTIALLY PROVISIONED — selected Staging identities and bindings live-verified; Cloud Run service invokers pending service creation
+**Status:** ST-05 PARTIALLY PROVISIONED — selected Staging identities and bindings live-verified; Scanner service exists but is unready and has no service-level invoker bindings
 
 The owner approved this least-privilege model in principle on 2026-12-21.
 Approval covers the proposed identity separation, permissions, scopes,
@@ -468,6 +468,13 @@ Live-verified evidence as of 2026-12-25:
   It also has `roles/iam.serviceAccountOpenIdTokenCreator` on the deployer
   service-account resource itself. Existing WIF, publisher/deployer, API GCS,
   Pub/Sub, Secret Manager and ActAs bindings were preserved.
+- Approved deployment run `53303877803` created
+  `folktuk-media-scanner-staging` with the dedicated scanner runtime identity,
+  but the first revision failed its Cloud Run startup health check. A
+  read-only service inspection confirmed `Ready=False`, no latest-ready
+  revision, and no primary traffic allocation. Its service IAM policy had no
+  bindings, so the service remains private; API and Web were not created and
+  the workflow did not reach its invoker-binding or promotion steps.
 
 Google Cloud provider settings now live-verified for WIF identity and trust:
 

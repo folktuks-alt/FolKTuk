@@ -50,6 +50,10 @@ describe('Scanner container verification workflow', () => {
       resolve(scannerDirectory, 'entrypoint.sh'),
       'utf8',
     );
+    const clamdConfig = readFileSync(
+      resolve(scannerDirectory, 'clamd.conf'),
+      'utf8',
+    );
     const server = readFileSync(
       resolve(scannerDirectory, 'server.js'),
       'utf8',
@@ -70,6 +74,7 @@ describe('Scanner container verification workflow', () => {
     );
     expect(entrypoint).toContain('probe_exit_status');
     expect(entrypoint).toContain('socket_state');
+    expect(clamdConfig).toMatch(/^LogFileUnlock yes$/m);
     expect(server).toContain(
       "'--config-file=/etc/clamav/clamd.conf'",
     );

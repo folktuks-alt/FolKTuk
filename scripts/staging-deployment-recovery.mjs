@@ -113,6 +113,40 @@ export function extractTrafficAllocation(service, serviceName) {
   return validateTrafficAllocation(allocation, serviceName);
 }
 
+function hasNoPrimaryTraffic(service) {
+  const status = service?.status;
+  if (
+    !status ||
+    typeof status !== 'object' ||
+    typeof status.latestCreatedRevisionName !== 'string' ||
+    !Array.isArray(status.conditions)
+  ) {
+    return false;
+  }
+  const traffic = status.traffic;
+  if (traffic === undefined) return true;
+  if (!Array.isArray(traffic)) return false;
+  return traffic.every(
+    (entry) =>
+      entry &&
+      typeof entry === 'object' &&
+      (entry.percent === 0 || (entry.percent === undefined && entry.tag)),
+  );
+}
+
+function isUnreadyNoTrafficBaseline(service) {
+  const status = service?.status;
+  return (
+    hasNoPrimaryTraffic(service) &&
+    typeof status?.latestCreatedRevisionName === 'string' &&
+    !status.latestReadyRevisionName &&
+    Array.isArray(status.conditions) &&
+    status.conditions.some(
+      (condition) => condition?.type === 'Ready' && condition.status === 'False',
+    )
+  );
+}
+
 export function validateTrafficSnapshot(snapshot, services = STAGING_SERVICES) {
   if (
     !snapshot ||
@@ -143,7 +177,7 @@ export function validateTrafficSnapshot(snapshot, services = STAGING_SERVICES) {
       throw new Error(`Pre-release traffic snapshot does not match ${service.name}.`);
     }
     if (entry.exists === false) {
-      if (entry.allocation !== null) {
+      if (entry.allocation !== null || entry.trafficState !== undefined) {
         throw new Error(`${service.name} absent baseline has an invalid allocation.`);
       }
       validatedServices[service.key] = {
@@ -153,8 +187,23 @@ export function validateTrafficSnapshot(snapshot, services = STAGING_SERVICES) {
       };
       continue;
     }
+    if (entry.exists === true && entry.trafficState === 'NO_TRAFFIC') {
+      if (entry.allocation !== null) {
+        throw new Error(`${service.name} no-traffic baseline has an invalid allocation.`);
+      }
+      validatedServices[service.key] = {
+        serviceName: service.name,
+        exists: true,
+        trafficState: 'NO_TRAFFIC',
+        allocation: null,
+      };
+      continue;
+    }
     if (entry.exists !== true) {
       throw new Error(`${service.name} baseline is missing its existence state.`);
+    }
+    if (entry.trafficState !== undefined) {
+      throw new Error(`${service.name} baseline has an invalid traffic state.`);
     }
     validatedServices[service.key] = {
       serviceName: service.name,
@@ -212,11 +261,21 @@ export async function capturePreReleaseSnapshot({
         `Could not capture pre-release traffic for ${service.name}: ${errorMessage(error)}`,
       );
     }
-    snapshot.services[service.key] = {
-      serviceName: service.name,
-      exists: true,
-      allocation: extractTrafficAllocation(resource, service.name),
-    };
+    try {
+      snapshot.services[service.key] = {
+        serviceName: service.name,
+        exists: true,
+        allocation: extractTrafficAllocation(resource, service.name),
+      };
+    } catch (error) {
+      if (!isUnreadyNoTrafficBaseline(resource)) throw error;
+      snapshot.services[service.key] = {
+        serviceName: service.name,
+        exists: true,
+        trafficState: 'NO_TRAFFIC',
+        allocation: null,
+      };
+    }
   }
   return validateTrafficSnapshot(snapshot, services);
 }
@@ -296,6 +355,7 @@ function buildRecoveryReport({
       return {
         key: service.key,
         serviceName: service.name,
+        baselineServiceExisted: snapshot.services[service.key].exists,
         intendedPreviousAllocation: snapshot.services[service.key].allocation,
         attemptedAction: result?.attemptedAction ?? 'Not attempted; no promotion was started.',
         promotionOutcome: result?.promotionOutcome ?? 'NOT_ATTEMPTED',
@@ -351,6 +411,31 @@ async function restoreServices({
             : undefined
         ),
       });
+      continue;
+    }
+    if (baseline.trafficState === 'NO_TRAFFIC') {
+      const promotionOutcome =
+        promotionResults.get(service.key) ?? 'NOT_ATTEMPTED';
+      const result = {
+        key: service.key,
+        attemptedAction: 'Verify that no primary traffic remains; no prior allocation exists.',
+        promotionOutcome,
+        rollbackOutcome: 'FAILED',
+      };
+      results.push(result);
+      try {
+        if (typeof describeService !== 'function') {
+          throw new Error('Service description is required to verify the no-traffic baseline.');
+        }
+        const observed = await describeService(service.name);
+        if (!hasNoPrimaryTraffic(observed)) {
+          throw new Error('The service no longer has the pre-release no-traffic state.');
+        }
+        result.rollbackOutcome =
+          promotionOutcome === 'NOT_ATTEMPTED' ? 'NOT_REQUIRED' : 'RESTORED';
+      } catch (error) {
+        result.rollbackError = errorMessage(error);
+      }
       continue;
     }
     const previous = baseline.allocation;
@@ -580,8 +665,10 @@ export function formatRecoveryReport(report) {
     '|---|---|---|---|---|',
   ];
   for (const service of report.services) {
-    const allocation = service.intendedPreviousAllocation === null
+    const allocation = !service.baselineServiceExisted
       ? 'Service absent'
+      : service.intendedPreviousAllocation === null
+        ? 'No traffic allocation'
       : service.intendedPreviousAllocation
           .map(({ revisionName, percent }) => `${revisionName}=${percent}%`)
           .join(', ');

@@ -103,6 +103,48 @@ test('captures absent Cloud Run services as valid first-deployment baselines', a
   assert.doesNotThrow(() => validateTrafficSnapshot(snapshot));
 });
 
+test('captures an existing unready service with no traffic as a distinct baseline', async () => {
+  const snapshot = await capturePreReleaseSnapshot({
+    describeService: async (name) => {
+      if (name === STAGING_SERVICES[0].name) {
+        return {
+          status: {
+            latestCreatedRevisionName: 'scanner-failed-001',
+            conditions: [{ type: 'Ready', status: 'False' }],
+          },
+        };
+      }
+      return {
+        status: { traffic: [{ revisionName: 'ready-revision', percent: 100 }] },
+      };
+    },
+    capturedAt: '2026-01-01T00:00:00.000Z',
+  });
+
+  assert.equal(snapshot.services.scanner.exists, true);
+  assert.equal(snapshot.services.scanner.trafficState, 'NO_TRAFFIC');
+  assert.equal(snapshot.services.scanner.allocation, null);
+  assert.equal(serviceExistsInSnapshot(snapshot, 'scanner'), true);
+  assert.doesNotThrow(() => validateTrafficSnapshot(snapshot));
+});
+
+test('fails closed when a no-traffic service is not explicitly unready', async () => {
+  await assert.rejects(
+    capturePreReleaseSnapshot({
+      describeService: async (name) => ({
+        status: name === STAGING_SERVICES[0].name
+          ? {
+              latestCreatedRevisionName: 'scanner-ready-001',
+              latestReadyRevisionName: 'scanner-ready-001',
+              conditions: [{ type: 'Ready', status: 'True' }],
+            }
+          : { traffic: [{ revisionName: 'ready-revision', percent: 100 }] },
+      }),
+    }),
+    /has no usable pre-release traffic state/,
+  );
+});
+
 test('fails closed when any service is missing or has unusable baseline traffic', async () => {
   await assert.rejects(
     capturePreReleaseSnapshot({
@@ -261,6 +303,94 @@ test('does not claim restoration when an absent-baseline service remains deploye
     STAGING_SERVICES[2].name,
     STAGING_SERVICES[1].name,
   ]);
+});
+
+test('confirms an existing no-traffic baseline without attempting traffic mutation', async () => {
+  const snapshot = baselineSnapshot();
+  snapshot.services.scanner = {
+    serviceName: STAGING_SERVICES[0].name,
+    exists: true,
+    trafficState: 'NO_TRAFFIC',
+    allocation: null,
+  };
+  const restorations = [];
+  const report = await recoverPreReleaseTraffic({
+    snapshot,
+    describeService: async (serviceName) => (
+      serviceName === STAGING_SERVICES[0].name
+        ? {
+            status: {
+              latestCreatedRevisionName: 'candidate',
+              latestReadyRevisionName: 'candidate',
+              conditions: [{ type: 'Ready', status: 'True' }],
+              traffic: [{ revisionName: 'candidate', percent: 0, tag: 'candidate' }],
+            },
+          }
+        : {}
+    ),
+    restore: async (serviceName, allocation) => {
+      restorations.push(serviceName);
+      return copyAllocation(allocation);
+    },
+  });
+
+  assert.equal(report.status, 'FULL_ROLLBACK');
+  assert.equal(
+    report.services.find(({ key }) => key === 'scanner').rollbackOutcome,
+    'NOT_REQUIRED',
+  );
+  assert.deepEqual(restorations, [
+    STAGING_SERVICES[2].name,
+    STAGING_SERVICES[1].name,
+  ]);
+});
+
+test('reports incomplete rollback if promotion adds traffic to a no-traffic baseline', async () => {
+  const snapshot = baselineSnapshot();
+  snapshot.services.scanner = {
+    serviceName: STAGING_SERVICES[0].name,
+    exists: true,
+    trafficState: 'NO_TRAFFIC',
+    allocation: null,
+  };
+  let scannerTraffic = [];
+  const restorations = [];
+
+  await assert.rejects(
+    promoteWithRollback({
+      snapshot,
+      candidates: candidates(),
+      promote: async (serviceName, revisionName) => {
+        if (serviceName === STAGING_SERVICES[1].name) {
+          throw new Error('api promotion failed');
+        }
+        scannerTraffic = [{ revisionName, percent: 100 }];
+        return copyAllocation(scannerTraffic);
+      },
+      describeService: async (serviceName) => ({
+        status: {
+          traffic: serviceName === STAGING_SERVICES[0].name
+            ? scannerTraffic
+            : snapshot.services.api.allocation,
+        },
+      }),
+      restore: async (serviceName, allocation) => {
+        restorations.push(serviceName);
+        return copyAllocation(allocation);
+      },
+    }),
+    (error) => {
+      assert.ok(error instanceof DeploymentRecoveryError);
+      assert.equal(error.report.status, 'PARTIAL_ROLLBACK');
+      assert.equal(
+        error.report.services.find(({ key }) => key === 'scanner').rollbackOutcome,
+        'FAILED',
+      );
+      return true;
+    },
+  );
+
+  assert.deepEqual(restorations, [STAGING_SERVICES[1].name]);
 });
 
 test('cleans only temporary invoker bindings from newly created API and Web services', async () => {
