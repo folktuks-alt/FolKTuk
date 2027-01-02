@@ -1,6 +1,6 @@
 # FolkTuk Staging Deployment and Dependency Plan
 
-**Status:** REPOSITORY IMPLEMENTATION COMPLETE — NOT AUTHORIZED FOR EXECUTION
+**Status:** REPOSITORY IMPLEMENTATION COMPLETE — CONTROLLED STAGING RETRY APPROVED; SCANNER MEMORY CHANGE PENDING REVIEW
 
 ## Preconditions
 
@@ -200,13 +200,13 @@ Scanner:
 - Region `europe-west2`.
 - Proposed service `folktuk-media-scanner-staging`, runtime identity
   `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`.
-- The deployer currently specifies min 0/max 2 instances, concurrency 2,
-  1 vCPU, 1 GiB memory, 30-second request timeout, and port 8080. These are
-  the ST-06-B APPROVED — PROVISIONAL DESIGN ONLY, SUBJECT TO LIVE VALIDATION.
-  They are not live resource measurements or deployment authorization.
-  Startup Freshclam/daemon readiness is separate from individual request
-  timeout; 1 GiB/CPU sufficiency and cold-start/peak-load behavior are not
-  established.
+- The owner approved changing only Scanner memory to 2 GiB for the Staging
+  retry. Retain min 0/max 2 instances, concurrency 2, 1 vCPU, 30-second
+  request timeout and port 8080. PR review and a protected retry remain
+  pending; the live service still has the failed 1 GiB revision. Cloud
+  Logging observed 1,065 MiB during startup, so 2 GiB adequacy, CPU
+  sufficiency and cold-start/peak-load behavior remain unverified. Keep the
+  USD $20/month ceiling unchanged.
 - Deployed with `--no-allow-unauthenticated`, a tagged no-traffic candidate and
   authenticated readiness probe. The repository workflow declares
   `--ingress=all`; live Cloud Run configuration remains unverified.

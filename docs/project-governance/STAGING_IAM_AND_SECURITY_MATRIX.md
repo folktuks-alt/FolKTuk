@@ -475,6 +475,19 @@ Live-verified evidence as of 2026-12-25:
   revision, and no primary traffic allocation. Its service IAM policy had no
   bindings, so the service remains private; API and Web were not created and
   the workflow did not reach its invoker-binding or promotion steps.
+- Deployment run `53308728546` retried through the protected workflow using
+  the corrected Scanner image but failed startup because Cloud Run reported
+  1,065 MiB used against the approved 1,024 MiB limit. Revision
+  `folktuk-media-scanner-staging-00002-gub` remains unready with no traffic.
+  The failed deploy step ended before service-level invoker bindings; a
+  read-only policy check confirms the Scanner service still has no IAM
+  bindings. API and Web deployment steps were skipped and neither service
+  exists. No IAM change was made.
+- The owner has approved a 2 GiB memory limit for the Staging Scanner only,
+  retaining the existing CPU, scale, concurrency, timeout, authentication and
+  signature-coverage settings. The repository change and protected retry are
+  pending; the live service remains at the failed 1 GiB revision. No IAM
+  change or additional permission is authorized or required for this limit.
 
 Google Cloud provider settings now live-verified for WIF identity and trust:
 

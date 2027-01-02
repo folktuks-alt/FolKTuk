@@ -104,12 +104,14 @@ describe('Scanner container verification workflow', () => {
       /if \[\[ "\$scanner_existed" == "true" \]\]; then\s+scanner_traffic_args\+=\(--no-traffic\)\s+fi/,
     );
     expect(scannerDeployment).toContain('--no-allow-unauthenticated');
+    expect(scannerDeployment).toContain('--memory=2Gi');
     expect(scannerDeployment).toContain(
       'serviceAccount:folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
     );
     expect(apiDeployment).toMatch(
       /api_deploy_access_args=\(--no-traffic\)[\s\S]*if \[\[ "\$api_existed" == "false" \]\]; then\s+api_deploy_access_args=\(--no-allow-unauthenticated\)/,
     );
+    expect(apiDeployment).toContain('--memory=1Gi');
     expect(webDeployment).toMatch(
       /web_deploy_access_args=\(--no-traffic\)[\s\S]*if \[\[ "\$web_existed" == "false" \]\]; then\s+web_deploy_access_args=\(--no-allow-unauthenticated\)/,
     );

@@ -42,9 +42,12 @@ The repository has authoritative official public pricing references:
 
 - Scanner minimum instances can dominate Cloud Run cost; scale-to-zero is
   preferred for Staging.
-- The scanner 1 vCPU/1 GiB, max 2, concurrency 2 and scale-to-zero settings are
-  ST-06-B APPROVED — PROVISIONAL DESIGN ONLY, SUBJECT TO LIVE VALIDATION.
-  They are not live resource measurements or cost validation.
+- The Scanner's owner-approved follow-up is 1 vCPU/2 GiB, max 2, concurrency 2
+  and scale-to-zero. Cloud Run startup exceeded the prior 1 GiB limit at
+  1,065 MiB used. The revised memory setting is pending PR review and live
+  verification; its cost impact has not been recalculated from project SKU
+  data. The USD $20/month ceiling remains unchanged and budget alerts are not
+  a hard spending cap.
 - Cold starts, signature downloads/egress, logs and update-frequency cost are
   unmeasured.
 - The 30-second request timeout and 15-second API timeout are separate
