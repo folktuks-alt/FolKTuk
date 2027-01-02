@@ -215,7 +215,7 @@ jobs:
             --max=2 \
             --concurrency=2 \
             --cpu=1 \
-            --memory=1Gi \
+            --memory=2Gi \
             --timeout=30 \
             --port=8080 \
             --format=json
