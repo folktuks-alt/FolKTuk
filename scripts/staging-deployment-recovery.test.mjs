@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DeploymentRecoveryError,
+  StagingServiceNotFoundError,
   STAGING_SERVICES,
   capturePreReleaseSnapshot,
   promoteWithRollback,
@@ -24,6 +25,7 @@ function baselineSnapshot() {
     const revisions = serviceRevisions[service.key];
     services[service.key] = {
       serviceName: service.name,
+      exists: true,
       allocation: revisions.length === 1
         ? [{ revisionName: revisions[0], percent: 100 }]
         : [
@@ -76,6 +78,24 @@ test('captures and validates all service traffic, ignoring only zero-percent tag
     serializeTrafficAllocation(snapshot.services.scanner.allocation),
     'scanner-old-001=65,scanner-old-002=35',
   );
+  assert.doesNotThrow(() => validateTrafficSnapshot(snapshot));
+});
+
+test('captures absent Cloud Run services as valid first-deployment baselines', async () => {
+  const snapshot = await capturePreReleaseSnapshot({
+    describeService: async (name) => {
+      if (name === STAGING_SERVICES[0].name) {
+        throw new StagingServiceNotFoundError(name);
+      }
+      return { status: { traffic: [{ revisionName: 'old-revision', percent: 100 }] } };
+    },
+    capturedAt: '2026-01-01T00:00:00.000Z',
+  });
+
+  assert.equal(snapshot.services.scanner.exists, false);
+  assert.equal(snapshot.services.scanner.allocation, null);
+  assert.equal(snapshot.services.api.exists, true);
+  assert.equal(snapshot.services.web.exists, true);
   assert.doesNotThrow(() => validateTrafficSnapshot(snapshot));
 });
 
@@ -171,6 +191,44 @@ test('each promotion-stage failure restores every attempted service and preserve
       ));
     }
   }
+});
+
+test('does not claim rollback when a promoted service had no previous baseline', async () => {
+  const snapshot = baselineSnapshot();
+  snapshot.services.scanner = {
+    serviceName: STAGING_SERVICES[0].name,
+    exists: false,
+    allocation: null,
+  };
+  const restorations = [];
+
+  await assert.rejects(
+    promoteWithRollback({
+      snapshot,
+      candidates: candidates(),
+      promote: async (serviceName, revisionName) => {
+        if (serviceName === STAGING_SERVICES[1].name) {
+          throw new Error('api promotion failed');
+        }
+        return [{ revisionName, percent: 100 }];
+      },
+      restore: async (serviceName, allocation) => {
+        restorations.push(serviceName);
+        return copyAllocation(allocation);
+      },
+    }),
+    (error) => {
+      assert.ok(error instanceof DeploymentRecoveryError);
+      assert.equal(error.report.status, 'PARTIAL_ROLLBACK');
+      assert.equal(
+        error.report.services.find(({ key }) => key === 'scanner').rollbackOutcome,
+        'NOT_REQUIRED',
+      );
+      return true;
+    },
+  );
+
+  assert.deepEqual(restorations, [STAGING_SERVICES[1].name]);
 });
 
 test('continues restoring other services after each service-specific rollback failure', async () => {

@@ -26,6 +26,13 @@ export class DeploymentRecoveryError extends Error {
   }
 }
 
+export class StagingServiceNotFoundError extends Error {
+  constructor(serviceName) {
+    super(`Staging Cloud Run service ${serviceName} does not exist.`);
+    this.name = 'StagingServiceNotFoundError';
+  }
+}
+
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -133,8 +140,23 @@ export function validateTrafficSnapshot(snapshot, services = STAGING_SERVICES) {
     if (!entry || entry.serviceName !== service.name) {
       throw new Error(`Pre-release traffic snapshot does not match ${service.name}.`);
     }
+    if (entry.exists === false) {
+      if (entry.allocation !== null) {
+        throw new Error(`${service.name} absent baseline has an invalid allocation.`);
+      }
+      validatedServices[service.key] = {
+        serviceName: service.name,
+        exists: false,
+        allocation: null,
+      };
+      continue;
+    }
+    if (entry.exists !== true) {
+      throw new Error(`${service.name} baseline is missing its existence state.`);
+    }
     validatedServices[service.key] = {
       serviceName: service.name,
+      exists: true,
       allocation: validateTrafficAllocation(
         entry.allocation,
         `${service.name} pre-release state`,
@@ -168,12 +190,21 @@ export async function capturePreReleaseSnapshot({
     try {
       resource = await describeService(service.name);
     } catch (error) {
+      if (error instanceof StagingServiceNotFoundError) {
+        snapshot.services[service.key] = {
+          serviceName: service.name,
+          exists: false,
+          allocation: null,
+        };
+        continue;
+      }
       throw new Error(
         `Could not capture pre-release traffic for ${service.name}: ${errorMessage(error)}`,
       );
     }
     snapshot.services[service.key] = {
       serviceName: service.name,
+      exists: true,
       allocation: extractTrafficAllocation(resource, service.name),
     };
   }
@@ -228,7 +259,14 @@ function validateCandidates(candidates, services) {
 
 function rollbackStatus(results) {
   const restored = results.filter((result) => result.rollbackOutcome === 'RESTORED').length;
-  const failed = results.filter((result) => result.rollbackOutcome === 'FAILED').length;
+  const failed = results.filter(
+    (result) =>
+      result.rollbackOutcome === 'FAILED' ||
+      (
+        result.rollbackOutcome === 'NOT_REQUIRED' &&
+        result.promotionOutcome !== 'NOT_ATTEMPTED'
+      ),
+  ).length;
   if (failed === 0) return 'FULL_ROLLBACK';
   return restored === 0 ? 'ROLLBACK_FAILED' : 'PARTIAL_ROLLBACK';
 }
@@ -270,7 +308,17 @@ async function restoreServices({
   const keys = new Set(keysToRestore);
   for (const service of [...services].reverse()) {
     if (!keys.has(service.key)) continue;
-    const previous = snapshot.services[service.key].allocation;
+    const baseline = snapshot.services[service.key];
+    if (baseline.exists === false) {
+      results.push({
+        key: service.key,
+        attemptedAction: 'No pre-existing service; no traffic restoration required.',
+        promotionOutcome: promotionResults.get(service.key) ?? 'NOT_ATTEMPTED',
+        rollbackOutcome: 'NOT_REQUIRED',
+      });
+      continue;
+    }
+    const previous = baseline.allocation;
     const result = {
       key: service.key,
       attemptedAction: `Restore ${serializeTrafficAllocation(previous)}`,
@@ -428,9 +476,11 @@ export function formatRecoveryReport(report) {
     '|---|---|---|---|---|',
   ];
   for (const service of report.services) {
-    const allocation = service.intendedPreviousAllocation
-      .map(({ revisionName, percent }) => `${revisionName}=${percent}%`)
-      .join(', ');
+    const allocation = service.intendedPreviousAllocation === null
+      ? 'Service absent'
+      : service.intendedPreviousAllocation
+          .map(({ revisionName, percent }) => `${revisionName}=${percent}%`)
+          .join(', ');
     const escaped = (value) => String(value).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
     const outcome = service.rollbackOutcome === 'FAILED'
       ? `FAILED: ${service.rollbackError ?? 'No restoration confirmation.'}`
@@ -486,9 +536,22 @@ function runGcloud(args) {
   try {
     return execFileSync('gcloud', args, {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (error) {
+    const stderr = typeof error?.stderr === 'string'
+      ? error.stderr
+      : Buffer.isBuffer(error?.stderr)
+        ? error.stderr.toString('utf8')
+        : '';
+    if (
+      args[0] === 'run' &&
+      args[1] === 'services' &&
+      args[2] === 'describe' &&
+      /Cannot find service|not found/i.test(stderr)
+    ) {
+      throw new StagingServiceNotFoundError(args[3]);
+    }
     const code = Number.isInteger(error?.status) ? ` (exit ${error.status})` : '';
     throw new Error(`gcloud ${args.slice(0, 3).join(' ')} failed${code}.`);
   }
