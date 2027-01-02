@@ -196,6 +196,12 @@ jobs:
           SCANNER_IMAGE: ${{ inputs.scanner_image_digest }}
         run: |
           set -euo pipefail
+          scanner_existed="$(node scripts/staging-deployment-recovery.mjs exists \
+            "$RUNNER_TEMP/staging-traffic-before.json" scanner)"
+          scanner_traffic_args=()
+          if [[ "$scanner_existed" == "true" ]]; then
+            scanner_traffic_args+=(--no-traffic)
+          fi
           gcloud run deploy folktuk-media-scanner-staging \
             --project=project-b34c4fa4-3cc5-4cf6-95b \
             --region=europe-west2 \
@@ -203,7 +209,7 @@ jobs:
             --service-account=folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com \
             --ingress=all \
             --no-allow-unauthenticated \
-            --no-traffic \
+            "${scanner_traffic_args[@]}" \
             --tag=staging-candidate \
             --min=0 \
             --max=2 \
@@ -213,6 +219,16 @@ jobs:
             --timeout=30 \
             --port=8080 \
             --format=json
+          for invoker in \
+            "serviceAccount:folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com" \
+            "serviceAccount:folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com"; do
+            gcloud run services add-iam-policy-binding folktuk-media-scanner-staging \
+              --project=project-b34c4fa4-3cc5-4cf6-95b \
+              --region=europe-west2 \
+              --member="$invoker" \
+              --role=roles/run.invoker \
+              --quiet
+          done
           scanner_candidate_url="$(gcloud run services describe folktuk-media-scanner-staging \
             --project=project-b34c4fa4-3cc5-4cf6-95b \
             --region=europe-west2 \
@@ -243,7 +259,7 @@ jobs:
           if ! curl --fail --silent --show-error --retry 5 --retry-delay 2 \
             --header "Authorization: Bearer $token" \
             "$scanner_candidate_url/health" >/dev/null; then
-            echo "::error::Scanner candidate readiness failed; existing service traffic was left unchanged."
+            echo "::error::Scanner candidate readiness failed; service traffic was not promoted."
             exit 1
           fi
           revision="$(gcloud run services describe folktuk-media-scanner-staging \
@@ -269,13 +285,18 @@ jobs:
           SCANNER_URL: ${{ steps.deploy-scanner.outputs.url }}
         run: |
           set -euo pipefail
+          api_existed="$(node scripts/staging-deployment-recovery.mjs exists \
+            "$RUNNER_TEMP/staging-traffic-before.json" api)"
+          api_deploy_access_args=(--no-traffic)
+          if [[ "$api_existed" == "false" ]]; then
+            api_deploy_access_args=(--no-allow-unauthenticated)
+          fi
           gcloud run deploy folktuk-api-staging \
             --project=project-b34c4fa4-3cc5-4cf6-95b \
             --region=europe-west2 \
             --image="$API_IMAGE_DIGEST" \
             --service-account=folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com \
-            --allow-unauthenticated \
-            --no-traffic \
+            "${api_deploy_access_args[@]}" \
             --tag=staging-candidate \
             --min=0 \
             --max=3 \
@@ -287,6 +308,14 @@ jobs:
             --set-env-vars="APP_ENV=staging,MFA_RATE_LIMIT_MAX_ATTEMPTS=5,MFA_TOTP_ACTIVE_KEY_VERSION=$MFA_TOTP_ACTIVE_KEY_VERSION,WEB_APP_URL=$WEB_APP_URL,STAGING_COOKIE_SITE=folktuk.com,GCP_PROJECT_ID=project-b34c4fa4-3cc5-4cf6-95b,GCS_QUARANTINE_BUCKET=folktuk-staging-media-quarantine,GCS_APPROVED_BUCKET=folktuk-staging-media-approved,GCS_SIGNED_URL_EXPIRY_SECONDS=300,PUBSUB_MEDIA_SUBSCRIPTION=folktuk-staging-media-processing,MEDIA_SCANNER_URL=$SCANNER_URL,MEDIA_SCANNER_AUDIENCE=$SCANNER_URL,MEDIA_SCANNER_TIMEOUT_MS=15000" \
             --set-secrets="STAGING_DATABASE_URL=folktuk-staging-database-url:latest,JWT_SECRET=folktuk-staging-jwt-secret:latest,MFA_TOTP_KEYRING_JSON=folktuk-staging-mfa-keyring:latest" \
             --format=json
+          if [[ "$api_existed" == "false" ]]; then
+            gcloud run services add-iam-policy-binding folktuk-api-staging \
+              --project=project-b34c4fa4-3cc5-4cf6-95b \
+              --region=europe-west2 \
+              --member="serviceAccount:folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com" \
+              --role=roles/run.invoker \
+              --quiet
+          fi
           api_candidate_url="$(gcloud run services describe folktuk-api-staging \
             --project=project-b34c4fa4-3cc5-4cf6-95b \
             --region=europe-west2 \
@@ -308,16 +337,20 @@ jobs:
               });
             ')"
           test -n "$api_candidate_url"
-          if ! curl --fail --silent --show-error --retry 5 --retry-delay 2 \
-            "$api_candidate_url/health/ready" >/dev/null; then
-            echo "::error::API candidate readiness failed; existing service traffic was left unchanged."
-            exit 1
-          fi
           api_url="$(gcloud run services describe folktuk-api-staging \
             --project=project-b34c4fa4-3cc5-4cf6-95b \
             --region=europe-west2 \
             --format='value(status.url)')"
           test -n "$api_url"
+          api_curl_args=(--fail --silent --show-error --retry 5 --retry-delay 2)
+          if [[ "$api_existed" == "false" ]]; then
+            api_token="$(gcloud auth print-identity-token --audiences="$api_url")"
+            api_curl_args+=(--header "Authorization: Bearer $api_token")
+          fi
+          if ! curl "${api_curl_args[@]}" "$api_candidate_url/health/ready" >/dev/null; then
+            echo "::error::API candidate readiness failed; service traffic was not promoted."
+            exit 1
+          fi
           case "$NEXT_PUBLIC_API_URL" in
             https://*) ;;
             *) echo "::error::NEXT_PUBLIC_API_URL must be an HTTPS origin."; exit 1 ;;
@@ -342,13 +375,18 @@ jobs:
           WEB_IMAGE_DIGEST: ${{ inputs.web_image_digest }}
         run: |
           set -euo pipefail
+          web_existed="$(node scripts/staging-deployment-recovery.mjs exists \
+            "$RUNNER_TEMP/staging-traffic-before.json" web)"
+          web_deploy_access_args=(--no-traffic)
+          if [[ "$web_existed" == "false" ]]; then
+            web_deploy_access_args=(--no-allow-unauthenticated)
+          fi
           gcloud run deploy folktuk-web-staging \
             --project=project-b34c4fa4-3cc5-4cf6-95b \
             --region=europe-west2 \
             --image="$WEB_IMAGE_DIGEST" \
             --service-account=folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com \
-            --allow-unauthenticated \
-            --no-traffic \
+            "${web_deploy_access_args[@]}" \
             --tag=staging-candidate \
             --min=0 \
             --max=3 \
@@ -359,6 +397,14 @@ jobs:
             --port=3001 \
             --set-env-vars="PORT=3001" \
             --format=json
+          if [[ "$web_existed" == "false" ]]; then
+            gcloud run services add-iam-policy-binding folktuk-web-staging \
+              --project=project-b34c4fa4-3cc5-4cf6-95b \
+              --region=europe-west2 \
+              --member="serviceAccount:folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com" \
+              --role=roles/run.invoker \
+              --quiet
+          fi
           web_candidate_url="$(gcloud run services describe folktuk-web-staging \
             --project=project-b34c4fa4-3cc5-4cf6-95b \
             --region=europe-west2 \
@@ -380,9 +426,18 @@ jobs:
               });
             ')"
           test -n "$web_candidate_url"
-          if ! curl --fail --silent --show-error --retry 5 --retry-delay 2 \
-            "$web_candidate_url/" >/dev/null; then
-            echo "::error::Web candidate readiness failed; existing service traffic was left unchanged."
+          web_url="$(gcloud run services describe folktuk-web-staging \
+            --project=project-b34c4fa4-3cc5-4cf6-95b \
+            --region=europe-west2 \
+            --format='value(status.url)')"
+          test -n "$web_url"
+          web_curl_args=(--fail --silent --show-error --retry 5 --retry-delay 2)
+          if [[ "$web_existed" == "false" ]]; then
+            web_token="$(gcloud auth print-identity-token --audiences="$web_url")"
+            web_curl_args+=(--header "Authorization: Bearer $web_token")
+          fi
+          if ! curl "${web_curl_args[@]}" "$web_candidate_url/" >/dev/null; then
+            echo "::error::Web candidate readiness failed; service traffic was not promoted."
             exit 1
           fi
           revision="$(gcloud run services describe folktuk-web-staging \
@@ -419,6 +474,43 @@ jobs:
             "$SCANNER_REVISION" \
             "$API_REVISION" \
             "$WEB_REVISION"
+
+      - name: Enable public access for newly created API and Web services
+        shell: bash
+        run: |
+          set -euo pipefail
+          api_existed="$(node scripts/staging-deployment-recovery.mjs exists \
+            "$RUNNER_TEMP/staging-traffic-before.json" api)"
+          if [[ "$api_existed" == "false" ]]; then
+            gcloud run services add-iam-policy-binding folktuk-api-staging \
+              --project=project-b34c4fa4-3cc5-4cf6-95b \
+              --region=europe-west2 \
+              --member=allUsers \
+              --role=roles/run.invoker \
+              --quiet
+            gcloud run services remove-iam-policy-binding folktuk-api-staging \
+              --project=project-b34c4fa4-3cc5-4cf6-95b \
+              --region=europe-west2 \
+              --member="serviceAccount:folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com" \
+              --role=roles/run.invoker \
+              --quiet
+          fi
+          web_existed="$(node scripts/staging-deployment-recovery.mjs exists \
+            "$RUNNER_TEMP/staging-traffic-before.json" web)"
+          if [[ "$web_existed" == "false" ]]; then
+            gcloud run services add-iam-policy-binding folktuk-web-staging \
+              --project=project-b34c4fa4-3cc5-4cf6-95b \
+              --region=europe-west2 \
+              --member=allUsers \
+              --role=roles/run.invoker \
+              --quiet
+            gcloud run services remove-iam-policy-binding folktuk-web-staging \
+              --project=project-b34c4fa4-3cc5-4cf6-95b \
+              --region=europe-west2 \
+              --member="serviceAccount:folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com" \
+              --role=roles/run.invoker \
+              --quiet
+          fi
 
       - name: Mark Staging release complete
         id: release-complete

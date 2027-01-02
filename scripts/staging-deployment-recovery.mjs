@@ -14,6 +14,8 @@ const SNAPSHOT_VERSION = 1;
 const REVISION_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const projectId = 'project-b34c4fa4-3cc5-4cf6-95b';
 const region = 'europe-west2';
+const deployerMember =
+  'serviceAccount:folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com';
 
 export class DeploymentRecoveryError extends Error {
   constructor(report) {
@@ -171,6 +173,14 @@ export function validateTrafficSnapshot(snapshot, services = STAGING_SERVICES) {
   };
 }
 
+export function serviceExistsInSnapshot(snapshot, serviceKey, services = STAGING_SERVICES) {
+  const validated = validateTrafficSnapshot(snapshot, services);
+  if (!Object.hasOwn(validated.services, serviceKey)) {
+    throw new Error(`Pre-release traffic snapshot has no service key ${serviceKey}.`);
+  }
+  return validated.services[serviceKey].exists;
+}
+
 export async function capturePreReleaseSnapshot({
   describeService,
   services = STAGING_SERVICES,
@@ -302,6 +312,7 @@ async function restoreServices({
   restore,
   keysToRestore,
   promotionResults = new Map(),
+  describeService,
   originalDeploymentError,
 }) {
   const results = [];
@@ -310,11 +321,35 @@ async function restoreServices({
     if (!keys.has(service.key)) continue;
     const baseline = snapshot.services[service.key];
     if (baseline.exists === false) {
+      const promotionOutcome =
+        promotionResults.get(service.key) ?? 'NOT_ATTEMPTED';
+      let serviceStillExists = promotionOutcome !== 'NOT_ATTEMPTED';
+      let describeError;
+      if (typeof describeService === 'function') {
+        try {
+          await describeService(service.name);
+          serviceStillExists = true;
+        } catch (error) {
+          if (error instanceof StagingServiceNotFoundError) {
+            serviceStillExists = false;
+          } else {
+            serviceStillExists = true;
+            describeError = errorMessage(error);
+          }
+        }
+      }
       results.push({
         key: service.key,
-        attemptedAction: 'No pre-existing service; no traffic restoration required.',
-        promotionOutcome: promotionResults.get(service.key) ?? 'NOT_ATTEMPTED',
-        rollbackOutcome: 'NOT_REQUIRED',
+        attemptedAction: serviceStillExists
+          ? 'Keep the new service private; no previous allocation exists to restore.'
+          : 'No pre-existing service remains; no traffic restoration required.',
+        promotionOutcome,
+        rollbackOutcome: serviceStillExists ? 'FAILED' : 'NOT_REQUIRED',
+        rollbackError: describeError ?? (
+          serviceStillExists
+            ? 'The newly created service remains because no previous traffic allocation exists.'
+            : undefined
+        ),
       });
       continue;
     }
@@ -350,6 +385,7 @@ export async function promoteWithRollback({
   candidates,
   promote,
   restore,
+  describeService,
   services = STAGING_SERVICES,
   onRecoveryReport,
 } = {}) {
@@ -390,6 +426,7 @@ export async function promoteWithRollback({
         restore,
         keysToRestore: attemptedServices.map(({ key }) => key),
         promotionResults,
+        describeService,
         originalDeploymentError,
       });
       if (typeof onRecoveryReport === 'function') {
@@ -414,6 +451,7 @@ export async function promoteWithRollback({
 export async function recoverPreReleaseTraffic({
   snapshot,
   restore,
+  describeService,
   services = STAGING_SERVICES,
   onRecoveryReport,
 } = {}) {
@@ -426,6 +464,7 @@ export async function recoverPreReleaseTraffic({
     services,
     restore,
     keysToRestore: services.map(({ key }) => key),
+    describeService,
     originalDeploymentError: 'The release did not reach its completion checkpoint.',
   });
   if (typeof onRecoveryReport === 'function') {
@@ -436,6 +475,71 @@ export async function recoverPreReleaseTraffic({
     }
   }
   return report;
+}
+
+export async function cleanupPrivateFirstDeploymentAccess({
+  snapshot,
+  describeService,
+  getIamPolicy,
+  removeInvokerBinding,
+  services = STAGING_SERVICES,
+} = {}) {
+  const baseline = validateTrafficSnapshot(snapshot, services);
+  if (
+    typeof describeService !== 'function' ||
+    typeof getIamPolicy !== 'function' ||
+    typeof removeInvokerBinding !== 'function'
+  ) {
+    throw new Error('Service description and IAM cleanup operations are required.');
+  }
+
+  const cleanup = { removedBindings: [], errors: [] };
+  for (const serviceKey of ['api', 'web']) {
+    const service = services.find(({ key }) => key === serviceKey);
+    if (!service || baseline.services[serviceKey].exists) continue;
+
+    try {
+      await describeService(service.name);
+    } catch (error) {
+      if (error instanceof StagingServiceNotFoundError) continue;
+      cleanup.errors.push(`${service.name}: ${errorMessage(error)}`);
+      continue;
+    }
+
+    let policy;
+    try {
+      policy = await getIamPolicy(service.name);
+      if (
+        !policy ||
+        typeof policy !== 'object' ||
+        (policy.bindings !== undefined && !Array.isArray(policy.bindings))
+      ) {
+        throw new Error('Service IAM policy is invalid.');
+      }
+    } catch (error) {
+      cleanup.errors.push(`${service.name}: ${errorMessage(error)}`);
+      continue;
+    }
+
+    for (const member of ['allUsers', deployerMember]) {
+      const hasInvokerBinding = (policy.bindings ?? []).some(
+        (binding) =>
+          binding?.role === 'roles/run.invoker' &&
+          Array.isArray(binding.members) &&
+          binding.members.includes(member),
+      );
+      if (!hasInvokerBinding) continue;
+      try {
+        await removeInvokerBinding(service.name, member);
+        cleanup.removedBindings.push({ serviceName: service.name, member });
+      } catch (error) {
+        cleanup.errors.push(
+          `${service.name} (${member}): ${errorMessage(error)}`,
+        );
+      }
+    }
+  }
+  return cleanup;
 }
 
 export async function verifyCandidateTraffic({
@@ -490,6 +594,19 @@ export function formatRecoveryReport(report) {
       `${escaped(service.attemptedAction)} | ${escaped(service.promotionOutcome)} | ` +
       `${escaped(outcome)} |`,
     );
+  }
+  if (report.privateFirstDeploymentAccess) {
+    const cleanup = report.privateFirstDeploymentAccess;
+    lines.push(
+      `- First-deployment access cleanup: ${cleanup.errors.length === 0 ? 'complete' : 'incomplete'}`,
+    );
+    for (const binding of cleanup.removedBindings) {
+      lines.push(`  - Removed ${binding.member} from ${binding.serviceName}.`);
+    }
+    for (const error of cleanup.errors) {
+      lines.push(`  - Cleanup failed: ${error}`);
+    }
+    lines.push('');
   }
   lines.push('');
   if (report.status !== 'FULL_ROLLBACK') {
@@ -574,6 +691,37 @@ function describeService(serviceName) {
   }
 }
 
+function getServiceIamPolicy(serviceName) {
+  const output = runGcloud([
+    'run',
+    'services',
+    'get-iam-policy',
+    serviceName,
+    `--project=${projectId}`,
+    `--region=${region}`,
+    '--format=json',
+  ]);
+  try {
+    return JSON.parse(output);
+  } catch {
+    throw new Error(`gcloud returned invalid IAM policy data for ${serviceName}.`);
+  }
+}
+
+function removeServiceInvokerBinding(serviceName, member) {
+  runGcloud([
+    'run',
+    'services',
+    'remove-iam-policy-binding',
+    serviceName,
+    `--project=${projectId}`,
+    `--region=${region}`,
+    '--role=roles/run.invoker',
+    `--member=${member}`,
+    '--quiet',
+  ]);
+}
+
 function setTraffic(serviceName, allocation) {
   runGcloud([
     'run',
@@ -612,6 +760,16 @@ async function main([command, ...args]) {
     return;
   }
 
+  if (command === 'exists') {
+    const [snapshotPath, serviceKey] = args;
+    if (!snapshotPath || !serviceKey) {
+      throw new Error('Snapshot path and service key are required.');
+    }
+    const snapshot = await readSnapshot(snapshotPath);
+    process.stdout.write(`${serviceExistsInSnapshot(snapshot, serviceKey)}\n`);
+    return;
+  }
+
   if (command === 'promote') {
     const [snapshotPath, scannerRevision, apiRevision, webRevision] = args;
     if (!snapshotPath || !scannerRevision || !apiRevision || !webRevision) {
@@ -629,6 +787,7 @@ async function main([command, ...args]) {
         promote: (serviceName, revisionName) =>
           setTraffic(serviceName, [{ revisionName, percent: 100 }]),
         restore: setTraffic,
+        describeService,
         onRecoveryReport: reportToGitHub,
       });
       process.stdout.write(
@@ -652,8 +811,22 @@ async function main([command, ...args]) {
     const report = await recoverPreReleaseTraffic({
       snapshot,
       restore: setTraffic,
-      onRecoveryReport: reportToGitHub,
+      describeService,
     });
+    const privateFirstDeploymentAccess = await cleanupPrivateFirstDeploymentAccess({
+      snapshot,
+      describeService,
+      getIamPolicy: getServiceIamPolicy,
+      removeInvokerBinding: removeServiceInvokerBinding,
+    });
+    report.privateFirstDeploymentAccess = privateFirstDeploymentAccess;
+    if (privateFirstDeploymentAccess.errors.length > 0) {
+      const restoredAny = report.services.some(
+        ({ rollbackOutcome }) => rollbackOutcome === 'RESTORED',
+      );
+      report.status = restoredAny ? 'PARTIAL_ROLLBACK' : 'ROLLBACK_FAILED';
+    }
+    await reportToGitHub(report);
     if (report.status !== 'FULL_ROLLBACK') process.exitCode = 1;
     return;
   }
@@ -675,7 +848,7 @@ async function main([command, ...args]) {
     return;
   }
 
-  throw new Error('Expected command: capture, promote, recover, or verify.');
+  throw new Error('Expected command: capture, exists, promote, recover, or verify.');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -46,13 +46,23 @@ secrets, buckets, Pub/Sub resources or databases. It does not run migrations.
 The repository now includes a maintained ClamAV scanner container at
 `services/clamav-scanner/` with `/health` and `/scan` on port 8080. The
 publisher builds and pushes the immutable scanner image digest. Before
-candidate deployment, the deployer captures and validates all three pre-release
-traffic allocations. It then creates tagged no-primary-traffic candidates for
-Scanner, API and Web and probes each candidate. Only after all readiness checks
-pass does it promote traffic in the established Scanner, then API, then Web
-order.
+candidate deployment, the deployer captures and validates each existing
+service's pre-release traffic allocation and records absent services
+explicitly. Cloud Run does not accept `--no-traffic` when creating a service,
+so the first revision receives Cloud Run's initial traffic allocation. The
+workflow creates first-time services privately, grants only the exact
+authenticated readiness/runtime invokers, and probes tagged candidates.
+First-time API and Web services remain private until scanner, API and Web
+readiness and candidate traffic verification pass; only then does the workflow
+enable their already-approved public access and remove temporary deployer
+invocation. Existing services continue to receive tagged `--no-traffic`
+candidates. Traffic promotion remains Scanner, then API, then Web.
+
 The previous revision and any split allocation remain available for
-compensating rollback.
+compensating rollback. A service absent from the baseline cannot have a prior
+allocation restored or be deleted by recovery; recovery keeps a newly created
+API/Web service private and removes any public or temporary deployer invoker
+binding. It reports incomplete recovery if a new service remains.
 
 The promotion helper records each attempted promotion before invoking
 `gcloud`, verifies the observed allocation after each change, and on failure
@@ -89,14 +99,21 @@ previous revision is deleted.
     values in source or build arguments.
 11. Build and publish immutable API/Web/scanner images through the existing
     publisher workflow.
-12. Deploy the scanner Cloud Run candidate with no primary traffic and verify
-    authenticated health and signature/daemon readiness.
-13. Deploy the API candidate with no primary traffic and verify readiness plus
-    the built Web API-origin configuration.
-14. Deploy the Web candidate with no primary traffic and verify its response.
-15. After all three readiness checks pass, promote Scanner, API, then Web;
-    verify each allocation and use the captured baseline for compensating
-    rollback if any promotion fails.
+12. Deploy Scanner with the exact scanner runtime identity. For first creation,
+    omit unsupported `--no-traffic`, keep the service private, and grant
+    `roles/run.invoker` only to the deployer health probe and API runtime.
+    Verify authenticated health and signature/daemon readiness.
+13. Deploy API with its runtime identity. For first creation, keep the service
+    private, temporarily grant deployer invocation for authenticated readiness,
+    and verify readiness plus the built Web API-origin configuration.
+14. Deploy Web with its runtime identity. For first creation, keep the service
+    private, temporarily grant deployer invocation, and verify its authenticated
+    response.
+15. Promote Scanner, API, then Web only after all readiness checks pass;
+    verify each allocation. Then enable the already-approved public API/Web
+    invoker bindings for first-time services and remove temporary deployer
+    invokers. On failure, restore existing service allocations and keep
+    first-time API/Web services private.
 16. Apply the proposed media migration only after disposable rehearsal and
     separate target authorization.
 17. Run live smoke tests for health, upload initiation, quarantine, scan,

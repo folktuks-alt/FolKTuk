@@ -278,6 +278,23 @@ ST-11 remains blocked for owner deployment approval by external evidence:
   recovery if such a service was already promoted; it never claims full
   rollback in that case. Focused recovery tests pass 10/10 and the Staging
   workflow contract passes 3/3.
+- Approved deployment run `53298311338` reached scanner creation and failed at
+  `gcloud run deploy` because Cloud Run rejects `--no-traffic` for a new
+  service. No services were created; API and Web steps were skipped. Cloud Run
+  requires the first revision to receive its initial traffic allocation. An
+  unmerged local correction keeps first-time Scanner/API/Web services private
+  during authenticated health checks, configures only exact service-level
+  invokers, and enables the existing public API/Web access only after all
+  candidates pass readiness and traffic verification. Failure recovery removes
+  public/temporary invoker bindings from first-time API/Web services and
+  reports when a newly created service has no baseline allocation to restore.
+  Recovery tests pass 12/12, workflow contract tests pass 4/4, API build and
+  `git diff --check` pass. The correction has not been published or deployed.
+- The authorized read-only permission `run.services.getIamPolicy` was added
+  to the existing `folktuk_staging_service_deployer` custom role. That
+  project-level custom-role binding remains limited to the Staging deployer
+  service account; no invocation or policy-mutation permission was added by
+  this role update.
 
 ### Consolidated external ST-11 authorization package
 
@@ -299,7 +316,10 @@ External deployment approval must cover the following exact sequence:
 5. Apply scanner/API invoker permissions and exact runtime/platform IAM.
    The deployer custom role
    `projects/project-b34c4fa4-3cc5-4cf6-95b/roles/folktuk_staging_service_deployer`
-   contains only Cloud Run create/get/update/IAM-policy/operation permissions.
+   contains only Cloud Run create/get/getIamPolicy/update/setIamPolicy and
+   operation-get permissions. The additional project-level policy-read
+   permission is read-only; the custom role remains bound only to the Staging
+   deployer.
    `roles/iam.serviceAccountOpenIdTokenCreator` is self-bound on the deployer
    service-account resource only.
 6. Create Cloud Run domain mappings and add the exact Cloud Run-generated

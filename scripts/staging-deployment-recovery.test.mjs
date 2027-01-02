@@ -5,8 +5,10 @@ import {
   StagingServiceNotFoundError,
   STAGING_SERVICES,
   capturePreReleaseSnapshot,
+  cleanupPrivateFirstDeploymentAccess,
   promoteWithRollback,
   recoverPreReleaseTraffic,
+  serviceExistsInSnapshot,
   serializeTrafficAllocation,
   sameTrafficAllocation,
   validateTrafficSnapshot,
@@ -94,6 +96,8 @@ test('captures absent Cloud Run services as valid first-deployment baselines', a
 
   assert.equal(snapshot.services.scanner.exists, false);
   assert.equal(snapshot.services.scanner.allocation, null);
+  assert.equal(serviceExistsInSnapshot(snapshot, 'scanner'), false);
+  assert.equal(serviceExistsInSnapshot(snapshot, 'api'), true);
   assert.equal(snapshot.services.api.exists, true);
   assert.equal(snapshot.services.web.exists, true);
   assert.doesNotThrow(() => validateTrafficSnapshot(snapshot));
@@ -222,13 +226,84 @@ test('does not claim rollback when a promoted service had no previous baseline',
       assert.equal(error.report.status, 'PARTIAL_ROLLBACK');
       assert.equal(
         error.report.services.find(({ key }) => key === 'scanner').rollbackOutcome,
-        'NOT_REQUIRED',
+        'FAILED',
       );
       return true;
     },
   );
 
   assert.deepEqual(restorations, [STAGING_SERVICES[1].name]);
+});
+
+test('does not claim restoration when an absent-baseline service remains deployed', async () => {
+  const snapshot = baselineSnapshot();
+  snapshot.services.scanner = {
+    serviceName: STAGING_SERVICES[0].name,
+    exists: false,
+    allocation: null,
+  };
+  const restorations = [];
+  const report = await recoverPreReleaseTraffic({
+    snapshot,
+    describeService: async () => ({ status: { traffic: [] } }),
+    restore: async (serviceName, allocation) => {
+      restorations.push(serviceName);
+      return copyAllocation(allocation);
+    },
+  });
+
+  assert.equal(report.status, 'PARTIAL_ROLLBACK');
+  assert.equal(
+    report.services.find(({ key }) => key === 'scanner').rollbackOutcome,
+    'FAILED',
+  );
+  assert.deepEqual(restorations, [
+    STAGING_SERVICES[2].name,
+    STAGING_SERVICES[1].name,
+  ]);
+});
+
+test('cleans only temporary invoker bindings from newly created API and Web services', async () => {
+  const snapshot = baselineSnapshot();
+  snapshot.services.api = {
+    serviceName: STAGING_SERVICES[1].name,
+    exists: false,
+    allocation: null,
+  };
+  snapshot.services.web = {
+    serviceName: STAGING_SERVICES[2].name,
+    exists: false,
+    allocation: null,
+  };
+  const removed = [];
+  const report = await cleanupPrivateFirstDeploymentAccess({
+    snapshot,
+    describeService: async () => ({}),
+    getIamPolicy: async (serviceName) => ({
+      bindings: [
+        {
+          role: 'roles/run.invoker',
+          members: serviceName === STAGING_SERVICES[1].name
+            ? [
+                'allUsers',
+                'serviceAccount:folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+              ]
+            : [
+                'serviceAccount:folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+              ],
+        },
+      ],
+    }),
+    removeInvokerBinding: async (serviceName, member) => {
+      removed.push({ serviceName, member });
+    },
+  });
+
+  assert.equal(report.errors.length, 0);
+  assert.equal(report.removedBindings.length, 3);
+  assert.deepEqual(removed, report.removedBindings);
+  assert.ok(removed.every(({ serviceName }) =>
+    [STAGING_SERVICES[1].name, STAGING_SERVICES[2].name].includes(serviceName)));
 });
 
 test('continues restoring other services after each service-specific rollback failure', async () => {
