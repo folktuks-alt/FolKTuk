@@ -1,6 +1,6 @@
 # FolkTuk Staging IAM and Security Matrix
 
-**Status:** ST-05 APPROVED IN PRINCIPLE — SUBJECT TO LIVE VERIFICATION; NO IAM CHANGES APPLIED
+**Status:** ST-05 PARTIALLY PROVISIONED — selected Staging identities and bindings live-verified; Cloud Run service invokers pending service creation
 
 The owner approved this least-privilege model in principle on 2026-12-21.
 Approval covers the proposed identity separation, permissions, scopes,
@@ -74,8 +74,9 @@ applicable, but agent existence and grants are unverified.
 | Artifact Registry publisher | `roles/artifactregistry.writer` | Exact `europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging` repository | Required to push the three image tags and capture digests; no Cloud Run deploy permission | `staging-publisher.yml` uses Docker login and `docker push`; no Cloud Run, runtime, bucket, Pub/Sub or database operation |
 | Cloud Run service agent | `roles/artifactregistry.reader`, only if the existing same-project service-agent access is insufficient | Exact `folktuk-staging` Artifact Registry repository | Conditional image-pull access for Cloud Run; never grant this role to the deployer based only on `gcloud run deploy` | Deployment supplies image digests, but the platform pull principal and live Artifact Registry grants are not represented in repository configuration |
 | Cloud Run deployer | Proposed custom role `projects/project-b34c4fa4-3cc5-4cf6-95b/roles/folktuk_staging_service_deployer`: `run.services.get`, `run.services.update` | Exact API, Web and scanner Cloud Run services, individually where service-level IAM is supported | Required for service descriptions, `gcloud run deploy` updates and `update-traffic` | `staging-deployer.yml`; live permission evaluation and supported resource binding scope are unverified |
-| Cloud Run deployer | `run.services.setIamPolicy` | API and Web Cloud Run service resources only | Required by the workflow's `--allow-unauthenticated` flags; not a Web runtime permission | Public API/Web service policy operation in `staging-deployer.yml` |
-| Cloud Run deployer | `roles/run.invoker` | Exact private scanner Cloud Run service | Required for the deployer's tagged scanner readiness probe | Workflow calls `gcloud auth print-identity-token` then authenticated `curl` to scanner `/health` |
+| Cloud Run deployer | `run.services.getIamPolicy` | Project-level custom-role permission in the Staging project; read-only access to Cloud Run service IAM policies in that project | Required to inspect current service policy before adding/removing exact service-level invoker bindings without replacing unrelated members | Added to the existing custom role on 2027-01-02; its project-level binding remains limited to the Staging deployer service account |
+| Cloud Run deployer | `run.services.setIamPolicy` | API, Web and scanner Cloud Run service resources only | Required to grant scanner/API/Web readiness invokers and the existing public API/Web invoker behavior; not a runtime permission | Exact service-level policy operations in `staging-deployer.yml` |
+| Cloud Run deployer | `roles/run.invoker` | Exact private Scanner, and temporary exact API/Web services when first created | Required for tagged authenticated readiness probes | Workflow calls `gcloud auth print-identity-token` then authenticated `curl`; temporary API/Web grants are removed after successful readiness/traffic verification |
 | Cloud Run deployer | `roles/iam.serviceAccountUser` (`iam.serviceAccounts.actAs`) | Exact API, scanner and Web runtime service-account resources | Required because each `gcloud run deploy` explicitly attaches that runtime account | Exact `--service-account` values in `staging-deployer.yml`; no other service accounts |
 | Cloud Run deployer | `iam.serviceAccounts.getOpenIdToken` | Deployer service-account resource itself | Conditional pending IAM/API verification: workflow runs `gcloud auth print-identity-token --audiences=...` for scanner readiness; do not substitute broad Token Creator without evidence | Command is present; exact `gcloud` credential flow/self-binding requirement has not been validated against GCP |
 | Cloud Run deployer | `run.operations.get` | Cloud Run operation resource scope; exact binding level unverified | Conditional: include only if the deployed `gcloud run deploy` client polls long-running operations under the deployer identity | No explicit operation command appears in the workflow; CLI internal permission use is not repository-verifiable |
@@ -281,10 +282,14 @@ The repository-side deployment workflow supports this proposed minimum:
 
 - `run.services.get` and `run.services.update` on only the API, Web and scanner
   services, subject to confirmation that service-level binding is supported.
-- `run.services.setIamPolicy` on API and Web only because the workflow passes
-  `--allow-unauthenticated`.
-- `roles/run.invoker` on the private scanner service for its tagged readiness
-  probe.
+- `run.services.getIamPolicy` in the Staging project to read service IAM policy
+  before making narrow service-level invoker changes. This does not grant
+  policy mutation or invocation by itself.
+- `run.services.setIamPolicy` for exact Scanner/API/Web service policy changes
+  in the deployment workflow.
+- `roles/run.invoker` on the private scanner service for the deployer readiness
+  probe and API runtime, plus temporary deployer access to first-time private
+  API/Web readiness endpoints.
 - `iam.serviceAccounts.actAs` only for the exact API runtime, scanner runtime and Web runtime
   identities attached to those services.
 - No Artifact Registry read role on the deployer: the workflow passes image
@@ -458,7 +463,8 @@ Live-verified evidence as of 2026-12-25:
 - The deployer now has project custom role
   `projects/project-b34c4fa4-3cc5-4cf6-95b/roles/folktuk_staging_service_deployer`
   containing only `run.services.create`, `run.services.get`,
-  `run.services.update`, `run.services.setIamPolicy`, and `run.operations.get`.
+  `run.services.getIamPolicy`, `run.services.update`,
+  `run.services.setIamPolicy`, and `run.operations.get`.
   It also has `roles/iam.serviceAccountOpenIdTokenCreator` on the deployer
   service-account resource itself. Existing WIF, publisher/deployer, API GCS,
   Pub/Sub, Secret Manager and ActAs bindings were preserved.

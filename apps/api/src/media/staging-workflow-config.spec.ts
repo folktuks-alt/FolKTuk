@@ -74,6 +74,48 @@ describe('Scanner container verification workflow', () => {
       "'--config-file=/etc/clamav/clamd.conf'",
     );
   });
+
+  it('keeps first-created services private while preserving existing-service deployment', () => {
+    const deployer = readFileSync(
+      resolve(repositoryRoot, '.github/workflows/staging-deployer.yml'),
+      'utf8',
+    );
+    const scannerStart = deployer.indexOf('- name: Deploy scanner Cloud Run service');
+    const apiStart = deployer.indexOf('- name: Deploy API Cloud Run service');
+    const webStart = deployer.indexOf('- name: Deploy Web Cloud Run service');
+    const promoteStart = deployer.indexOf(
+      '- name: Promote all verified candidates with compensating rollback',
+    );
+    const enablePublicStart = deployer.indexOf(
+      '- name: Enable public access for newly created API and Web services',
+    );
+    const releaseCompleteStart = deployer.indexOf('- name: Mark Staging release complete');
+    const scannerDeployment = deployer.slice(scannerStart, apiStart);
+    const apiDeployment = deployer.slice(apiStart, webStart);
+    const webDeployment = deployer.slice(webStart, promoteStart);
+    const publicAccess = deployer.slice(enablePublicStart, releaseCompleteStart);
+
+    expect(scannerDeployment).toMatch(
+      /if \[\[ "\$scanner_existed" == "true" \]\]; then\s+scanner_traffic_args\+=\(--no-traffic\)\s+fi/,
+    );
+    expect(scannerDeployment).toContain('--no-allow-unauthenticated');
+    expect(scannerDeployment).toContain(
+      'serviceAccount:folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+    );
+    expect(apiDeployment).toMatch(
+      /api_deploy_access_args=\(--no-traffic\)[\s\S]*if \[\[ "\$api_existed" == "false" \]\]; then\s+api_deploy_access_args=\(--no-allow-unauthenticated\)/,
+    );
+    expect(webDeployment).toMatch(
+      /web_deploy_access_args=\(--no-traffic\)[\s\S]*if \[\[ "\$web_existed" == "false" \]\]; then\s+web_deploy_access_args=\(--no-allow-unauthenticated\)/,
+    );
+    expect(apiDeployment).toContain('gcloud auth print-identity-token');
+    expect(webDeployment).toContain('gcloud auth print-identity-token');
+    expect(apiDeployment).toContain('serviceAccount:folktuk-staging-deployer@');
+    expect(webDeployment).toContain('serviceAccount:folktuk-staging-deployer@');
+    expect(enablePublicStart).toBeGreaterThan(promoteStart);
+    expect(publicAccess).toContain('--member=allUsers');
+  });
+
   it('supports a diagnostic-only deployer identity call without image inputs', () => {
     const runtime = readFileSync(
       resolve(repositoryRoot, '.github/workflows/staging-runtime.yml'),
@@ -146,6 +188,21 @@ describe('Scanner container verification workflow', () => {
       'folktuk-media-scanner-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
     );
     expect(deployer).toContain('--no-allow-unauthenticated');
+    expect(deployer).toContain(
+      'scanner_traffic_args+=(--no-traffic)',
+    );
+    expect(deployer).toContain(
+      'api_deploy_access_args=(--no-allow-unauthenticated)',
+    );
+    expect(deployer).toContain(
+      'web_deploy_access_args=(--no-allow-unauthenticated)',
+    );
+    expect(deployer).toContain(
+      'Enable public access for newly created API and Web services',
+    );
+    expect(deployer).toContain(
+      'serviceAccount:folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+    );
     expect(deployer).toContain('--ingress=all');
     expect(deployer).toContain('--min=0');
     expect(deployer).toContain('--max=2');
