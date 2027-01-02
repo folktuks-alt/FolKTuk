@@ -48,10 +48,13 @@ The repository now includes a maintained ClamAV scanner container at
 publisher builds and pushes the immutable scanner image digest. Before
 candidate deployment, the deployer captures and validates each existing
 service's pre-release traffic allocation and records absent services
-explicitly. Cloud Run does not accept `--no-traffic` when creating a service,
-so the first revision receives Cloud Run's initial traffic allocation. The
-workflow creates first-time services privately, grants only the exact
-authenticated readiness/runtime invokers, and probes tagged candidates.
+explicitly. An existing service is treated as a no-traffic baseline only when
+its latest created revision is explicitly unready and Cloud Run reports no
+primary traffic; other missing or malformed traffic states fail closed. Cloud
+Run does not accept `--no-traffic` when creating a service, so the first
+revision receives Cloud Run's initial traffic allocation. The workflow creates
+first-time services privately, grants only the exact authenticated
+readiness/runtime invokers, and probes tagged candidates.
 First-time API and Web services remain private until scanner, API and Web
 readiness and candidate traffic verification pass; only then does the workflow
 enable their already-approved public access and remove temporary deployer
@@ -63,6 +66,9 @@ compensating rollback. A service absent from the baseline cannot have a prior
 allocation restored or be deleted by recovery; recovery keeps a newly created
 API/Web service private and removes any public or temporary deployer invoker
 binding. It reports incomplete recovery if a new service remains.
+An existing unready service with no prior allocation is never assigned a
+fabricated rollback target: recovery verifies that primary traffic remains
+empty and reports incomplete recovery if promotion changed that state.
 
 The promotion helper records each attempted promotion before invoking
 `gcloud`, verifies the observed allocation after each change, and on failure
