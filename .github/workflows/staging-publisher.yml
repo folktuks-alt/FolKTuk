@@ -1,6 +1,13 @@
 name: Staging publisher identity diagnostic and image publication
 
 on:
+  workflow_dispatch:
+    inputs:
+      publish_images:
+        description: Build and publish the immutable Staging images
+        required: true
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       publish_images:

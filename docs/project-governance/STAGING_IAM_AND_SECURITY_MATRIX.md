@@ -40,9 +40,9 @@ Repository evidence:
 
 | Identity | Proposed name | Classification | Status |
 |---|---|---|---|
-| API runtime | `folktuk-api-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com` | New proposal following `folktuk-*`/`-staging-runtime` convention | Approved in principle; existence and grants not live-verified |
-| Scanner runtime | `folktuk-media-scanner-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com` | New proposal following existing resource naming convention | Approved in principle; existence and grants not live-verified |
-| Web runtime | `folktuk-web-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com` | New proposal for a dedicated no-resource-permission runtime identity | Approved in principle; existence and grants not live-verified |
+| API runtime | `folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com` | Live API runtime identity | Live account and GCS/PubSub/Secret Manager bindings verified; scanner invoker binding remains pending |
+| Scanner runtime | `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com` | Live scanner runtime identity; no GCP resource role | Live account created 2027-01-01; deployer ActAs verified; no GCS/Pub/Sub/database/Secret Manager role |
+| Web runtime | `folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com` | Live no-resource-role web runtime identity | Live account and deployer ActAs verified; no GCP resource role |
 | Pub/Sub processor | No separate identity | Not required | Co-located with API, evidenced by `MediaProcessingEventBootstrap` |
 | GCS notification publisher | `service-{GCP_PROJECT_NUMBER}@gs-project-accounts.iam.gserviceaccount.com`; project-specific value is `service-471360516161@gs-project-accounts.iam.gserviceaccount.com` | Google-managed service-agent pattern | Identity pattern only; existence unverified |
 | Pub/Sub dead-letter forwarder | `service-{GCP_PROJECT_NUMBER}@gcp-sa-pubsub.iam.gserviceaccount.com`; project-specific value is `service-471360516161@gcp-sa-pubsub.iam.gserviceaccount.com` | Google-managed service-agent pattern | Required only when the approved dead-letter policy is configured; existence unverified |
@@ -143,7 +143,7 @@ Cloud Storage client using `file.getSignedUrl`.
 Signing identity:
 
 - The API runtime service account
-  `folktuk-api-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+  `folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
   is the proposed identity that signs the URLs.
 - The exact IAM permission is `iam.serviceAccounts.signBlob`.
 - The permission must be granted on the API runtime service-account resource.
@@ -346,9 +346,8 @@ before adding a grant.
 
 ## Web runtime identity
 
-Cloud Run services execute under a runtime service identity. The repository
-defines the proposed dedicated Web runtime identity
-`folktuk-web-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+Cloud Run services execute under a runtime service identity. The repository defines the live dedicated Web runtime identity
+`folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
 and the deployer workflow attaches it to the Web Cloud Run service. It has no
 GCP resource role. The deployer therefore needs `iam.serviceAccounts.actAs` on
 this exact Web runtime identity, because the service is deployed with an explicit
@@ -451,6 +450,18 @@ Live-verified evidence as of 2026-12-25:
 - Live GCS buckets, Pub/Sub topics/subscriptions and Google-managed GCS/PubSub
   service-agent bindings were verified in this pass. No Cloud Run service or
   scanner runtime identity was live-verified.
+- Live ST-05 reconciliation on 2027-01-01 created scanner runtime identity
+  `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`.
+  The account exists and is enabled, has no GCS/Pub/Sub/database/Secret Manager
+  resource role, and is ActAs-bound to the deployer. No Cloud Run service was
+  created.
+- The deployer now has project custom role
+  `projects/project-b34c4fa4-3cc5-4cf6-95b/roles/folktuk_staging_service_deployer`
+  containing only `run.services.create`, `run.services.get`,
+  `run.services.update`, `run.services.setIamPolicy`, and `run.operations.get`.
+  It also has `roles/iam.serviceAccountOpenIdTokenCreator` on the deployer
+  service-account resource itself. Existing WIF, publisher/deployer, API GCS,
+  Pub/Sub, Secret Manager and ActAs bindings were preserved.
 
 Google Cloud provider settings now live-verified for WIF identity and trust:
 

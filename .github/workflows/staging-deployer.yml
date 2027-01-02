@@ -200,7 +200,7 @@ jobs:
             --project=project-b34c4fa4-3cc5-4cf6-95b \
             --region=europe-west2 \
             --image="$SCANNER_IMAGE" \
-            --service-account=folktuk-media-scanner-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com \
+            --service-account=folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com \
             --ingress=all \
             --no-allow-unauthenticated \
             --no-traffic \

@@ -74,7 +74,9 @@ describe('JWT security configuration', () => {
       JWT_SECRET: validSecret,
       APP_ENV: 'staging',
       NODE_ENV: 'production',
-      WEB_APP_URL: 'https://staging.example.com',
+      WEB_APP_URL: 'https://staging.folktuk.com',
+      NEXT_PUBLIC_API_URL: 'https://api-staging.folktuk.com',
+      STAGING_COOKIE_SITE: 'folktuk.com',
       ...validMediaConfig,
     };
     const stagingTotpConfiguration = {
@@ -90,7 +92,7 @@ describe('JWT security configuration', () => {
     })).toThrow('WEB_APP_URL must be configured for staging.');
     expect(() => validateEnvironment({
       ...stagingConfig,
-      WEB_APP_URL: 'http://staging.example.com',
+      WEB_APP_URL: 'http://staging.folktuk.com',
       ...stagingTotpConfiguration,
     })).toThrow('HTTPS origin');
     expect(() => validateEnvironment(stagingConfig))
@@ -98,7 +100,7 @@ describe('JWT security configuration', () => {
     expect(validateEnvironment({
       ...stagingConfig,
       ...stagingTotpConfiguration,
-    }).WEB_APP_URL).toBe('https://staging.example.com');
+    }).WEB_APP_URL).toBe('https://staging.folktuk.com');
   });
 
   it('requires an independent versioned TOTP key ring in production', () => {

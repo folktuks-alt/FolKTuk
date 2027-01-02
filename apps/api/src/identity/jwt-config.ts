@@ -127,6 +127,26 @@ export function validateEnvironment(config: Record<string, unknown>) {
 
   validateMfaTotpKeyConfiguration(config, jwtSecretValue);
   validateMediaEnvironment(config);
+  if (config.APP_ENV === 'staging') {
+    const apiOrigin = typeof config.NEXT_PUBLIC_API_URL === 'string'
+      ? config.NEXT_PUBLIC_API_URL.trim()
+      : '';
+    if (apiOrigin !== 'https://api-staging.folktuk.com') {
+      throw new Error(
+        'NEXT_PUBLIC_API_URL must be https://api-staging.folktuk.com for Staging.',
+      );
+    }
+    if (webAppUrl !== 'https://staging.folktuk.com') {
+      throw new Error(
+        'WEB_APP_URL must be https://staging.folktuk.com for Staging.',
+      );
+    }
+    if (config.STAGING_COOKIE_SITE !== 'folktuk.com') {
+      throw new Error(
+        'STAGING_COOKIE_SITE must be folktuk.com for Staging.',
+      );
+    }
+  }
   return config;
 }
 

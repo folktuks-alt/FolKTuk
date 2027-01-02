@@ -105,6 +105,6 @@ import {
       },
     },
   ],
-  exports: [MediaService],
+  exports: [MediaService, MEDIA_MALWARE_SCANNER],
 })
 export class MediaModule {}

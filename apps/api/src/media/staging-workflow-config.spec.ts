@@ -140,6 +140,19 @@ describe('Scanner container verification workflow', () => {
       'folktuk-web-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
     );
     expect(deployer).toContain(
+      'folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+    );
+    expect(deployer).not.toContain(
+      'folktuk-media-scanner-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com',
+    );
+    expect(deployer).toContain('--no-allow-unauthenticated');
+    expect(deployer).toContain('--ingress=all');
+    expect(deployer).toContain('--min=0');
+    expect(deployer).toContain('--max=2');
+    expect(deployer).toContain('--concurrency=2');
+    expect(deployer).toContain('--timeout=30');
+    expect(deployer).toContain('--port=8080');
+    expect(deployer).toContain(
       'inputs.diagnostic_only == true',
     );
     expect(deployer).toContain(

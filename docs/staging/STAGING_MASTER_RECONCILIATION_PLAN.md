@@ -108,14 +108,48 @@ gates.
 | ST-02 | GCP project, region, resource names and ownership | Project and region confirmed; live names reconciled 2026-12-25 | [Resource inventory](../project-governance/STAGING_INFRASTRUCTURE_RESOURCE_INVENTORY.md) and staging workflows | **PARTIALLY VERIFIED**: Artifact Registry and publisher/deployer/API/Web runtime identities exist; scanner, GCS, Pub/Sub and Cloud Run resources are absent | **NOT APPLICABLE** | Live resource-name verification passed for existing identities; remaining names unverified | Owner confirmation of exact remaining names and repository/live mismatch resolution | ST-01 does not itself satisfy this gate | Continue with live inventory and reconcile only approved resource names | No |
 | ST-03 | GCS quarantine and approved buckets | Names approved 2026-12-20; provisioning approved 2026-12-25 | [GCS storage adapter](../../apps/api/src/media/adapters/gcs-media-storage.provider.ts) and [inventory](../project-governance/STAGING_INFRASTRUCTURE_RESOURCE_INVENTORY.md) | **IMPLEMENTED — GCS**: both buckets live in `europe-west2` with Standard storage, uniform access and public-access prevention | **NOT APPLICABLE** | Quarantine lifecycle Delete age 7 verified; signed upload, promotion and public-access behavior not tested | Runtime IAM, signed upload/delivery, lifecycle and promotion verification | ST-05/ST-07/ST-11 | Bind runtime permissions and run live GCS smoke tests | No |
 | ST-04 | Pub/Sub finalize, processing and dead-letter resources | Names and exact settings approved 2026-12-25 | [Pub/Sub adapter](../../apps/api/src/media/adapters/google-pubsub-media-processing-event-source.ts), [CLI](../../apps/api/scripts/recover-media-dead-letters.mjs) and [approval register](../project-governance/STAGING_EXTERNAL_APPROVAL_REGISTER.md) | **IMPLEMENTED — PUB/SUB**: finalize/dead-letter topics, processing/review subscriptions and GCS notification live | **NOT APPLICABLE** | Exact retry/retention/dead-letter settings live-verified; end-to-end delivery and API consumer IAM not tested | API runtime subscription permission and live delivery/recovery | ST-05/ST-07/ST-11 | Authorize and verify API runtime consumer permission, then run live Pub/Sub recovery tests | No |
-| ST-05 | IAM, runtime identities and WIF | **APPROVED IN PRINCIPLE 2026-12-21**; API GCS/PubSub runtime bindings approved 2026-12-25 | [IAM matrix](../project-governance/STAGING_IAM_AND_SECURITY_MATRIX.md) and staging publisher/deployer workflows | **PARTIAL**: WIF/publisher/deployer live; API/Web identities live; API GCS signer/object roles and processing subscriber live | **NOT APPLICABLE** | WIF, Artifact Registry, API GCS custom roles/signBlob and Pub/Sub subscriber live-verified; scanner/runtime/Cloud Run/database secret IAM remain | Scanner/runtime GCS/PubSub/Cloud Run/secret IAM and live service-agent verification | ST-01/ST-02/ST-03/ST-04/ST-06/ST-07 | Verify/authorize remaining exact runtime and service-agent bindings | No |
+| ST-05 | IAM, runtime identities and WIF | **APPROVED IN PRINCIPLE 2026-12-21**; API GCS/PubSub runtime bindings approved 2026-12-25; remaining deployer/scanner-identity actions authorized 2027-01-01 | [IAM matrix](../project-governance/STAGING_IAM_AND_SECURITY_MATRIX.md) and staging publisher/deployer workflows | **PARTIAL**: WIF/publisher/deployer/API/Web identities live; scanner runtime account live; deployer custom Cloud Run role and scanner ActAs/OpenID bindings live; no Cloud Run service exists | **NOT APPLICABLE** | WIF, Artifact Registry, API GCS custom roles/signBlob, Pub/Sub subscriber, deployer custom role and scanner identity live-verified | Scanner/API invoker bindings and Cloud Run platform image-pull verification await the corresponding Cloud Run services | ST-01/ST-02/ST-03/ST-04/ST-06/ST-07 | Verify exact service-level invoker/IAM behavior after authorized service creation | No |
 | ST-06 | ClamAV scanner and scanner Cloud Run runtime | A/B/D: design/provisional/hosted verification approved or complete; C/E/F pending | [Scanner Dockerfile](../../services/clamav-scanner/Dockerfile), [entrypoint](../../services/clamav-scanner/entrypoint.sh) and [verification workflow](../../.github/workflows/scanner-container-verification.yml) | **NOT STARTED**: no live Cloud Run service evidenced | **NOT APPLICABLE** | GitHub-hosted run `51361404807` passed container verification; live Cloud Run not verified | C provenance policy, E operator rehearsal and F monitoring/cost evidence | ST-01/ST-02/ST-05/ST-07/ST-11/ST-12 | Resolve C/E/F and separately authorize/prove provisioning | No |
 | ST-07 | Secrets, environment configuration, origins and domains | Database and protected migration secret presence verified; DNS/origins pending | [Environment examples](../../apps/api/.env.staging.example), [media environment validation](../../apps/api/src/media/media-config.ts) and [database configuration](../../apps/api/src/prisma/database-config.ts); local Staging key names reconciled | **PARTIAL**: database/JWT/MFA/active-version secrets exist; API runtime secretAccessor verified; domains absent | Pooled/direct Neon hosts verified for `neondb`; protected GitHub `STAGING_DIRECT_URL` presence verified, secret value remains protected; DNS and origin resources absent | Repository environment/tests, GitHub secret-name/protection checks and read-only Neon verification passed | DNS, HTTPS origins, CORS and callbacks | ST-01/ST-02/ST-05/ST-11 | Configure origins/DNS only under their separate approval; do not recreate database secrets | No |
 | ST-08 | Budget controls and resource limits | USD $20 ceiling approved 2026-12-19; live controls implemented for ST-01 scope | [Cost assessment](../project-governance/STAGING_COST_AND_BUDGET_ASSESSMENT.md) | **IMPLEMENTED — BUDGET**: USD $20 project budget exists; API enabled | **NOT APPLICABLE** | Budget ID and 50/80/100% thresholds live-verified | Notification channel delivery and live usage/cost validation | ST-12 plus live usage evidence | Verify notification delivery and monitor usage without changing the ceiling | No |
 | ST-09 | Neon Staging isolation and disposable rehearsal | **APPROVED AND VERIFIED** for disposable PostgreSQL rehearsal only | [Database configuration](../DATABASE_CONFIGURATION.md), [rehearsal plan](../project-governance/MANAGED_MEDIA_MIGRATION_REHEARSAL_PLAN.md) and [rehearsal workflow](../../.github/workflows/postgres18-migration-rehearsal.yml) | **NOT APPLICABLE**: disposable rehearsal did not use GCP | **PARTIALLY VERIFIED**: Staging branch `br-gentle-heart-zaxgxkkr` is parented to Production branch `br-hidden-wind-za492twl`. Aggregate-only read-only check found 3 users, 3 profiles, 4 posts, 3 comments and 1 community; 2 password hashes; no DOB, profile phone/legal name/avatar/banner values, or queried session/token/MFA/recovery/export records. No row values inspected; provenance/sanitization remains unverified | Disposable rehearsal run `51937793327` passed; exact Staging target and read-only transaction verified; no Production connection or database write | Obtain approved sanitization evidence or owner classification before application traffic; keep unmerged media migration separate | ST-10 migration complete; data-isolation disposition remains open | Resolve data-isolation evidence before deployment | No |
-| ST-10 | Prisma migration readiness and Staging migration | **APPROVED 2026-12-26** for all 23 migrations pending on `main`, against the verified Staging branch, with production-parent lineage and PITR-only recovery accepted; owner confirmed the configured collaborator `SCOTHUBS` remains the required reviewer | [Prisma target guard](../../apps/api/src/prisma/database-config.ts), [schema](../../apps/api/prisma/schema.prisma) and [migration workflow](../../.github/workflows/staging-migrate.yml) | **NOT APPLICABLE** | **VERIFIED FOR THE APPROVED MAIN BATCH**: project `divine-sun-22909949`, branch `br-gentle-heart-zaxgxkkr` (`Folktuk staging`), parent `br-hidden-wind-za492twl` (`folktuk production`), London region, database `neondb`; rolling 6-hour PITR, no snapshot/schedule | Run `51952354584` succeeded on `77c77a02644315279eb3b76d64e7f3d01256170c`; applied all 23 pending migrations. Read-only ledger: 33 total/applied, 0 unfinished, 0 rolled back; latest `20261214020000_backfill_auth_session_last_activity`. Six expected schema columns, case-insensitive email index, and session backfill checks passed. The worktree-only managed-media migration is not on `main` | No outstanding work for this approved batch; production-derived data sanitization is a separate ST-09/ST-11 prerequisite | ST-09 disposable rehearsal; owner authorization; required reviewer approval | ST-10 batch closed; do not treat this as ST-11 deployment approval | Yes |
+| ST-10 | Prisma migration readiness and Staging migration | **APPROVED 2026-12-26** for all 23 migrations pending on `main`, against the verified Staging branch, with production-parent lineage and PITR-only recovery accepted; owner confirmed the configured collaborator `SCOTHUBS` remains the required reviewer | [Prisma target guard](../../apps/api/src/prisma/database-config.ts), [schema](../../apps/api/prisma/schema.prisma) and [migration workflow](../../.github/workflows/staging-migrate.yml) | **NOT APPLICABLE** | **VERIFIED FOR THE MAIN BATCH AND MANAGED-MEDIA MIGRATION**: project `divine-sun-22909949`, branch `br-gentle-heart-zaxgxkkr`, database `neondb`; 34/34 migrations applied, 0 rolled back; managed-media table, columns, indexes, foreign keys and enums verified | Run `51952354584` applied the original 33-migration ledger. Run `53144822332` applied managed-media migration `20261219000000_add_managed_media_foundation` successfully after protected environment approval. | No outstanding migration work for the approved media migration; GCP deployment and data-isolation prerequisites remain | ST-09 disposable rehearsal; owner authorization; required reviewer approval | ST-10 batch and managed-media migration closed; do not treat this as ST-11 deployment approval | Yes |
 | ST-11 | GCP application deployment and integration verification | Pending | [Publisher](../../.github/workflows/staging-publisher.yml), [deployer](../../.github/workflows/staging-deployer.yml), [runtime dispatch](../../.github/workflows/staging-runtime.yml) and [recovery script](../../scripts/staging-deployment-recovery.mjs) | **NOT STARTED** | ST-10 migration ledger/schema is verified; API runtime connectivity and application deployment/integration are not verified | Workflow-source/recovery tests passed; live deployment not performed | All resource/IAM/secret/domain/data-isolation and media-migration prerequisites | ST-01 through ST-10 as applicable | Resolve ST-09 data isolation and remaining prerequisites; publish/deploy only after explicit ST-11 approval | No |
 | ST-12 | Monitoring, recovery, rollback and operations | Pending | [Operational recovery plan](../project-governance/STAGING_OPERATIONAL_RECOVERY_PLAN.md) and [recovery tests](../../scripts/staging-deployment-recovery.test.mjs) | **NOT STARTED**: no live monitoring or operational recovery rehearsal | **NOT VERIFIED**; no live monitoring, recovery or rollback rehearsal exists | Repository rollback tests passed; live operational rehearsal not performed | Live dashboards, alerts, cost baselines and operator rehearsal | ST-06/ST-11/ST-10/ST-09 | Authorize live monitoring and recovery rehearsal | No |
+
+### ST-04 repository/live-policy reconciliation (2027-01-02)
+
+- Focused Pub/Sub consumer and dead-letter recovery tests pass:
+  11 tests across the Google Pub/Sub adapter and media recovery service.
+- Live processing subscription policy confirms:
+  60-second ack deadline, five delivery attempts, seven-day message retention,
+  finalize topic `folktuk-staging-media-finalize`, and dead-letter topic
+  `folktuk-staging-media-dead-letter`.
+- The API runtime and Pub/Sub service agent are both verified as subscription
+  consumers/subscriber where applicable; the dead-letter review subscription
+  exists at the approved 60-second/7-day configuration.
+- Remaining ST-04 live evidence is an end-to-end GCS finalize event,
+  ACK/NACK/retry behavior, duplicate delivery, dead-letter reprocessing and
+  privacy-safe operational logging.
+
+### ST-06 repository-only closure (2027-01-02)
+
+- Hosted ClamAV container verification remains established evidence from run
+  `51361404807`.
+- Repository scanner code now includes bounded request handling, fail-closed
+  signature and daemon checks, fixed response contracts and private temporary
+  files. API `/health/ready` now includes scanner health when the media scanner
+  is configured, while database readiness remains independently verified.
+- The Staging deployer workflow attaches the live scanner runtime identity
+  `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`,
+  uses `ingress=all`, `--no-allow-unauthenticated`, scale-to-zero limits,
+  port 8080 and an authenticated `/health` readiness probe.
+- Repository tests now verify scanner identity alignment and deployer runtime
+  flags. Focused health/scanner/workflow tests pass.
+- Remaining ST-06 work is external: live Cloud Run service provisioning,
+  authenticated scanner/API invoker bindings, Freshclam egress/signature
+  provenance, live health/scan evidence and live cost/recovery measurements.
+  No Cloud Run service or external resource was changed.
 
 ## ST-11 remediation reconciliation (2027-01-01)
 
@@ -125,14 +159,19 @@ separate decisions.
 
 ### Managed-media migration
 
-- Migration `20261219000000_add_managed_media_foundation` exists in the
-  worktree and is not present in `main` or `HEAD`.
+- Migration `20261219000000_add_managed_media_foundation` was published through
+  PR #16 and merged to `main` at `275b7e8d2ae04e0e690c805237dccf2ae6242f4d`.
+- Protected workflow run `53144822332` completed successfully on
+  2027-01-01. Read-only Staging verification confirmed 34/34 migrations
+  applied, 0 rolled back, and the `MediaAsset` table, media/profile columns,
+  indexes, foreign keys and enums present.
 - Prisma schema validation, API lint/build and web build pass.
 - Migration inventory and managed-media rehearsal assertions now explicitly
   verify the media table, columns, indexes and foreign keys.
-- No migration was published, merged or applied to Neon Staging.
-- Remaining action: publish the complete implementation to `main` and obtain
-  separate target migration approval before applying it.
+- PR #16 published and merged the complete implementation. Protected workflow
+  run `53144822332` applied managed-media migration
+  `20261219000000_add_managed_media_foundation` successfully. Live migration
+  verification found 34/34 migrations applied and 0 rolled back.
 
 ### ST-05 IAM
 
@@ -196,10 +235,56 @@ Staging historical data provenance; no unrelated data was examined or changed.
 
 ### ST-11 final repository verdict
 
-The repository technical package has been reconciled and tested, but ST-11
-is not ready for owner approval until external publication, migration,
-IAM/DNS/scanner/cloud deployment and live smoke evidence are separately
-authorized and completed.
+Repository-only ST-11 preparation is complete. The deployment workflow,
+immutable image inputs, candidate readiness, traffic snapshot and compensating
+rollback implementation are source-verified. Focused recovery tests pass.
+
+ST-11 remains blocked for owner deployment approval by external evidence:
+
+- All three Cloud Run services are absent.
+- `staging.folktuk.com` and `api-staging.folktuk.com` do not resolve.
+- No Cloud Run domain mappings or TLS certificates exist.
+- Scanner/API invoker bindings and live platform image-pull verification are
+  still pending.
+- Live GCS/Pub/Sub finalize delivery and Pub/Sub recovery smoke evidence remain
+  pending.
+- Live data isolation is limited to the completed demo-cleanout verification;
+  unrelated production-parented Staging data provenance was not established.
+
+### Consolidated external ST-11 authorization package
+
+External deployment approval must cover the following exact sequence:
+
+1. Verify or publish immutable `sha256:*` digests for
+   `folktuk-media-scanner`, `folktuk-api` and `folktuk-web` in
+   `europe-west2-docker.pkg.dev/project-b34c4fa4-3cc5-4cf6-95b/folktuk-staging`.
+2. Deploy Scanner `folktuk-media-scanner-staging` under
+   `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`,
+   min 0/max 2, 1 vCPU/1 GiB, concurrency 2, timeout 30 seconds and port 8080.
+3. Deploy API `folktuk-api-staging` under
+   `folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+   and exact `folktuk-staging-database-url`, `folktuk-staging-jwt-secret`,
+   `folktuk-staging-mfa-keyring` Secret Manager references.
+4. Deploy Web `folktuk-web-staging` under
+   `folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`
+   with `NEXT_PUBLIC_API_URL=https://api-staging.folktuk.com`.
+5. Apply scanner/API invoker permissions and exact runtime/platform IAM.
+   The deployer custom role
+   `projects/project-b34c4fa4-3cc5-4cf6-95b/roles/folktuk_staging_service_deployer`
+   contains only Cloud Run create/get/update/IAM-policy/operation permissions.
+   `roles/iam.serviceAccountOpenIdTokenCreator` is self-bound on the deployer
+   service-account resource only.
+6. Create Cloud Run domain mappings and add the exact Cloud Run-generated
+   TXT/A/CNAME records for `staging.folktuk.com` and
+   `api-staging.folktuk.com`; verify TLS before public traffic.
+7. Verify scanner health/scan, API readiness, Web route, CORS/cookie behavior,
+   GCS signed operations and Pub/Sub finalize/retry/dead-letter delivery.
+8. Promote Scanner, API and Web in that order only after all candidate
+   readiness checks pass. Preserve the pre-release traffic snapshot and restore
+   every attempted service if promotion fails.
+
+No image digest, domain record, runtime secret value or database credential is
+printed or changed by this package. The package is not approval to execute.
 
 ## D. GCP staging baseline
 
@@ -227,9 +312,9 @@ authorized and completed.
 | Processing Pub/Sub subscription | `folktuk-staging-media-processing`; approved name/architecture only | NOT VERIFIED |
 | Dead-letter Pub/Sub topic | `folktuk-staging-media-dead-letter`; approved name/architecture only | NOT VERIFIED |
 | Proposed review subscription | `folktuk-staging-media-dead-letter-review`; proposal only | NOT VERIFIED |
-| API runtime identity | `folktuk-api-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; proposed | NOT VERIFIED |
-| Scanner runtime identity | `folktuk-media-scanner-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; proposed | NOT VERIFIED |
-| Web runtime identity | `folktuk-web-staging-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; proposed | NOT VERIFIED |
+| API runtime identity | `folktuk-staging-api-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; live | LIVE ACCOUNT; GCS/PubSub/Secret Manager bindings verified |
+| Scanner runtime identity | `folktuk-staging-scanner@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; live | LIVE ACCOUNT; no resource role; Cloud Run service absent |
+| Web runtime identity | `folktuk-staging-web-runtime@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; live | LIVE ACCOUNT; no resource role; Cloud Run service absent |
 | Publisher identity | `folktuk-staging-publisher@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; repository-declared | NOT VERIFIED |
 | Deployer identity | `folktuk-staging-deployer@project-b34c4fa4-3cc5-4cf6-95b.iam.gserviceaccount.com`; repository-declared | NOT VERIFIED |
 | WIF pool/provider | `github-staging` / `folktuk-staging-runtime`; repository-declared | NOT VERIFIED |
@@ -246,6 +331,38 @@ they are not live DNS or Cloud Run evidence:
 | Web | `https://staging.folktuk.com` / `staging.folktuk.com` | NOT IMPLEMENTED |
 | API | `https://api-staging.folktuk.com` / `api-staging.folktuk.com` | NOT IMPLEMENTED |
 | Scanner | No public DNS name planned; keep scanner private | NOT APPLICABLE |
+
+### ST-07 repository-only reconciliation (2027-01-02)
+
+Repository origin wiring is now fail-close verified:
+
+- `WEB_APP_URL=https://staging.folktuk.com`
+- `NEXT_PUBLIC_API_URL=https://api-staging.folktuk.com`
+- `STAGING_COOKIE_SITE=folktuk.com`
+
+API startup environment validation rejects mismatched or missing Staging
+Web/API/cookie values. The deployer and runtime workflows pass and validate
+the same values. API CORS uses `WEB_APP_URL` and refresh-origin checks require
+the configured Web origin. Refresh cookies are HttpOnly, Secure and
+SameSite=None for Staging, with the `__Host-` cookie name.
+
+Read-only external checks found no Cloud Run domain mappings and neither
+`staging.folktuk.com` nor `api-staging.folktuk.com` resolved. The base
+`folktuk.com` domain uses registrar Namecheap DNS servers. No DNS zone,
+domain mapping or TLS certificate was created.
+
+Exact future procedure, after separate authorization:
+
+1. Create the API custom-domain mapping for
+   `api-staging.folktuk.com` to `folktuk-api-staging`.
+2. Create the Web custom-domain mapping for
+   `staging.folktuk.com` to `folktuk-web-staging`.
+3. Capture the exact verification TXT and DNS resource records returned by
+   Cloud Run domain mappings; do not guess or use arbitrary A/CNAME values.
+4. Add only those verified records at the `folktuk.com` DNS authority.
+5. Wait for Cloud Run TLS and DNS verification, then verify HTTPS status,
+   certificate, CORS preflight, refresh cookie and Web-to-API credentialed
+   requests.
 
 ## E. Neon staging baseline
 
@@ -269,15 +386,15 @@ The repository configuration establishes:
 | Runtime variable | `STAGING_DATABASE_URL` | Protected GitHub environment secret updated with `sslmode=verify-full`; read-only connection passed; value not read back |
 | Migration variable | `STAGING_DIRECT_URL` | Protected GitHub environment secret updated with `sslmode=verify-full` for the verified direct host; read-only connection passed; value not read back |
 | Recovery | Neon Backup & Restore reports rolling 6-hour point-in-time restore; no snapshot or schedule; snapshots unavailable for this child branch | VERIFIED in Neon Console; PITR-only recovery explicitly accepted for this migration |
-| Migration inventory | `main` commit `77c77a02644315279eb3b76d64e7f3d01256170c` has 33 migration directories; 33 applied, 0 unfinished, 0 rolled back. Run `51952354584` succeeded. The worktree-only managed-media migration is not on `main`. | GitHub `main` tree, workflow logs and read-only live ledger/schema checks verified |
+| Migration inventory | `main` merge commit `275b7e8d2ae04e0e690c805237dccf2ae6242f4d` contains 34 migration directories. Read-only live ledger verification confirms 34 applied, 0 unfinished, 0 rolled back. Run `53144822332` applied managed-media migration `20261219000000_add_managed_media_foundation`. | GitHub `main` tree, workflow logs and read-only live ledger/schema checks verified |
 | Environment isolation | Staging is a distinct Neon branch, but its parent is the production branch; aggregate-only checks show populated user/profile/content tables and cannot establish sanitization | Branch identity and read-only transaction verified; no row values inspected; data provenance remains unverified |
 
 Prisma 7 configuration, schema validation and migration inventory are
 source-verified. The PostgreSQL 18 disposable rehearsal passed in run
-`51937793327`. After correcting the protected Staging URLs with owner
-authorization, run `51952354584` applied all 23 pending migrations from `main`.
-Read-only post-migration ledger and schema checks passed. The separate
-worktree-only managed-media migration was not applied.
+`51937793327`. Run `51952354584` applied all 23 pending migrations in the
+original `main` batch. Run `53144822332` then applied the published
+managed-media migration successfully after protected environment approval.
+Read-only ledger and schema verification confirm 34/34 applied and 0 rolled back.
 
 Outstanding Neon work:
 
@@ -285,8 +402,8 @@ Outstanding Neon work:
    sanitized data before application traffic.
 2. Complete remaining GCP deployment, origin, media and operations gates
    under their separate approvals.
-3. Apply the worktree-only media migration only after publication to `main`
-   and a separate controlled migration approval.
+3. Managed-media migration is complete; remaining work is GCP deployment,
+   origin, IAM, scanner and media-provider verification.
 4. Verify API runtime connectivity and end-to-end Staging behavior.
 
 No secret value or connection string is recorded in this document.
