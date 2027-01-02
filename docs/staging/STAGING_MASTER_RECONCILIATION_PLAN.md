@@ -250,6 +250,34 @@ ST-11 remains blocked for owner deployment approval by external evidence:
   pending.
 - Live data isolation is limited to the completed demo-cleanout verification;
   unrelated production-parented Staging data provenance was not established.
+- The active-version label configuration is confirmed: Secret Manager secret
+  `folktuk-staging-mfa-active-version`, version `1`, has payload `v1`; the GitHub
+  `Staging` environment variable `MFA_TOTP_ACTIVE_KEY_VERSION` is `v1`; and the
+  `main` deployer workflow passes that variable to the API as
+  `MFA_TOTP_ACTIVE_KEY_VERSION`. The API treats it as the active keyring label.
+- **Keyring consistency check: PASS.** The existing
+  `validateMfaTotpKeyConfiguration()` validator was run through the API's
+  repository Jest/`ts-jest` setup. A temporary check captured Secret Manager
+  version `1` of `folktuk-staging-mfa-keyring` and
+  `folktuk-staging-jwt-secret` directly in memory, suppressed child-process
+  output, and passed them with active label `v1`. The validator passed:
+  active label `v1` exists in the keyring, keyring entries are valid 256-bit
+  values, entries are unique, and key material is independent of JWT-derived
+  keys. No key material or keyring contents were printed, logged, persisted,
+  or included in artifacts.
+- The temporary validation spec was removed and all in-memory secret references
+  were cleared. No secret, GitHub variable, IAM, DNS, infrastructure,
+  deployment or migration state was changed.
+- Approved ST-11 deployment run `53294654031` passed protected input validation
+  but stopped at pre-release traffic capture because
+  `folktuk-media-scanner-staging` did not yet exist. No Cloud Run candidate was
+  deployed. Repository recovery logic was then corrected to represent absent
+  first-deployment services as an explicit baseline, preserving existing
+  fail-closed behavior for unrelated missing or unreadable services. Rollback
+  skips services that had no baseline allocation and reports incomplete
+  recovery if such a service was already promoted; it never claims full
+  rollback in that case. Focused recovery tests pass 10/10 and the Staging
+  workflow contract passes 3/3.
 
 ### Consolidated external ST-11 authorization package
 
